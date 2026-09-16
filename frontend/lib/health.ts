@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { apiFetch } from '@/lib/api/client';
 
 export const healthSchema = z.object({
   status: z.literal('ok'),
@@ -9,12 +10,9 @@ export type HealthResponse = z.infer<typeof healthSchema>;
 export async function checkHealth(
   signal?: AbortSignal
 ): Promise<HealthResponse> {
-  const response = await fetch('/api/backend/health/live', {
+  return apiFetch('/api/backend/health/live', healthSchema, {
     signal,
-    cache: 'no-store',
+    skipCsrf: true,
+    skipIdempotency: true,
   });
-  if (!response.ok) {
-    throw new Error('health request failed');
-  }
-  return healthSchema.parse(await response.json());
 }

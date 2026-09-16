@@ -139,16 +139,16 @@
 
 | ID | 任务 | 负责人 | 依赖 | 输入 | 输出 | 验收 |
 | --- | --- | --- | --- | --- | --- | --- |
-| T1.1 | 认证接入与 `/me` | 玄武 + 镇岳评审 | T0.1、02/03 会话基线 | 02/03 | 登录会话 | 401；owner 隔离；Cookie 则 CSRF；吊销；限流 |
-| T1.2 | 画像角色强制 + Chat API | 玄武 + 灵枢 | T1.1 | 交互 5.0、01 | profile API | 未选角色无法 Chat |
-| T1.3 | 个人中心页面对接 | 织梦 | T1.1/T1.2 | 06 | UI | 加载/空/错状态齐全 |
+| T1.1 | 认证接入与 `/me` | 玄武 + 镇岳评审 | T0.1、02/03 会话基线 | 02/03 | 登录会话 | ✅ 有条件接受（dev Cookie+CSRF+/me；禁生产 IdP/公开灰度） |
+| T1.2 | 画像角色强制 + Chat API | 玄武 + 灵枢 | T1.1 | 交互 5.0、01、灵枢规格 | profile API | ✅ 无角色 422 ROLE_REQUIRED；mock Chat；规格见灵枢-T1.2 |
+| T1.3 | 个人中心页面对接 | 织梦 | T1.1/T1.2 | 06 | UI | ✅ /me+画像角色/Chat；开发登录仅 development；积分只读 |
 
 ### T2 目标—诊断—计划
 
 | ID | 任务 | 负责人 | 依赖 | 输入 | 输出 | 验收 |
 | --- | --- | --- | --- | --- | --- | --- |
-| T2.1 | Goal 状态机与澄清 API | 玄武 | T1.1 | 02 | goals API | 幂等；歧义不臆造 |
-| T2.2 | 诊断题库与提交 | 玄武 + 灵枢 | T2.1、课程内容 | 01/02 | diagnostic | 5 分钟路径可完成 |
+| T2.1 | Goal 状态机与澄清 API | 玄武 | T1.1 | 02 | goals API | ✅ 幂等 + 歧义不臆造（进程内 GoalStore；澄清后保持 clarifying，诊断入 T2.2） |
+| T2.2 | 诊断题库与提交 | 玄武 + 灵枢 | T2.1、课程内容 | 01/02 | diagnostic | ✅ mock 题库 4 题 + GET/POST；满题 → `plan_ready`；不写 mastery；明镜通过 |
 | T2.3 | 计划预览与确认锁版本 | 玄武 | T2.2、课程导入 | 02 | confirm | 确认前无课堂线程 |
 | T2.4 | 目标页 UI | 织梦 | T2.1–T2.3 | 06 | `/goals` | 与原型流程一致 |
 
@@ -267,7 +267,14 @@
 - [x] 玄武/织梦/云舟：T0.1 骨架已落地（Compose、`.env.example`、backend live、uv.lock、Yarn4+yarn.lock、Hook 路径、CI）；`ready` DB ping 与 Docker 实测仍待补。
 - [x] 玄武+明镜：T0.2 OpenAPI 初稿 + 契约测试框架（`backend/openapi/openapi.yaml`、`tests/contract/`）；业务仍为 stub/501，IDOR 实装 T1+。
 - [x] 云舟：T0.3 可观测性骨架（JSON 日志 + `request_id` + `/metrics` + OTel 可关占位；运维短文；**local 验收**，未宣称 staging 已部署）。
-- [ ] 明镜：可测性与发布门槛（T0.2 契约门禁已建；E2E/发布结论仍待）。
+- [x] 玄武+镇岳：T1.1 开发期会话与真实 `/me`（[联评-镇岳-T1.1](./联评-镇岳-T1.1认证会话.md) **有条件接受**；禁生产 IdP / 公开灰度）。
+- [x] 玄武+灵枢：T1.2 画像角色强制 + Chat（[灵枢-T1.2-画像Chat规格](./灵枢-T1.2-画像Chat规格.md)；`ROLE_REQUIRED`；`profile_chat_v0_mock`）。
+- [x] 织梦：T1.3 个人中心对接（同源 `/api/backend` 代理、CSRF、开发登录门禁、画像面板）。
+- [x] 玄武：T2.1 Goal 状态机与澄清 API（`POST/GET /goals`、`GET /goals/{id}`、`POST /goals/{id}/clarify`；Idempotency-Key；跨用户 404；非法迁移 422；启发式澄清不臆造字段）。
+- [x] 明镜：T2.1 **有条件通过**（Hook 59 passed；可进 T2.2；非阻断：OpenAPI 幂等重放 200 声明、clarify CSRF 自动化用例）。
+- [x] 灵枢+玄武：T2.2 诊断题库与提交（[灵枢-T2.2-诊断规格](./灵枢-T2.2-诊断规格.md)；`diagnostic_bank_v0_mock`；`GET/POST .../diagnostic`；满 4 题 → `plan_ready`；摘要建议、禁止掌握/跳过）。
+- [x] 明镜：T2.2 **通过**（Hook 73 passed；DIG-01～11；可进 T2.3）。
+- [ ] 明镜：可测性与发布门槛（E2E/发布结论仍待；IDOR 计划用例仍 skip）。
 
 ### 5.3 实现期验证（开发后）
 

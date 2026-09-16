@@ -36,15 +36,14 @@ def _assert_unified_error(body: Any, *, expected_code: str | None = None) -> dic
     return err
 
 
-def test_unified_error_envelope_on_unimplemented_me(client: TestClient) -> None:
-    """GET /me stub 返回统一错误体（当前为 501 NOT_IMPLEMENTED）。"""
+def test_unified_error_envelope_on_unauthenticated_me(client: TestClient) -> None:
+    """GET /me without session → 401 UNAUTHENTICATED (T1.1)."""
     response = client.get("/api/v1/me")
-    assert response.status_code >= 400
+    assert response.status_code == 401
     body = response.json()
     if not _looks_like_unified_error(body):
         pytest.xfail(DEFECT_ERROR_ENVELOPE)
-    err = _assert_unified_error(body, expected_code="NOT_IMPLEMENTED")
-    assert response.status_code == 501
+    err = _assert_unified_error(body, expected_code="UNAUTHENTICATED")
     header_rid = response.headers.get("x-request-id") or response.headers.get("X-Request-ID")
     if header_rid:
         assert header_rid == err["request_id"]

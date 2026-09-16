@@ -1,1 +1,200 @@
-"""Authentication dependencies — stub for T0.1."""
+"""Authentication dependencies: BFF session cookie → Principal (T1.1)."""
+
+from __future__ import annotations
+
+import secrets
+import time
+from dataclasses import dataclass
+from typing import Literal
+
+from fastapi import Depends, Request, Response
+from starlette.responses import Response as StarletteResponse
+
+from app.core.config import Settings, get_settings
+from app.core.errors import AppError
+from app.core.session import SessionRecord, SessionStore, get_session_store
+from app.core.users import UserRecord, UserStore, get_user_store
+
+CSRF_HEADER = "X-CSRF-Token"
+SameSite = Literal["lax", "strict", "none"]
+
+
+@dataclass(frozen=True, slots=True)
+class Principal:
+    """Authenticated subject resolved from the server-side session."""
+
+    user_id: str
+    session_id: str
+    display_name: str | None = None
+    email: str | None = None
+
+
+def new_session_id() -> str:
+    return f"ses_{secrets.token_urlsafe(24)}"
+
+
+def new_user_id() -> str:
+    return f"usr_{secrets.token_urlsafe(16)}"
+
+
+def new_csrf_secret() -> str:
+    return secrets.token_urlsafe(32)
+
+
+def create_session(
+    *,
+    user_id: str,
+    settings: Settings,
+    store: SessionStore | None = None,
+) -> SessionRecord:
+    """Allocate a new server-side session with CSRF secret."""
+    session_store = store or get_session_store()
+    now = time.time()
+    session = SessionRecord(
+        session_id=new_session_id(),
+        user_id=user_id,
+        created_at=now,
+        expires_at=now + settings.session_ttl_seconds,
+        revoked=False,
+        csrf_secret=new_csrf_secret(),
+    )
+    session_store.put(session)
+    return session
+
+
+def set_session_cookies(
+    response: Response | StarletteResponse,
+    *,
+    session: SessionRecord,
+    settings: Settings,
+) -> None:
+    """Attach HttpOnly session cookie + readable CSRF cookie (Double Submit)."""
+    max_age = max(1, int(session.expires_at - time.time()))
+    samesite: SameSite = "lax"
+    response.set_cookie(
+        key=settings.session_cookie_name,
+        value=session.session_id,
+        max_age=max_age,
+        path="/",
+        secure=settings.cookie_secure,
+        httponly=True,
+        samesite=samesite,
+    )
+    response.set_cookie(
+        key=settings.csrf_cookie_name,
+        value=session.csrf_secret,
+        max_age=max_age,
+        path="/",
+        secure=settings.cookie_secure,
+        httponly=False,
+        samesite=samesite,
+    )
+
+
+def clear_session_cookies(
+    response: Response | StarletteResponse,
+    *,
+    settings: Settings,
+) -> None:
+    samesite: SameSite = "lax"
+    response.delete_cookie(
+        key=settings.session_cookie_name,
+        path="/",
+        secure=settings.cookie_secure,
+        httponly=True,
+        samesite=samesite,
+    )
+    response.delete_cookie(
+        key=settings.csrf_cookie_name,
+        path="/",
+        secure=settings.cookie_secure,
+        httponly=False,
+        samesite=samesite,
+    )
+
+
+def _load_principal(
+    *,
+    session_id: str | None,
+    store: SessionStore,
+    users: UserStore,
+) -> Principal | None:
+    if not session_id:
+        return None
+    session = store.get(session_id)
+    if session is None:
+        return None
+    user = users.get(session.user_id)
+    return Principal(
+        user_id=session.user_id,
+        session_id=session.session_id,
+        display_name=user.display_name if user else None,
+        email=user.email if user else None,
+    )
+
+
+async def get_current_principal(
+    request: Request,
+    settings: Settings = Depends(get_settings),
+) -> Principal | None:
+    """Resolve principal from session cookie; None when anonymous."""
+    raw = request.cookies.get(settings.session_cookie_name)
+    return _load_principal(
+        session_id=raw,
+        store=get_session_store(),
+        users=get_user_store(),
+    )
+
+
+async def require_user(
+    principal: Principal | None = Depends(get_current_principal),
+) -> Principal:
+    """Require an authenticated session or raise 401 UNAUTHENTICATED."""
+    if principal is None:
+        raise AppError(
+            code="UNAUTHENTICATED",
+            message="Authentication required",
+            status_code=401,
+        )
+    return principal
+
+
+def ensure_owner(resource_owner_id: str, principal: Principal) -> None:
+    """Object-level ownership check; cross-user → 404 (no existence leak)."""
+    if resource_owner_id != principal.user_id:
+        raise AppError(
+            code="NOT_FOUND",
+            message="Resource not found",
+            status_code=404,
+        )
+
+
+def require_csrf(
+    request: Request,
+    *,
+    settings: Settings | None = None,
+) -> None:
+    """Validate Double Submit CSRF header against CSRF cookie."""
+    cfg = settings or get_settings()
+    cookie_token = request.cookies.get(cfg.csrf_cookie_name)
+    header_token = request.headers.get(CSRF_HEADER)
+    if (
+        not cookie_token
+        or not header_token
+        or not secrets.compare_digest(cookie_token, header_token)
+    ):
+        raise AppError(
+            code="CSRF_FAILED",
+            message="CSRF token missing or mismatch",
+            status_code=403,
+            details={"header": CSRF_HEADER},
+        )
+
+
+def user_to_me_fields(user: UserRecord) -> dict[str, str | None]:
+    return {
+        "user_id": user.user_id,
+        "display_name": user.display_name,
+        "email": user.email,
+        "workspace_id": user.user_id,
+    }

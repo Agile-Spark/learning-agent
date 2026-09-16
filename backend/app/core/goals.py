@@ -1,0 +1,180 @@
+"""In-memory learning goal + idempotency store (T2.1/T2.2; Postgres later).
+
+Not durable across process restarts — same lifecycle as ProfileStore / UserStore.
+Isolation key: ``owner_user_id``. Idempotency records are scoped by
+``(owner_user_id, idempotency_key)`` with a 24h TTL (architecture 02 §3.3).
+
+Diagnostic session state lives on ``GoalEntity.diagnostic_json`` (pinned
+``bank_ref=diagnostic_bank_v0_mock`` for T2.2).
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import threading
+import time
+from dataclasses import dataclass, field
+from datetime import datetime
+from typing import Any
+
+from app.domain.goal.models import GoalEntity
+from app.domain.goal.status import GoalStatus
+
+IDEMPOTENCY_TTL_SECONDS = 24 * 60 * 60
+
+
+@dataclass
+class IdempotencyRecord:
+    """Stored first-response reference for a write idempotency key."""
+
+    owner_user_id: str
+    key: str
+    request_hash: str
+    route: str
+    goal_id: str
+    response_status: int
+    created_at: float = field(default_factory=time.time)
+
+
+def hash_request_body(body: dict[str, Any]) -> str:
+    """Stable SHA-256 of canonical JSON (sorted keys)."""
+    payload = json.dumps(body, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+
+def _copy_goal(goal: GoalEntity) -> GoalEntity:
+    return GoalEntity(
+        id=goal.id,
+        owner_user_id=goal.owner_user_id,
+        raw_text=goal.raw_text,
+        status=goal.status,
+        course_version_id=goal.course_version_id,
+        parsed_fields=dict(goal.parsed_fields),
+        plan_json=dict(goal.plan_json) if goal.plan_json is not None else None,
+        diagnostic_json=(
+            dict(goal.diagnostic_json) if goal.diagnostic_json is not None else None
+        ),
+        created_at=goal.created_at,
+        updated_at=goal.updated_at,
+    )
+
+
+class GoalStore:
+    """Process-local goals + idempotency map until Learner Store lands."""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._goals: dict[str, GoalEntity] = {}
+        # (owner_user_id, key) → record
+        self._idempotency: dict[tuple[str, str], IdempotencyRecord] = {}
+
+    def put(self, goal: GoalEntity) -> GoalEntity:
+        with self._lock:
+            stored = _copy_goal(goal)
+            self._goals[goal.id] = stored
+            return _copy_goal(stored)
+
+    def get(self, goal_id: str) -> GoalEntity | None:
+        with self._lock:
+            goal = self._goals.get(goal_id)
+            if goal is None:
+                return None
+            return _copy_goal(goal)
+
+    def list_for_owner(self, owner_user_id: str) -> list[GoalEntity]:
+        with self._lock:
+            items = [
+                _copy_goal(g)
+                for g in self._goals.values()
+                if g.owner_user_id == owner_user_id
+            ]
+        items.sort(key=lambda g: g.created_at, reverse=True)
+        return items
+
+    def get_idempotency(
+        self, owner_user_id: str, key: str
+    ) -> IdempotencyRecord | None:
+        with self._lock:
+            self._purge_expired_locked()
+            record = self._idempotency.get((owner_user_id, key))
+            if record is None:
+                return None
+            return IdempotencyRecord(
+                owner_user_id=record.owner_user_id,
+                key=record.key,
+                request_hash=record.request_hash,
+                route=record.route,
+                goal_id=record.goal_id,
+                response_status=record.response_status,
+                created_at=record.created_at,
+            )
+
+    def put_idempotency(self, record: IdempotencyRecord) -> IdempotencyRecord:
+        with self._lock:
+            self._purge_expired_locked()
+            stored = IdempotencyRecord(
+                owner_user_id=record.owner_user_id,
+                key=record.key,
+                request_hash=record.request_hash,
+                route=record.route,
+                goal_id=record.goal_id,
+                response_status=record.response_status,
+                created_at=record.created_at,
+            )
+            self._idempotency[(record.owner_user_id, record.key)] = stored
+            return IdempotencyRecord(
+                owner_user_id=stored.owner_user_id,
+                key=stored.key,
+                request_hash=stored.request_hash,
+                route=stored.route,
+                goal_id=stored.goal_id,
+                response_status=stored.response_status,
+                created_at=stored.created_at,
+            )
+
+    def clear(self) -> None:
+        with self._lock:
+            self._goals.clear()
+            self._idempotency.clear()
+
+    def _purge_expired_locked(self) -> None:
+        now = time.time()
+        expired = [
+            k
+            for k, rec in self._idempotency.items()
+            if now - rec.created_at > IDEMPOTENCY_TTL_SECONDS
+        ]
+        for k in expired:
+            del self._idempotency[k]
+
+
+_goal_store = GoalStore()
+
+
+def get_goal_store() -> GoalStore:
+    return _goal_store
+
+
+def reset_goal_store_for_tests() -> GoalStore:
+    _goal_store.clear()
+    return _goal_store
+
+
+def goal_to_response_dict(goal: GoalEntity) -> dict[str, Any]:
+    """Serialize domain entity to API response dict."""
+    created: datetime | None = goal.created_at
+    updated: datetime | None = goal.updated_at
+    return {
+        "id": goal.id,
+        "owner_user_id": goal.owner_user_id,
+        "raw_text": goal.raw_text,
+        "status": goal.status.value
+        if isinstance(goal.status, GoalStatus)
+        else str(goal.status),
+        "course_version_id": goal.course_version_id,
+        "parsed_fields": dict(goal.parsed_fields),
+        "plan_json": dict(goal.plan_json) if goal.plan_json is not None else None,
+        "created_at": created,
+        "updated_at": updated,
+    }

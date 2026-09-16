@@ -37,13 +37,13 @@ def test_request_id_echoes_client_header() -> None:
     assert response.headers["X-Request-ID"] == "req_client_fixed"
 
 
-def test_stub_me_returns_unified_error_body() -> None:
+def test_me_requires_auth_returns_unified_error_body() -> None:
     response = client.get("/api/v1/me")
-    assert response.status_code == 501
+    assert response.status_code == 401
     body = response.json()
     assert set(body.keys()) == {"error"}
     err = body["error"]
-    assert err["code"] == "NOT_IMPLEMENTED"
+    assert err["code"] == "UNAUTHENTICATED"
     assert "request_id" in err
     assert isinstance(err["details"], dict)
     assert response.headers["X-Request-ID"] == err["request_id"]
@@ -77,6 +77,16 @@ def test_openapi_contains_p0_paths_and_error_schema() -> None:
     assert "ErrorResponse" in components
     assert "ErrorCode" in components
     assert "NOT_IMPLEMENTED" in components["ErrorCode"]["enum"]
+    assert "CSRF_FAILED" in components["ErrorCode"]["enum"]
+    assert "ROLE_REQUIRED" in components["ErrorCode"]["enum"]
+    assert "/api/v1/auth/logout" in paths
+    assert "/api/v1/auth/dev/login" in paths
+    assert "/api/v1/me/profile/role" in paths
+    assert "/api/v1/me/profile/chat/turns" in paths
+    assert "/api/v1/me/profile/regenerate" in paths
+    assert "put" in paths["/api/v1/me/profile/role"]
+    assert "post" in paths["/api/v1/me/profile/chat/turns"]
+    assert "post" in paths["/api/v1/me/profile/regenerate"]
 
     post_goals = paths["/api/v1/goals"]["post"]
     header_names = {
@@ -85,3 +95,30 @@ def test_openapi_contains_p0_paths_and_error_schema() -> None:
         if p.get("in") == "header"
     }
     assert "idempotency-key" in header_names
+    assert "/api/v1/goals/{goal_id}/clarify" in paths
+    clarify = paths["/api/v1/goals/{goal_id}/clarify"]["post"]
+    clarify_headers = {
+        p["name"].lower()
+        for p in clarify.get("parameters", [])
+        if p.get("in") == "header"
+    }
+    assert "idempotency-key" in clarify_headers
+    assert "GoalClarifyRequest" in components
+    assert "GoalClarifyResponse" in components
+    assert "IDEMPOTENCY_CONFLICT" in components["ErrorCode"]["enum"]
+
+    assert "/api/v1/goals/{goal_id}/diagnostic" in paths
+    assert "get" in paths["/api/v1/goals/{goal_id}/diagnostic"]
+    answers_path = "/api/v1/goals/{goal_id}/diagnostic/answers"
+    assert answers_path in paths
+    answers = paths[answers_path]["post"]
+    answers_headers = {
+        p["name"].lower()
+        for p in answers.get("parameters", [])
+        if p.get("in") == "header"
+    }
+    assert "idempotency-key" in answers_headers
+    assert "DiagnosticSessionResponse" in components
+    assert "DiagnosticAnswerRequest" in components
+    assert "DiagnosticAnswerResponse" in components
+    assert "CapabilitySummary" in components

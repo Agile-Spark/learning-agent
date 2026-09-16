@@ -20,9 +20,17 @@ FROZEN_OPERATIONS: list[tuple[str, str]] = [
     ("get", "/api/v1/health/live"),
     ("get", "/api/v1/health/ready"),
     ("get", "/api/v1/me"),
+    ("get", "/api/v1/me/profile"),
+    ("put", "/api/v1/me/profile/role"),
+    ("post", "/api/v1/me/profile/chat/turns"),
+    ("post", "/api/v1/me/profile/regenerate"),
     ("get", "/api/v1/me/points"),
     ("post", "/api/v1/goals"),
     ("get", "/api/v1/goals"),
+    ("get", "/api/v1/goals/{goal_id}"),
+    ("post", "/api/v1/goals/{goal_id}/clarify"),
+    ("get", "/api/v1/goals/{goal_id}/diagnostic"),
+    ("post", "/api/v1/goals/{goal_id}/diagnostic/answers"),
     ("get", "/api/v1/classroom/threads/{thread_id}/events"),
 ]
 

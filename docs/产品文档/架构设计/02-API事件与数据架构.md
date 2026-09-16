@@ -2,11 +2,11 @@
 
 | 项目 | 内容 |
 | --- | --- |
-| 文档版本 | 0.3 |
+| 文档版本 | 0.3.1 |
 | 文档状态 | 联评合入（有条件）/ 待北辰确认产品项 |
 | 作者 | 穹顶（合入镇岳/灵枢联评） |
 | 日期 | 2026-09-16 |
-| 关联文档 | [00](./00-总体架构设计.md)、[01](./01-Agent与学习状态架构.md)、[03](./03-安全隐私与沙箱架构.md)、[合入纪要](./联评合入纪要-穹顶.md) |
+| 关联文档 | [00](./00-总体架构设计.md)、[01](./01-Agent与学习状态架构.md)、[03](./03-安全隐私与沙箱架构.md)、[合入纪要](./联评合入纪要-穹顶.md)、[灵枢-T1.2 画像 Chat 规格](./灵枢-T1.2-画像Chat规格.md) |
 
 ## 1. 目标
 
@@ -95,13 +95,13 @@
 | 403 | `FORBIDDEN` | 已认证但无资源权限 |
 | 404 | `NOT_FOUND` | 资源不存在，**或**对当前用户不可见（授权语义，见 §3.2） |
 | 409 | `VERSION_CONFLICT` / `IDEMPOTENCY_CONFLICT` | 版本或幂等冲突 |
-| 422 | `STATE_TRANSITION_DENIED` | 状态机不允许该操作 |
+| 422 | `STATE_TRANSITION_DENIED` / `ROLE_REQUIRED` | 状态机不允许该操作；画像未选角色时 Chat/regenerate（见 [灵枢-T1.2](./灵枢-T1.2-画像Chat规格.md)） |
 | 429 | `RATE_LIMITED` | 限流 |
 | 502 | `UPSTREAM_MODEL_ERROR` | 模型供应商失败（可重试类另标） |
 | 503 | `SANDBOX_UNAVAILABLE` | 沙箱不可用 |
 | 504 | `UPSTREAM_TIMEOUT` | 上游超时 |
 
-业务码补充：`GOAL_NOT_CONFIRMED`、`COURSE_VERSION_FROZEN`、`MASTERY_LOW_CONFIDENCE`、`QUOTA_EXCEEDED`、`DELETION_IN_PROGRESS`。
+业务码补充：`GOAL_NOT_CONFIRMED`、`COURSE_VERSION_FROZEN`、`MASTERY_LOW_CONFIDENCE`、`QUOTA_EXCEEDED`、`DELETION_IN_PROGRESS`、`ROLE_REQUIRED`（画像 Chat 前置；HTTP 422）。
 
 ## 5. 数据模型（权威实体）
 
@@ -201,8 +201,8 @@ Base path：`/api/v1`。下列均为 **proposed**。
 | GET | `/me` | 用户基础信息 |
 | GET | `/me/profile` | 画像摘要 |
 | PUT | `/me/profile/role` | 设置角色（预置或自定义） |
-| POST | `/me/profile/chat/turns` | 画像 Chat 一轮（需已选角色） |
-| POST | `/me/profile/regenerate` | 重新生成画像（异步 Job 可） |
+| POST | `/me/profile/chat/turns` | 画像 Chat 一轮（需已选角色；契约见 [灵枢-T1.2](./灵枢-T1.2-画像Chat规格.md)） |
+| POST | `/me/profile/regenerate` | 重新生成画像（异步 Job 可；无角色 → `ROLE_REQUIRED`） |
 | GET | `/me/badges` | 徽章列表 |
 | GET | `/me/points` | 积分只读展示 |
 | GET | `/me/practices` | 练习记录分页 |
@@ -343,3 +343,4 @@ Outbox 与业务同事务写入；Worker 至少一次投递，消费者幂等。
 | 0.1 | 2026-09-16 | 初稿：实体、状态机、REST/SSE、错误码、迁移 | 建议（待评审） |
 | 0.2 | 2026-09-16 | 联评回写：会话决策表、404 授权语义、练习场事件、RAG owner | 有条件接受 |
 | 0.3 | 2026-09-16 | 合入镇岳/灵枢：OIDC+PKCE+BFF/CSRF/吊销/SSE 同主体；向量 ACL 禁止先检索后过滤；RLS 灰度门禁；事务后发 SSE；导出鉴权下载 | 联评合入（有条件） |
+| 0.3.1 | 2026-09-16 | 指针：`ROLE_REQUIRED` + §6.2 指向 [灵枢-T1.2](./灵枢-T1.2-画像Chat规格.md) | 联评合入（有条件） |

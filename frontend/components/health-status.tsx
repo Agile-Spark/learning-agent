@@ -1,26 +1,25 @@
 'use client';
-import { useEffect, useState } from 'react';
-import { checkHealth } from '@/lib/health';
+
+import { copy } from '@/lib/i18n';
+import { healthQueryOptions } from '@/lib/query/options';
+import { useQuery } from '@tanstack/react-query';
+
 export function HealthStatus() {
-  const [state, setState] = useState<'loading' | 'ok' | 'error'>('loading');
-  const run = () => {
-    const c = new AbortController();
-    const t = setTimeout(() => c.abort(), 4000);
-    checkHealth(c.signal)
-      .then(() => setState('ok'))
-      .catch(() => setState('error'))
-      .finally(() => clearTimeout(t));
-  };
-  useEffect(run, []);
+  const query = useQuery(healthQueryOptions());
+
   return (
     <div className="text-sm text-[var(--muted)]" role="status">
-      {state === 'loading' ? (
-        '正在连接服务…'
-      ) : state === 'ok' ? (
-        '服务已连接'
+      {query.isPending ? (
+        copy.health.loading
+      ) : query.isSuccess ? (
+        copy.health.ok
       ) : (
-        <button className="underline" onClick={run}>
-          连接失败，重试
+        <button
+          className="underline"
+          type="button"
+          onClick={() => void query.refetch()}
+        >
+          {copy.health.retry}
         </button>
       )}
     </div>

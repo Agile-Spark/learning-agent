@@ -1,13 +1,30 @@
-"""Learning goal routes (T0.2 OpenAPI stubs)."""
+"""Learning goal routes (T2.1 clarify + T2.2 diagnostic)."""
 
 from __future__ import annotations
 
-from typing import Annotated
+from typing import Annotated, Any
 
-from fastapi import APIRouter, Header
+from fastapi import APIRouter, Depends, Header, Request, Response
 
-from app.api.v1.schemas import GoalCreateRequest, GoalListResponse, GoalResponse
-from app.core.errors import OPENAPI_ERROR_RESPONSES, not_implemented
+from app.api.v1.schemas import (
+    DiagnosticAnswerRequest,
+    DiagnosticAnswerResponse,
+    DiagnosticSessionResponse,
+    GoalClarifyRequest,
+    GoalClarifyResponse,
+    GoalCreateRequest,
+    GoalListResponse,
+    GoalResponse,
+)
+from app.application.goal_service import (
+    GoalService,
+    diagnostic_answer_to_response,
+    diagnostic_session_to_response,
+    get_goal_service,
+    goal_entity_to_response,
+)
+from app.core.auth import Principal, require_user
+from app.core.errors import OPENAPI_ERROR_RESPONSES, ErrorResponse, get_request_id
 
 router = APIRouter(tags=["goals"])
 
@@ -20,40 +37,193 @@ IdempotencyKeyHeader = Annotated[
     ),
 ]
 
+GOAL_ERROR_RESPONSES: dict[int | str, dict[str, Any]] = {
+    **OPENAPI_ERROR_RESPONSES,
+    400: {
+        "model": ErrorResponse,
+        "description": "Validation failed (`VALIDATION_ERROR`).",
+    },
+    409: {
+        "model": ErrorResponse,
+        "description": (
+            "Idempotency key reused with a different body (`IDEMPOTENCY_CONFLICT`)."
+        ),
+    },
+    422: {
+        "model": ErrorResponse,
+        "description": (
+            "Illegal goal state transition (`STATE_TRANSITION_DENIED`)."
+        ),
+    },
+}
+
+
+def _to_goal_response(goal: Any) -> GoalResponse:
+    return GoalResponse.model_validate(goal_entity_to_response(goal))
+
 
 @router.get(
     "/goals",
     response_model=GoalListResponse,
-    responses=OPENAPI_ERROR_RESPONSES,
+    responses=GOAL_ERROR_RESPONSES,
     summary="List learning goals",
+    description="Returns goals owned by the authenticated subject only.",
 )
-def list_goals() -> GoalListResponse:
-    raise not_implemented("GET /goals")
+def list_goals(
+    principal: Principal = Depends(require_user),
+    service: GoalService = Depends(get_goal_service),
+) -> GoalListResponse:
+    items = service.list_goals(principal)
+    return GoalListResponse(
+        items=[_to_goal_response(g) for g in items],
+        next_cursor=None,
+    )
 
 
 @router.post(
     "/goals",
     response_model=GoalResponse,
     status_code=201,
-    responses=OPENAPI_ERROR_RESPONSES,
+    responses=GOAL_ERROR_RESPONSES,
     summary="Create goal draft",
-    description="Creates a draft goal. Requires Idempotency-Key (architecture 02 §3.3).",
+    description=(
+        "Creates a draft goal (`status=draft`). Requires Idempotency-Key "
+        "(architecture 02 §3.3). Same key + same body replays the first resource; "
+        "same key + different body → 409 IDEMPOTENCY_CONFLICT. "
+        "Initial parse may mark ambiguities without inventing fields."
+    ),
 )
 def create_goal(
     body: GoalCreateRequest,
+    response: Response,
     idempotency_key: IdempotencyKeyHeader,
+    principal: Principal = Depends(require_user),
+    service: GoalService = Depends(get_goal_service),
 ) -> GoalResponse:
-    _ = (body, idempotency_key)
-    raise not_implemented("POST /goals")
+    goal, status = service.create_draft(
+        principal,
+        raw_text=body.raw_text,
+        idempotency_key=idempotency_key,
+    )
+    response.status_code = status
+    return _to_goal_response(goal)
 
 
 @router.get(
     "/goals/{goal_id}",
     response_model=GoalResponse,
-    responses=OPENAPI_ERROR_RESPONSES,
+    responses=GOAL_ERROR_RESPONSES,
     summary="Get goal by id",
     description="Cross-user resources return 404 NOT_FOUND (no existence leak).",
 )
-def get_goal(goal_id: str) -> GoalResponse:
-    _ = goal_id
-    raise not_implemented("GET /goals/{goal_id}")
+def get_goal(
+    goal_id: str,
+    principal: Principal = Depends(require_user),
+    service: GoalService = Depends(get_goal_service),
+) -> GoalResponse:
+    goal = service.get_goal(principal, goal_id)
+    return _to_goal_response(goal)
+
+
+@router.post(
+    "/goals/{goal_id}/clarify",
+    response_model=GoalClarifyResponse,
+    responses=GOAL_ERROR_RESPONSES,
+    summary="Submit clarification answers",
+    description=(
+        "Applies user answers for open goal fields. Allowed while status is "
+        "`draft` or `clarifying` (draft→clarifying on first clarify). "
+        "Ambiguous fields stay open — never silently invented. "
+        "Requires Idempotency-Key and CSRF."
+    ),
+)
+def clarify_goal(
+    goal_id: str,
+    body: GoalClarifyRequest,
+    response: Response,
+    idempotency_key: IdempotencyKeyHeader,
+    principal: Principal = Depends(require_user),
+    service: GoalService = Depends(get_goal_service),
+) -> GoalClarifyResponse:
+    result, status = service.clarify(
+        principal,
+        goal_id,
+        answers=body.answers,
+        message=body.message,
+        idempotency_key=idempotency_key,
+    )
+    response.status_code = status
+    return GoalClarifyResponse(
+        goal=_to_goal_response(result.goal),
+        ambiguities=result.ambiguities,
+        next_question=result.next_question,
+        next_field=result.next_field,
+        confirmed_fields=result.confirmed_fields,
+    )
+
+
+@router.get(
+    "/goals/{goal_id}/diagnostic",
+    response_model=DiagnosticSessionResponse,
+    responses=GOAL_ERROR_RESPONSES,
+    summary="Get or start diagnostic session",
+    description=(
+        "Pulls the current diagnostic item (or completed summary). "
+        "When goal is `draft`/`clarifying` and `tech_topic` is confirmed, "
+        "first call migrates to `diagnosing` and pins "
+        "`bank_ref=diagnostic_bank_v0_mock`. Already diagnosing returns "
+        "progress without reset. `plan_ready`+ → 422. Cross-user → 404."
+    ),
+)
+def get_diagnostic(
+    goal_id: str,
+    request: Request,
+    principal: Principal = Depends(require_user),
+    service: GoalService = Depends(get_goal_service),
+) -> DiagnosticSessionResponse:
+    view = service.get_or_start_diagnostic(principal, goal_id)
+    payload = diagnostic_session_to_response(
+        view, request_id=get_request_id(request)
+    )
+    return DiagnosticSessionResponse.model_validate(payload)
+
+
+@router.post(
+    "/goals/{goal_id}/diagnostic/answers",
+    response_model=DiagnosticAnswerResponse,
+    responses=GOAL_ERROR_RESPONSES,
+    summary="Submit diagnostic answer",
+    description=(
+        "Grades one answer via the deterministic rule engine. Strict order. "
+        "After all required questions, migrates `diagnosing`→`plan_ready` and "
+        "returns capability_summary (advisory; no mastery write). "
+        "Requires Idempotency-Key and CSRF."
+    ),
+)
+def submit_diagnostic_answer(
+    goal_id: str,
+    body: DiagnosticAnswerRequest,
+    response: Response,
+    request: Request,
+    idempotency_key: IdempotencyKeyHeader,
+    principal: Principal = Depends(require_user),
+    service: GoalService = Depends(get_goal_service),
+) -> DiagnosticAnswerResponse:
+    answer_payload = {
+        "kind": body.answer.kind,
+        "option_id": body.answer.option_id,
+        "text": body.answer.text,
+    }
+    view, status = service.submit_diagnostic_answer(
+        principal,
+        goal_id,
+        question_id=body.question_id,
+        answer=answer_payload,
+        client_answer_id=body.client_answer_id,
+        idempotency_key=idempotency_key,
+    )
+    response.status_code = status
+    payload = diagnostic_answer_to_response(
+        view, request_id=get_request_id(request)
+    )
+    return DiagnosticAnswerResponse.model_validate(payload)

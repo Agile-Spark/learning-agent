@@ -2,8 +2,9 @@ openapi: 3.1.0
 info:
   title: LearningAgent API
   description: LearningAgent API. OpenAPI is the contract source for frontend Zod
-    and Mingjing contract tests. Many P0 business routes are 501 stubs until later
-    tasks; schemas are frozen.
+    and Mingjing contract tests. Cookie sessions require CSRF (`X-CSRF-Token`) on
+    state-changing methods. Session store backend is memory or Redis (see startup
+    logs).
   version: 0.1.0
 paths:
   /api/v1/health/live:
@@ -37,12 +38,67 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ReadyResponse'
+  /api/v1/auth/logout:
+    post:
+      tags:
+      - auth
+      summary: Logout and revoke session
+      description: Requires authentication and CSRF header `X-CSRF-Token`.
+      operationId: logout_api_v1_auth_logout_post
+      responses:
+        '204':
+          description: Session revoked and cookies cleared.
+        '401':
+          description: Unauthenticated (`UNAUTHENTICATED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: CSRF failed (`CSRF_FAILED`) or forbidden.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Not found or not visible to subject (`NOT_FOUND`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Version conflict (`VERSION_CONFLICT`) or idempotency conflict
+            (`IDEMPOTENCY_CONFLICT`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: State transition denied (`STATE_TRANSITION_DENIED`) or learner
+            role missing (`ROLE_REQUIRED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Rate limited (`RATE_LIMITED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '501':
+          description: Contract stub not implemented (`NOT_IMPLEMENTED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /api/v1/me:
     get:
       tags:
       - me
       summary: Current user basics
-      description: Returns the authenticated subject. Auth wiring lands in T1.1.
+      description: Returns the authenticated subject from the BFF session cookie.
+        MVP workspace_id equals user_id.
       operationId: get_me_api_v1_me_get
       responses:
         '200':
@@ -57,14 +113,34 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden (`FORBIDDEN`) or CSRF validation failed (`CSRF_FAILED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '404':
           description: Not found or not visible to subject (`NOT_FOUND`).
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Version conflict (`VERSION_CONFLICT`) or idempotency conflict
+            (`IDEMPOTENCY_CONFLICT`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '422':
-          description: State transition denied (`STATE_TRANSITION_DENIED`).
+          description: State transition denied (`STATE_TRANSITION_DENIED`) or learner
+            role missing (`ROLE_REQUIRED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Rate limited (`RATE_LIMITED`).
           content:
             application/json:
               schema:
@@ -80,7 +156,8 @@ paths:
       tags:
       - me
       summary: Learner profile summary
-      description: Role must be set before profile Chat (T1.2).
+      description: Returns the learner profile projection. When unset, role is null
+        and profile_version is 0. Role must be set before profile Chat (T1.2).
       operationId: get_me_profile_api_v1_me_profile_get
       responses:
         '200':
@@ -95,14 +172,33 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden (`FORBIDDEN`) or CSRF validation failed (`CSRF_FAILED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '404':
           description: Not found or not visible to subject (`NOT_FOUND`).
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Version conflict (`VERSION_CONFLICT`) or idempotency conflict
+            (`IDEMPOTENCY_CONFLICT`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '422':
-          description: State transition denied (`STATE_TRANSITION_DENIED`).
+          description: Role not set (`ROLE_REQUIRED`) or state transition denied (`STATE_TRANSITION_DENIED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Rate limited (`RATE_LIMITED`).
           content:
             application/json:
               schema:
@@ -113,13 +209,224 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+        '400':
+          description: Validation failed (`VALIDATION_ERROR`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/me/profile/role:
+    put:
+      tags:
+      - me
+      summary: Set learner role
+      description: Sets preset role (AI / backend / frontend / custom). Increments
+        profile_version. Requires CSRF on cookie session.
+      operationId: put_me_profile_role_api_v1_me_profile_role_put
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProfileRolePutRequest'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProfileResponse'
+        '401':
+          description: Unauthenticated (`UNAUTHENTICATED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden (`FORBIDDEN`) or CSRF validation failed (`CSRF_FAILED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Not found or not visible to subject (`NOT_FOUND`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Version conflict (`VERSION_CONFLICT`) or idempotency conflict
+            (`IDEMPOTENCY_CONFLICT`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Role not set (`ROLE_REQUIRED`) or state transition denied (`STATE_TRANSITION_DENIED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Rate limited (`RATE_LIMITED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '501':
+          description: Contract stub not implemented (`NOT_IMPLEMENTED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '400':
+          description: Validation failed (`VALIDATION_ERROR`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/me/profile/chat/turns:
+    post:
+      tags:
+      - me
+      summary: Profile chat turn
+      description: Appends one intake turn. Without a role → 422 ROLE_REQUIRED. T1.2
+        returns a mock assistant template (no live LLM).
+      operationId: post_me_profile_chat_turn_api_v1_me_profile_chat_turns_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProfileChatTurnRequest'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProfileChatTurnResponse'
+        '401':
+          description: Unauthenticated (`UNAUTHENTICATED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden (`FORBIDDEN`) or CSRF validation failed (`CSRF_FAILED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Not found or not visible to subject (`NOT_FOUND`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Version conflict (`VERSION_CONFLICT`) or idempotency conflict
+            (`IDEMPOTENCY_CONFLICT`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Role not set (`ROLE_REQUIRED`) or state transition denied (`STATE_TRANSITION_DENIED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Rate limited (`RATE_LIMITED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '501':
+          description: Contract stub not implemented (`NOT_IMPLEMENTED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '400':
+          description: Validation failed (`VALIDATION_ERROR`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/me/profile/regenerate:
+    post:
+      tags:
+      - me
+      summary: Regenerate profile summary
+      description: Resets chat history and writes a placeholder summary. Without a
+        role → 422 ROLE_REQUIRED. Completes synchronously with a job_id placeholder
+        for future async workers.
+      operationId: post_me_profile_regenerate_api_v1_me_profile_regenerate_post
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProfileRegenerateResponse'
+        '401':
+          description: Unauthenticated (`UNAUTHENTICATED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden (`FORBIDDEN`) or CSRF validation failed (`CSRF_FAILED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Not found or not visible to subject (`NOT_FOUND`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Version conflict (`VERSION_CONFLICT`) or idempotency conflict
+            (`IDEMPOTENCY_CONFLICT`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Role not set (`ROLE_REQUIRED`) or state transition denied (`STATE_TRANSITION_DENIED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Rate limited (`RATE_LIMITED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '501':
+          description: Contract stub not implemented (`NOT_IMPLEMENTED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '400':
+          description: Validation failed (`VALIDATION_ERROR`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /api/v1/me/points:
     get:
       tags:
       - me
       summary: Points (read-only)
-      description: MVP 积分纯展示：无支付、扣减、兑换或用积分改学习路径。Recharge UI may exist but must not
-        call a mutation API.
+      description: MVP 积分纯展示：无支付、扣减、兑换或用积分改学习路径。T1.1 placeholder returns zeros for
+        frontend wiring.
       operationId: get_me_points_api_v1_me_points_get
       responses:
         '200':
@@ -134,14 +441,34 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden (`FORBIDDEN`) or CSRF validation failed (`CSRF_FAILED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '404':
           description: Not found or not visible to subject (`NOT_FOUND`).
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Version conflict (`VERSION_CONFLICT`) or idempotency conflict
+            (`IDEMPOTENCY_CONFLICT`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '422':
-          description: State transition denied (`STATE_TRANSITION_DENIED`).
+          description: State transition denied (`STATE_TRANSITION_DENIED`) or learner
+            role missing (`ROLE_REQUIRED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Rate limited (`RATE_LIMITED`).
           content:
             application/json:
               schema:
@@ -157,6 +484,7 @@ paths:
       tags:
       - goals
       summary: List learning goals
+      description: Returns goals owned by the authenticated subject only.
       operationId: list_goals_api_v1_goals_get
       responses:
         '200':
@@ -171,14 +499,32 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden (`FORBIDDEN`) or CSRF validation failed (`CSRF_FAILED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '404':
           description: Not found or not visible to subject (`NOT_FOUND`).
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Idempotency key reused with a different body (`IDEMPOTENCY_CONFLICT`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '422':
-          description: State transition denied (`STATE_TRANSITION_DENIED`).
+          description: Illegal goal state transition (`STATE_TRANSITION_DENIED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Rate limited (`RATE_LIMITED`).
           content:
             application/json:
               schema:
@@ -189,12 +535,20 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+        '400':
+          description: Validation failed (`VALIDATION_ERROR`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
     post:
       tags:
       - goals
       summary: Create goal draft
-      description: Creates a draft goal. Requires Idempotency-Key (architecture 02
-        §3.3).
+      description: Creates a draft goal (`status=draft`). Requires Idempotency-Key
+        (architecture 02 §3.3). Same key + same body replays the first resource; same
+        key + different body → 409 IDEMPOTENCY_CONFLICT. Initial parse may mark ambiguities
+        without inventing fields.
       operationId: create_goal_api_v1_goals_post
       parameters:
       - name: Idempotency-Key
@@ -226,20 +580,44 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden (`FORBIDDEN`) or CSRF validation failed (`CSRF_FAILED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '404':
           description: Not found or not visible to subject (`NOT_FOUND`).
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Idempotency key reused with a different body (`IDEMPOTENCY_CONFLICT`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '422':
-          description: State transition denied (`STATE_TRANSITION_DENIED`).
+          description: Illegal goal state transition (`STATE_TRANSITION_DENIED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Rate limited (`RATE_LIMITED`).
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '501':
           description: Contract stub not implemented (`NOT_IMPLEMENTED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '400':
+          description: Validation failed (`VALIDATION_ERROR`).
           content:
             application/json:
               schema:
@@ -271,20 +649,291 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden (`FORBIDDEN`) or CSRF validation failed (`CSRF_FAILED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '404':
           description: Not found or not visible to subject (`NOT_FOUND`).
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Idempotency key reused with a different body (`IDEMPOTENCY_CONFLICT`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '422':
-          description: State transition denied (`STATE_TRANSITION_DENIED`).
+          description: Illegal goal state transition (`STATE_TRANSITION_DENIED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Rate limited (`RATE_LIMITED`).
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '501':
           description: Contract stub not implemented (`NOT_IMPLEMENTED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '400':
+          description: Validation failed (`VALIDATION_ERROR`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/goals/{goal_id}/clarify:
+    post:
+      tags:
+      - goals
+      summary: Submit clarification answers
+      description: Applies user answers for open goal fields. Allowed while status
+        is `draft` or `clarifying` (draft→clarifying on first clarify). Ambiguous
+        fields stay open — never silently invented. Requires Idempotency-Key and CSRF.
+      operationId: clarify_goal_api_v1_goals__goal_id__clarify_post
+      parameters:
+      - name: goal_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Goal Id
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          description: UUID idempotency key required for create/write operations.
+          examples:
+          - 550e8400-e29b-41d4-a716-446655440000
+          title: Idempotency-Key
+        description: UUID idempotency key required for create/write operations.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GoalClarifyRequest'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GoalClarifyResponse'
+        '401':
+          description: Unauthenticated (`UNAUTHENTICATED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden (`FORBIDDEN`) or CSRF validation failed (`CSRF_FAILED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Not found or not visible to subject (`NOT_FOUND`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Idempotency key reused with a different body (`IDEMPOTENCY_CONFLICT`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Illegal goal state transition (`STATE_TRANSITION_DENIED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Rate limited (`RATE_LIMITED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '501':
+          description: Contract stub not implemented (`NOT_IMPLEMENTED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '400':
+          description: Validation failed (`VALIDATION_ERROR`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/goals/{goal_id}/diagnostic:
+    get:
+      tags:
+      - goals
+      summary: Get or start diagnostic session
+      description: Pulls the current diagnostic item (or completed summary). When
+        goal is `draft`/`clarifying` and `tech_topic` is confirmed, first call migrates
+        to `diagnosing` and pins `bank_ref=diagnostic_bank_v0_mock`. Already diagnosing
+        returns progress without reset. `plan_ready`+ → 422. Cross-user → 404.
+      operationId: get_diagnostic_api_v1_goals__goal_id__diagnostic_get
+      parameters:
+      - name: goal_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Goal Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DiagnosticSessionResponse'
+        '401':
+          description: Unauthenticated (`UNAUTHENTICATED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden (`FORBIDDEN`) or CSRF validation failed (`CSRF_FAILED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Not found or not visible to subject (`NOT_FOUND`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Idempotency key reused with a different body (`IDEMPOTENCY_CONFLICT`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Illegal goal state transition (`STATE_TRANSITION_DENIED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Rate limited (`RATE_LIMITED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '501':
+          description: Contract stub not implemented (`NOT_IMPLEMENTED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '400':
+          description: Validation failed (`VALIDATION_ERROR`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/goals/{goal_id}/diagnostic/answers:
+    post:
+      tags:
+      - goals
+      summary: Submit diagnostic answer
+      description: Grades one answer via the deterministic rule engine. Strict order.
+        After all required questions, migrates `diagnosing`→`plan_ready` and returns
+        capability_summary (advisory; no mastery write). Requires Idempotency-Key
+        and CSRF.
+      operationId: submit_diagnostic_answer_api_v1_goals__goal_id__diagnostic_answers_post
+      parameters:
+      - name: goal_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Goal Id
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          description: UUID idempotency key required for create/write operations.
+          examples:
+          - 550e8400-e29b-41d4-a716-446655440000
+          title: Idempotency-Key
+        description: UUID idempotency key required for create/write operations.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DiagnosticAnswerRequest'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DiagnosticAnswerResponse'
+        '401':
+          description: Unauthenticated (`UNAUTHENTICATED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden (`FORBIDDEN`) or CSRF validation failed (`CSRF_FAILED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Not found or not visible to subject (`NOT_FOUND`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Idempotency key reused with a different body (`IDEMPOTENCY_CONFLICT`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Illegal goal state transition (`STATE_TRANSITION_DENIED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Rate limited (`RATE_LIMITED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '501':
+          description: Contract stub not implemented (`NOT_IMPLEMENTED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '400':
+          description: Validation failed (`VALIDATION_ERROR`).
           content:
             application/json:
               schema:
@@ -317,14 +966,34 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden (`FORBIDDEN`) or CSRF validation failed (`CSRF_FAILED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '404':
           description: Not found or not visible to subject (`NOT_FOUND`).
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Version conflict (`VERSION_CONFLICT`) or idempotency conflict
+            (`IDEMPOTENCY_CONFLICT`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '422':
-          description: State transition denied (`STATE_TRANSITION_DENIED`).
+          description: State transition denied (`STATE_TRANSITION_DENIED`) or learner
+            role missing (`ROLE_REQUIRED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Rate limited (`RATE_LIMITED`).
           content:
             application/json:
               schema:
@@ -392,14 +1061,34 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden (`FORBIDDEN`) or CSRF validation failed (`CSRF_FAILED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '404':
           description: Not found or not visible to subject (`NOT_FOUND`).
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Version conflict (`VERSION_CONFLICT`) or idempotency conflict
+            (`IDEMPOTENCY_CONFLICT`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '422':
-          description: State transition denied (`STATE_TRANSITION_DENIED`).
+          description: State transition denied (`STATE_TRANSITION_DENIED`) or learner
+            role missing (`ROLE_REQUIRED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Rate limited (`RATE_LIMITED`).
           content:
             application/json:
               schema:
@@ -438,14 +1127,34 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden (`FORBIDDEN`) or CSRF validation failed (`CSRF_FAILED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '404':
           description: Not found or not visible to subject (`NOT_FOUND`).
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Version conflict (`VERSION_CONFLICT`) or idempotency conflict
+            (`IDEMPOTENCY_CONFLICT`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '422':
-          description: State transition denied (`STATE_TRANSITION_DENIED`).
+          description: State transition denied (`STATE_TRANSITION_DENIED`) or learner
+            role missing (`ROLE_REQUIRED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Rate limited (`RATE_LIMITED`).
           content:
             application/json:
               schema:
@@ -485,14 +1194,99 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden (`FORBIDDEN`) or CSRF validation failed (`CSRF_FAILED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '404':
           description: Not found or not visible to subject (`NOT_FOUND`).
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Version conflict (`VERSION_CONFLICT`) or idempotency conflict
+            (`IDEMPOTENCY_CONFLICT`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '422':
-          description: State transition denied (`STATE_TRANSITION_DENIED`).
+          description: State transition denied (`STATE_TRANSITION_DENIED`) or learner
+            role missing (`ROLE_REQUIRED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Rate limited (`RATE_LIMITED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '501':
+          description: Contract stub not implemented (`NOT_IMPLEMENTED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/auth/dev/login:
+    post:
+      tags:
+      - auth
+      summary: Development login (non-production only)
+      description: Creates a BFF session cookie + CSRF cookie for local/dev/test.
+        Not mounted when APP_ENV is production or staging.
+      operationId: dev_login_api_v1_auth_dev_login_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DevLoginRequest'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MeResponse'
+        '401':
+          description: Unauthenticated (`UNAUTHENTICATED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: CSRF failed (`CSRF_FAILED`) or forbidden.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Not found or not visible to subject (`NOT_FOUND`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Version conflict (`VERSION_CONFLICT`) or idempotency conflict
+            (`IDEMPOTENCY_CONFLICT`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: State transition denied (`STATE_TRANSITION_DENIED`) or learner
+            role missing (`ROLE_REQUIRED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Rate limited (`RATE_LIMITED`).
           content:
             application/json:
               schema:
@@ -505,6 +1299,68 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
 components:
   schemas:
+    AnswerResult:
+      properties:
+        verdict:
+          type: string
+          title: Verdict
+          description: correct | incorrect | partial | skipped_soft
+        score:
+          type: number
+          title: Score
+        misconception_ids:
+          items:
+            type: string
+          type: array
+          title: Misconception Ids
+        feedback_short:
+          type: string
+          maxLength: 200
+          title: Feedback Short
+          default: ''
+      type: object
+      required:
+      - verdict
+      - score
+      title: AnswerResult
+    CapabilitySummary:
+      properties:
+        schema_version:
+          type: integer
+          title: Schema Version
+          default: 1
+        bank_ref:
+          type: string
+          title: Bank Ref
+          default: diagnostic_bank_v0_mock
+        themes:
+          items:
+            $ref: '#/components/schemas/DiagnosticThemeHint'
+          type: array
+          title: Themes
+        narrative:
+          type: string
+          title: Narrative
+        path_hint:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Path Hint
+        confidence:
+          type: number
+          maximum: 1.0
+          minimum: 0.0
+          title: Confidence
+          default: 0.6
+        disclaimer:
+          type: string
+          title: Disclaimer
+      type: object
+      required:
+      - narrative
+      - disclaimer
+      title: CapabilitySummary
+      description: Advisory capability summary — not authoritative mastery.
     ClassroomPhase:
       type: string
       enum:
@@ -600,6 +1456,332 @@ components:
       - failed
       - cancelled
       title: DataRequestStatus
+    DevLoginRequest:
+      properties:
+        user_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: User Id
+          description: Optional stable user id; generated as usr_… when omitted.
+          examples:
+          - usr_dev_alice
+        display_name:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Display Name
+          examples:
+          - Alice
+        email:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Email
+          examples:
+          - alice@example.com
+      type: object
+      title: DevLoginRequest
+      description: Development-only login body (not available in production/staging).
+    DiagnosticAnswerPayload:
+      properties:
+        kind:
+          type: string
+          title: Kind
+          description: mcq | short_text
+        option_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Option Id
+        text:
+          anyOf:
+          - type: string
+            maxLength: 2000
+          - type: 'null'
+          title: Text
+      type: object
+      required:
+      - kind
+      title: DiagnosticAnswerPayload
+    DiagnosticAnswerRequest:
+      properties:
+        question_id:
+          type: string
+          title: Question Id
+          examples:
+          - dq_v0_01
+        answer:
+          $ref: '#/components/schemas/DiagnosticAnswerPayload'
+        client_answer_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Client Answer Id
+      type: object
+      required:
+      - question_id
+      - answer
+      title: DiagnosticAnswerRequest
+      description: POST /goals/{goal_id}/diagnostic/answers body.
+    DiagnosticAnswerResponse:
+      properties:
+        goal_id:
+          type: string
+          title: Goal Id
+        goal_status:
+          $ref: '#/components/schemas/GoalStatus'
+        bank_ref:
+          type: string
+          title: Bank Ref
+          default: diagnostic_bank_v0_mock
+        question_id:
+          type: string
+          title: Question Id
+        result:
+          $ref: '#/components/schemas/AnswerResult'
+        answered_count:
+          type: integer
+          minimum: 0.0
+          title: Answered Count
+        required_question_count:
+          type: integer
+          minimum: 1.0
+          title: Required Question Count
+          default: 4
+        session_status:
+          type: string
+          title: Session Status
+        next_item:
+          anyOf:
+          - $ref: '#/components/schemas/DiagnosticItemPublic'
+          - type: 'null'
+        capability_summary:
+          anyOf:
+          - $ref: '#/components/schemas/CapabilitySummary'
+          - type: 'null'
+        misconceptions_candidates:
+          items:
+            $ref: '#/components/schemas/MisconceptionCandidate'
+          type: array
+          title: Misconceptions Candidates
+        model:
+          $ref: '#/components/schemas/DiagnosticModelMeta'
+        usage:
+          $ref: '#/components/schemas/DiagnosticUsage'
+        request_id:
+          type: string
+          title: Request Id
+      type: object
+      required:
+      - goal_id
+      - goal_status
+      - question_id
+      - result
+      - answered_count
+      - session_status
+      - request_id
+      title: DiagnosticAnswerResponse
+      description: POST /goals/{goal_id}/diagnostic/answers result.
+    DiagnosticItemOption:
+      properties:
+        id:
+          type: string
+          title: Id
+        label:
+          type: string
+          title: Label
+      type: object
+      required:
+      - id
+      - label
+      title: DiagnosticItemOption
+    DiagnosticItemPublic:
+      properties:
+        question_id:
+          type: string
+          title: Question Id
+        order:
+          type: integer
+          title: Order
+        skill_theme:
+          type: string
+          title: Skill Theme
+        item_type:
+          type: string
+          title: Item Type
+          description: mcq | short_text
+        stem:
+          type: string
+          title: Stem
+        options:
+          anyOf:
+          - items:
+              $ref: '#/components/schemas/DiagnosticItemOption'
+            type: array
+          - type: 'null'
+          title: Options
+        estimated_seconds:
+          type: integer
+          minimum: 1.0
+          title: Estimated Seconds
+      type: object
+      required:
+      - question_id
+      - order
+      - skill_theme
+      - item_type
+      - stem
+      - estimated_seconds
+      title: DiagnosticItemPublic
+      description: Client-safe diagnostic item (no correct answers / rubric).
+    DiagnosticModelMeta:
+      properties:
+        gateway_role:
+          type: string
+          title: Gateway Role
+          default: diagnostic
+        prompt_ref:
+          $ref: '#/components/schemas/DiagnosticPromptRef'
+        model_policy_ref:
+          type: string
+          title: Model Policy Ref
+          default: diagnostic_bank_v0_mock
+        response_schema:
+          type: string
+          title: Response Schema
+          default: DiagnosticGradeV1
+        risk_tier:
+          type: string
+          title: Risk Tier
+          default: low
+      type: object
+      title: DiagnosticModelMeta
+    DiagnosticProgress:
+      properties:
+        answered_ids:
+          items:
+            type: string
+          type: array
+          title: Answered Ids
+      type: object
+      title: DiagnosticProgress
+    DiagnosticPromptRef:
+      properties:
+        id:
+          type: string
+          title: Id
+          default: diagnostic_rule
+        version:
+          type: string
+          title: Version
+          default: 0.1.0
+      type: object
+      title: DiagnosticPromptRef
+    DiagnosticSessionResponse:
+      properties:
+        goal_id:
+          type: string
+          title: Goal Id
+        goal_status:
+          $ref: '#/components/schemas/GoalStatus'
+        bank_ref:
+          type: string
+          title: Bank Ref
+          default: diagnostic_bank_v0_mock
+        bank_version:
+          type: string
+          title: Bank Version
+          default: 0.1.0
+        session_status:
+          type: string
+          title: Session Status
+          description: in_progress | completed
+        answered_count:
+          type: integer
+          minimum: 0.0
+          title: Answered Count
+        required_question_count:
+          type: integer
+          minimum: 1.0
+          title: Required Question Count
+          default: 4
+        current_item:
+          anyOf:
+          - $ref: '#/components/schemas/DiagnosticItemPublic'
+          - type: 'null'
+        progress:
+          $ref: '#/components/schemas/DiagnosticProgress'
+        capability_summary:
+          anyOf:
+          - $ref: '#/components/schemas/CapabilitySummary'
+          - type: 'null'
+        misconceptions_candidates:
+          items:
+            $ref: '#/components/schemas/MisconceptionCandidate'
+          type: array
+          title: Misconceptions Candidates
+        model:
+          $ref: '#/components/schemas/DiagnosticModelMeta'
+        request_id:
+          type: string
+          title: Request Id
+      type: object
+      required:
+      - goal_id
+      - goal_status
+      - session_status
+      - answered_count
+      - request_id
+      title: DiagnosticSessionResponse
+      description: GET /goals/{goal_id}/diagnostic.
+    DiagnosticThemeHint:
+      properties:
+        theme:
+          type: string
+          title: Theme
+        level_hint:
+          type: string
+          title: Level Hint
+          description: emerging | developing | solid_hint (never mastered).
+        evidence_question_ids:
+          items:
+            type: string
+          type: array
+          title: Evidence Question Ids
+      type: object
+      required:
+      - theme
+      - level_hint
+      title: DiagnosticThemeHint
+    DiagnosticUsage:
+      properties:
+        input_tokens:
+          type: integer
+          minimum: 0.0
+          title: Input Tokens
+          default: 0
+        output_tokens:
+          type: integer
+          minimum: 0.0
+          title: Output Tokens
+          default: 0
+        cost_usd:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Cost Usd
+          default: 0.0
+        budget_role:
+          type: string
+          title: Budget Role
+          default: diagnostic
+        counted_toward_turn_budget:
+          type: boolean
+          title: Counted Toward Turn Budget
+          default: true
+      type: object
+      title: DiagnosticUsage
     ErrorBody:
       properties:
         code:
@@ -643,6 +1825,64 @@ components:
       - error
       title: ErrorResponse
       description: Top-level error envelope returned by every failed HTTP response.
+    GoalClarifyRequest:
+      properties:
+        answers:
+          additionalProperties:
+            type: string
+          type: object
+          title: Answers
+          description: 'Keyed answers for open fields: tech_topic, target_outcome,
+            current_level, expected_timeline. Unknown keys are ignored.'
+          examples:
+          - current_level: beginner
+            expected_timeline: 4 weeks
+        message:
+          anyOf:
+          - type: string
+            maxLength: 4000
+          - type: 'null'
+          title: Message
+          description: Optional free-text answer for the current next_field when not
+            provided in answers.
+          examples:
+          - 零基础，想在一个月内完成
+      type: object
+      title: GoalClarifyRequest
+      description: POST /goals/{goal_id}/clarify body.
+    GoalClarifyResponse:
+      properties:
+        goal:
+          $ref: '#/components/schemas/GoalResponse'
+        ambiguities:
+          items:
+            type: string
+          type: array
+          title: Ambiguities
+          description: Open field keys that still need clarification.
+        next_question:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Next Question
+          description: Next clarification prompt; null when all fields confirmed.
+        next_field:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Next Field
+          description: Field key for next_question when present.
+        confirmed_fields:
+          items:
+            type: string
+          type: array
+          title: Confirmed Fields
+          description: Field keys already confirmed by explicit evidence or answers.
+      type: object
+      required:
+      - goal
+      title: GoalClarifyResponse
+      description: POST /goals/{goal_id}/clarify result.
     GoalCreateRequest:
       properties:
         raw_text:
@@ -699,6 +1939,9 @@ components:
           additionalProperties: true
           type: object
           title: Parsed Fields
+          description: 'Clarify projection: confirmed / ambiguities / next_question
+            / suggestions / clarify_turns (schema_version=1). Uncertain fields stay
+            in ambiguities — never silently invented.'
         plan_json:
           anyOf:
           - additionalProperties: true
@@ -780,6 +2023,31 @@ components:
       - workspace_id
       title: MeResponse
       description: GET /me — authenticated user basics.
+    MisconceptionCandidate:
+      properties:
+        id:
+          type: string
+          title: Id
+        label:
+          type: string
+          title: Label
+        theme:
+          type: string
+          title: Theme
+        source_question_id:
+          type: string
+          title: Source Question Id
+        status:
+          type: string
+          title: Status
+          default: candidate
+      type: object
+      required:
+      - id
+      - label
+      - theme
+      - source_question_id
+      title: MisconceptionCandidate
     PointsResponse:
       properties:
         earned:
@@ -841,6 +2109,108 @@ components:
       - title
       title: PracticeResponse
       description: GET /practices/{practice_id} (representative practice path).
+    ProfileChatModelMeta:
+      properties:
+        gateway_role:
+          type: string
+          title: Gateway Role
+          default: profile_chat
+        model_policy_ref:
+          type: string
+          title: Model Policy Ref
+          description: T1.2 mock policy; replace when live LLM is wired.
+          default: profile_chat_v0_mock
+        prompt_ref:
+          type: string
+          title: Prompt Ref
+          default: profile_chat@0.1.0
+        response_schema:
+          type: string
+          title: Response Schema
+          default: ProfileChatReplyV1
+      type: object
+      title: ProfileChatModelMeta
+      description: Gateway-compatible mock metadata (灵枢 T1.2).
+    ProfileChatTurnRequest:
+      properties:
+        message:
+          type: string
+          maxLength: 4000
+          minLength: 1
+          title: Message
+          description: User utterance for one profile intake turn.
+          examples:
+          - I prefer Python and LangGraph for agents.
+      type: object
+      required:
+      - message
+      title: ProfileChatTurnRequest
+      description: POST /me/profile/chat/turns body.
+    ProfileChatTurnResponse:
+      properties:
+        user_message:
+          type: string
+          title: User Message
+        assistant_message:
+          type: string
+          title: Assistant Message
+          description: Assistant reply (T1.2 may be a mock template; no live LLM).
+        profile:
+          $ref: '#/components/schemas/ProfileResponse'
+        model:
+          $ref: '#/components/schemas/ProfileChatModelMeta'
+        usage:
+          $ref: '#/components/schemas/ProfileChatUsage'
+      type: object
+      required:
+      - user_message
+      - assistant_message
+      - profile
+      title: ProfileChatTurnResponse
+      description: POST /me/profile/chat/turns — mock assistant reply + updated profile.
+    ProfileChatUsage:
+      properties:
+        budget_role:
+          type: string
+          title: Budget Role
+          default: profile_chat
+        input_tokens:
+          type: integer
+          minimum: 0.0
+          title: Input Tokens
+          default: 0
+        output_tokens:
+          type: integer
+          minimum: 0.0
+          title: Output Tokens
+          default: 0
+      type: object
+      title: ProfileChatUsage
+      description: Cost placeholder for profile_chat budget role.
+    ProfileRegenerateResponse:
+      properties:
+        profile:
+          $ref: '#/components/schemas/ProfileResponse'
+        job_id:
+          type: string
+          title: Job Id
+          description: Placeholder job id for future async regenerate workers.
+          examples:
+          - job_profile_abc
+        status:
+          type: string
+          title: Status
+          description: T1.2 completes synchronously; async queued status reserved.
+          default: completed
+          examples:
+          - completed
+      type: object
+      required:
+      - profile
+      - job_id
+      title: ProfileRegenerateResponse
+      description: POST /me/profile/regenerate — sync placeholder regenerate with
+        job id stub.
     ProfileResponse:
       properties:
         user_id:
@@ -851,7 +2221,10 @@ components:
           - type: string
           - type: 'null'
           title: Role
-          description: Required before profile Chat is allowed.
+          description: Preset role code when set; null until PUT /me/profile/role.
+            Required before profile Chat / regenerate.
+          examples:
+          - ai_developer
         tech_basics:
           additionalProperties: true
           type: object
@@ -879,6 +2252,35 @@ components:
       - user_id
       title: ProfileResponse
       description: GET /me/profile — learner profile summary.
+    ProfileRolePreset:
+      type: string
+      enum:
+      - ai_developer
+      - backend_developer
+      - frontend_developer
+      - custom
+      title: ProfileRolePreset
+      description: Preset learner roles (交互 5.0); custom requires custom_label.
+    ProfileRolePutRequest:
+      properties:
+        preset:
+          $ref: '#/components/schemas/ProfileRolePreset'
+          description: Preset role; use custom with custom_label for free-form roles.
+        custom_label:
+          anyOf:
+          - type: string
+            maxLength: 40
+            minLength: 2
+          - type: 'null'
+          title: Custom Label
+          description: Required when preset=custom (2–40 chars); forbidden otherwise.
+          examples:
+          - 移动端工程师
+      type: object
+      required:
+      - preset
+      title: ProfileRolePutRequest
+      description: PUT /me/profile/role body.
     ReadyResponse:
       properties:
         status:
@@ -897,15 +2299,17 @@ components:
       description: Readiness probe with dependency check map.
     ErrorCode:
       type: string
-      description: Machine-readable error codes (architecture 02 §4 + T0.2).
+      description: Machine-readable error codes (architecture 02 §4 + T1.1/T1.2).
       enum:
       - VALIDATION_ERROR
       - UNAUTHENTICATED
       - FORBIDDEN
+      - CSRF_FAILED
       - NOT_FOUND
       - VERSION_CONFLICT
       - IDEMPOTENCY_CONFLICT
       - STATE_TRANSITION_DENIED
+      - ROLE_REQUIRED
       - RATE_LIMITED
       - UPSTREAM_MODEL_ERROR
       - SANDBOX_UNAVAILABLE
@@ -918,9 +2322,19 @@ components:
       - NOT_IMPLEMENTED
       - INTERNAL_ERROR
       - HTTP_ERROR
+  securitySchemes:
+    SessionCookie:
+      type: apiKey
+      in: cookie
+      name: la_session
+      description: HttpOnly BFF session cookie. Mutating requests also require `X-CSRF-Token`
+        matching the `la_csrf` cookie.
 tags:
 - name: health
   description: Liveness and readiness probes.
+- name: auth
+  description: Session login/logout. Development login is only mounted for local/development/dev/test;
+    production IdP is out of T1.1 scope.
 - name: me
   description: Authenticated user, profile, and read-only points.
 - name: goals

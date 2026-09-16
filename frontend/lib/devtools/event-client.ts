@@ -1,0 +1,33 @@
+import { EventClient } from '@tanstack/devtools-event-client';
+
+export type LearningAgentEventMap = {
+  'session-state': {
+    authenticated: boolean;
+    userId: string | null;
+    displayName: string | null;
+  };
+  'profile-state': {
+    role: string | null;
+    profileVersion: number | null;
+  };
+  'runtime-action': {
+    action:
+      | 'dev-login'
+      | 'logout'
+      | 'profile-role'
+      | 'profile-chat'
+      | 'profile-regenerate';
+    at: string;
+  };
+};
+
+class LearningAgentEventClient extends EventClient<LearningAgentEventMap> {
+  constructor() {
+    super({
+      pluginId: 'learning-agent',
+    });
+  }
+}
+
+/** Shared typed bus for LearningAgent runtime inspection in Devtools. */
+export const learningAgentDevtools = new LearningAgentEventClient();

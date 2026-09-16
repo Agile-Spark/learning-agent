@@ -191,13 +191,33 @@ OPENAPI_ERROR_RESPONSES: dict[int | str, dict[str, Any]] = {
         "model": ErrorResponse,
         "description": "Unauthenticated (`UNAUTHENTICATED`).",
     },
+    403: {
+        "model": ErrorResponse,
+        "description": (
+            "Forbidden (`FORBIDDEN`) or CSRF validation failed (`CSRF_FAILED`)."
+        ),
+    },
     404: {
         "model": ErrorResponse,
         "description": "Not found or not visible to subject (`NOT_FOUND`).",
     },
+    409: {
+        "model": ErrorResponse,
+        "description": (
+            "Version conflict (`VERSION_CONFLICT`) or idempotency conflict "
+            "(`IDEMPOTENCY_CONFLICT`)."
+        ),
+    },
     422: {
         "model": ErrorResponse,
-        "description": "State transition denied (`STATE_TRANSITION_DENIED`).",
+        "description": (
+            "State transition denied (`STATE_TRANSITION_DENIED`) or "
+            "learner role missing (`ROLE_REQUIRED`)."
+        ),
+    },
+    429: {
+        "model": ErrorResponse,
+        "description": "Rate limited (`RATE_LIMITED`).",
     },
     501: {
         "model": ErrorResponse,

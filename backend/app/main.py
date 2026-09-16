@@ -2,21 +2,34 @@
 
 from __future__ import annotations
 
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from typing import Any
 
 from fastapi import FastAPI, Response
 from fastapi.openapi.utils import get_openapi
 
+from app.api.v1 import auth as auth_routes
 from app.api.v1.router import api_router
 from app.core.config import get_settings
+from app.core.csrf import CsrfMiddleware
 from app.core.errors import ErrorResponse, register_exception_handlers
 from app.core.logging import configure_logging
 from app.core.metrics import METRICS_CONTENT_TYPE, render_metrics
 from app.core.middleware import ObservabilityMiddleware, RequestIdMiddleware
 from app.core.otel import setup_otel
+from app.core.rate_limit import SlidingWindowRateLimiter, set_login_rate_limiter
+from app.core.session import get_session_store_backend, init_session_store
 
 OPENAPI_TAGS: list[dict[str, str]] = [
     {"name": "health", "description": "Liveness and readiness probes."},
+    {
+        "name": "auth",
+        "description": (
+            "Session login/logout. Development login is only mounted for "
+            "local/development/dev/test; production IdP is out of T1.1 scope."
+        ),
+    },
     {"name": "me", "description": "Authenticated user, profile, and read-only points."},
     {"name": "goals", "description": "Learning goals, diagnosis, and plan confirmation."},
     {
@@ -31,6 +44,43 @@ OPENAPI_TAGS: list[dict[str, str]] = [
 ]
 
 API_VERSION = "0.1.0"
+
+ERROR_CODE_ENUM: list[str] = [
+    "VALIDATION_ERROR",
+    "UNAUTHENTICATED",
+    "FORBIDDEN",
+    "CSRF_FAILED",
+    "NOT_FOUND",
+    "VERSION_CONFLICT",
+    "IDEMPOTENCY_CONFLICT",
+    "STATE_TRANSITION_DENIED",
+    "ROLE_REQUIRED",
+    "RATE_LIMITED",
+    "UPSTREAM_MODEL_ERROR",
+    "SANDBOX_UNAVAILABLE",
+    "UPSTREAM_TIMEOUT",
+    "GOAL_NOT_CONFIRMED",
+    "COURSE_VERSION_FROZEN",
+    "MASTERY_LOW_CONFIDENCE",
+    "QUOTA_EXCEEDED",
+    "DELETION_IN_PROGRESS",
+    "NOT_IMPLEMENTED",
+    "INTERNAL_ERROR",
+    "HTTP_ERROR",
+]
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    settings = get_settings()
+    init_session_store(redis_url=settings.redis_url)
+    set_login_rate_limiter(
+        SlidingWindowRateLimiter(
+            limit=settings.auth_login_rate_limit,
+            window_seconds=float(settings.auth_login_rate_window_seconds),
+        )
+    )
+    yield
 
 
 def create_app() -> FastAPI:
@@ -52,13 +102,17 @@ def create_app() -> FastAPI:
         openapi_url="/openapi.json",
         docs_url="/docs",
         redoc_url="/redoc",
+        lifespan=lifespan,
         description=(
             "LearningAgent API. OpenAPI is the contract source for frontend Zod "
-            "and Mingjing contract tests. Many P0 business routes are 501 stubs "
-            "until later tasks; schemas are frozen."
+            "and Mingjing contract tests. Cookie sessions require CSRF "
+            "(`X-CSRF-Token`) on state-changing methods. Session store backend "
+            "is memory or Redis (see startup logs)."
         ),
     )
-    # Starlette: last added = outermost. RequestId must wrap Observability.
+    # Starlette: last added = outermost.
+    # Order (outer→inner): RequestId → Observability → CSRF → routes.
+    app.add_middleware(CsrfMiddleware)
     app.add_middleware(
         ObservabilityMiddleware,
         metrics_enabled=settings.metrics_enabled,
@@ -66,6 +120,10 @@ def create_app() -> FastAPI:
     app.add_middleware(RequestIdMiddleware)
     register_exception_handlers(app)
     app.include_router(api_router, prefix=settings.api_prefix)
+    # Defense in depth: never mount mock login on production (Settings also fail-fast).
+    if settings.is_dev_login_enabled and not settings.is_production:
+        # Mounted on the app (not the shared api_router) so create_app is idempotent.
+        app.include_router(auth_routes.dev_router, prefix=settings.api_prefix)
 
     if settings.metrics_enabled:
 
@@ -91,36 +149,30 @@ def create_app() -> FastAPI:
             schemas["ErrorResponse"] = ErrorResponse.model_json_schema(
                 ref_template="#/components/schemas/{model}"
             )
-        # Document machine codes including NOT_IMPLEMENTED (T0.2 stubs).
         schemas["ErrorCode"] = {
             "type": "string",
-            "description": "Machine-readable error codes (architecture 02 §4 + T0.2).",
-            "enum": [
-                "VALIDATION_ERROR",
-                "UNAUTHENTICATED",
-                "FORBIDDEN",
-                "NOT_FOUND",
-                "VERSION_CONFLICT",
-                "IDEMPOTENCY_CONFLICT",
-                "STATE_TRANSITION_DENIED",
-                "RATE_LIMITED",
-                "UPSTREAM_MODEL_ERROR",
-                "SANDBOX_UNAVAILABLE",
-                "UPSTREAM_TIMEOUT",
-                "GOAL_NOT_CONFIRMED",
-                "COURSE_VERSION_FROZEN",
-                "MASTERY_LOW_CONFIDENCE",
-                "QUOTA_EXCEEDED",
-                "DELETION_IN_PROGRESS",
-                "NOT_IMPLEMENTED",
-                "INTERNAL_ERROR",
-                "HTTP_ERROR",
-            ],
+            "description": "Machine-readable error codes (architecture 02 §4 + T1.1/T1.2).",
+            "enum": list(ERROR_CODE_ENUM),
+        }
+        # Document session cookie security scheme for consumers.
+        security_schemes = components.setdefault("securitySchemes", {})
+        security_schemes["SessionCookie"] = {
+            "type": "apiKey",
+            "in": "cookie",
+            "name": settings.session_cookie_name,
+            "description": (
+                "HttpOnly BFF session cookie. Mutating requests also require "
+                f"`X-CSRF-Token` matching the `{settings.csrf_cookie_name}` cookie."
+            ),
         }
         app.openapi_schema = schema
         return app.openapi_schema
 
     app.openapi = custom_openapi  # type: ignore[method-assign]
+    # Eager init for non-lifespan contexts (TestClient may skip lifespan in older
+    # starlette; TestClient with lifespan="on" runs it — still safe to call twice).
+    init_session_store(redis_url=settings.redis_url)
+    _ = get_session_store_backend()
     return app
 
 

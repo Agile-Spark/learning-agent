@@ -1,0 +1,42 @@
+# Frontend Agent 指南
+
+本文件只约定 **`frontend/` 的领域边界与工程约束**。  
+不替代 Cursor 内置能力：**Explore**（搜代码）、**Bash**（跑命令）、**Browser**（浏览器联调）——需要时直接委派，勿在本文件复述其用法。
+
+默认实现角色：**织梦**。改行为前读产品/交互/UI 与 API 契约；需求或设计决策变化须暂停并回写文档。启动与脚本以 `package.json` 为准。
+
+## 职责边界
+
+**做**
+
+- Next.js 页面与组件、Jotai UI 状态、TanStack Query、Zod 校验、同源 API 客户端、i18n 文案、前端单测/关键路径 E2E
+- 按契约对接错误码与会话 Cookie；覆盖加载/空/错/权限/超时/成功/响应式
+
+**不做**
+
+- FastAPI/迁移/权威授权（玄武）；Prompt/掌握算法（灵枢）；视觉规范拍板（丹青）；交互流程拍板（流光）；发布拓扑（云舟）
+- 浏览器存模型密钥；前端发明掌握判定或权威业务状态；未评审范围硬编码「先做着」
+
+必读（结论以文档为准，Explore 只辅助定位）：[06-前端架构](../docs/产品文档/架构设计/06-前端架构.md)、[02-API事件与数据架构](../docs/产品文档/架构设计/02-API事件与数据架构.md)、交互 5.0、冻结契约 `backend/openapi/openapi.yaml`。
+
+## 工程硬约束
+
+- TypeScript；Next.js App Router；Tailwind CSS v4 + HeroUI；Jotai；Zod；TanStack Query
+- **包管理器仅 Yarn v4+**（`packageManager` + `yarn.lock`）；禁止 npm/pnpm/bun 与对应锁文件
+- 按功能拆分 `app/`、`components/`、`lib/api`、`lib/schemas`、`lib/query`；避免巨型 page
+- 外部响应必须经 Zod（`lib/schemas`）再进入页面；禁止把未校验 JSON 当可信类型
+- 权威业务状态来自服务端；Jotai 仅 UI/瞬时；禁止把掌握等权威数据只放 localStorage
+- 用户可见文案走 `lib/i18n`（或后续 i18n 模块），禁止散落硬编码（开发态信息可例外）
+- 完成验证：`bash .cursor/hooks/frontend-quality.sh`（lint / typecheck / test / build）；交接写清结果与未执行项
+- 必须配置 i18n 文案，禁止散落硬编码，默认语言为中文，默认支持中文和英文两种语言
+
+## API / 会话约定（实现必须遵守）
+
+- 浏览器走同源 `/api/backend/*`（rewrite → FastAPI `/api/v1/*`）；SSR prefetch 可用 `API_INTERNAL_URL`，统一经 `lib/api` 封装
+- `credentials: 'include'`；变更请求附 `X-CSRF-Token`（读 `la_csrf`）与 `Idempotency-Key`（除非显式跳过）
+- 统一解析错误体 `error.code` → 用户文案；对象级越权按后端约定表现为 404/未登录态，前端不做「假装有权」
+- 导航：顶栏仅个人中心 / 学习目标 / 练习记录；课堂与 Playground **不**进主导航
+- 可访问性底线：键盘可达、弹窗焦点、对比度与触控目标（丹青规范未出前按 WCAG AA）
+- 前端不持供应商密钥；仅允许非敏感 `NEXT_PUBLIC_*`
+
+不确定项记「待确认」，不猜测需求。
