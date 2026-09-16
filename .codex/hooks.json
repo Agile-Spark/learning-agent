@@ -1,0 +1,28 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "printf '\\n[team] 当前项目研发团队规则：\\n'; sed -n '1,220p' .codex/TEAM.md",
+            "timeout": 10,
+            "statusMessage": "加载项目研发团队规则"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash .codex/hooks/quality-gate.sh",
+            "timeout": 120,
+            "statusMessage": "执行前后端代码质量门禁"
+          }
+        ]
+      }
+    ]
+  }
+}
