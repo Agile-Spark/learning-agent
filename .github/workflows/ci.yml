@@ -1,0 +1,97 @@
+# Minimal CI for LearningAgent (T0.1). No secrets required.
+# Frontend: Yarn 4 + yarn.lock（与 frontend-quality Hook / packageManager 一致）
+# Backend: uv + uv.lock
+name: ci
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  frontend:
+    name: frontend
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Enable Corepack (Yarn 4)
+        run: corepack enable
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: yarn
+          cache-dependency-path: frontend/yarn.lock
+
+      - name: Install dependencies
+        run: |
+          if [ ! -f yarn.lock ]; then
+            echo "::error::frontend/yarn.lock missing; Yarn 4 lockfile is required"
+            exit 1
+          fi
+          yarn install --immutable
+
+      - name: Lint
+        run: yarn lint
+
+      - name: Typecheck
+        run: yarn typecheck
+
+      - name: Unit tests
+        run: yarn test
+
+  backend:
+    name: backend
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Detect Python project
+        id: detect
+        run: |
+          if [ -f pyproject.toml ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::backend/pyproject.toml not found; skipping Python jobs"
+          fi
+
+      - uses: astral-sh/setup-uv@v4
+        if: steps.detect.outputs.present == 'true'
+        with:
+          enable-cache: true
+
+      - name: Sync dependencies
+        if: steps.detect.outputs.present == 'true'
+        run: |
+          if [ -f uv.lock ]; then
+            uv sync --frozen
+          else
+            uv sync
+          fi
+
+      - name: Ruff
+        if: steps.detect.outputs.present == 'true'
+        run: uv run ruff check .
+
+      - name: Mypy
+        if: steps.detect.outputs.present == 'true'
+        run: uv run mypy .
+
+      - name: Pytest
+        if: steps.detect.outputs.present == 'true'
+        run: uv run pytest

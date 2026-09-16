@@ -1,0 +1,93 @@
+# LearningAgent local stack (T0.1)
+# Ports: API 8000 | Postgres 5432 | Redis 6379
+# Same image, different CMD for api vs worker (see backend/Dockerfile).
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: learningagent-postgres
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-learning}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-learning}
+      POSTGRES_DB: ${POSTGRES_DB:-learning_agent}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - learningagent_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-learning} -d ${POSTGRES_DB:-learning_agent}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    container_name: learningagent-redis
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+      target: runtime
+    container_name: learningagent-api
+    # Compose 自动读取根目录 `.env` 做变量替换；未创建时使用下方默认值。
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-postgresql+psycopg://learning:learning@postgres:5432/learning_agent}
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
+      APP_ENV: ${APP_ENV:-local}
+    ports:
+      - "${API_PORT:-8000}:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health/live', timeout=3)\"",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+    command:
+      [
+        "uvicorn",
+        "app.main:app",
+        "--host",
+        "0.0.0.0",
+        "--port",
+        "8000",
+      ]
+
+  # Optional worker placeholder — same image, different entry (Outbox/Job consumers).
+  worker:
+    profiles: ["worker"]
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+      target: runtime
+    container_name: learningagent-worker
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-postgresql+psycopg://learning:learning@postgres:5432/learning_agent}
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
+      APP_ENV: ${APP_ENV:-local}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    # Same image, worker entry (stub idle loop until Job/Outbox consumers land).
+    command: ["python", "-m", "app.workers.runner"]
+
+volumes:
+  learningagent_pgdata:

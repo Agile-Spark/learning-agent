@@ -1,0 +1,934 @@
+openapi: 3.1.0
+info:
+  title: LearningAgent API
+  description: LearningAgent API. OpenAPI is the contract source for frontend Zod
+    and Mingjing contract tests. Many P0 business routes are 501 stubs until later
+    tasks; schemas are frozen.
+  version: 0.1.0
+paths:
+  /api/v1/health/live:
+    get:
+      tags:
+      - health
+      summary: Health Live
+      description: Process is up; no dependency checks.
+      operationId: health_live_api_v1_health_live_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LiveResponse'
+  /api/v1/health/ready:
+    get:
+      tags:
+      - health
+      summary: Health Ready
+      description: 'Config loaded successfully; DB ping deferred (TODO).
+
+
+        Returns 200 with ``checks.database: skipped`` until DATABASE_URL wiring exists.'
+      operationId: health_ready_api_v1_health_ready_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReadyResponse'
+  /api/v1/me:
+    get:
+      tags:
+      - me
+      summary: Current user basics
+      description: Returns the authenticated subject. Auth wiring lands in T1.1.
+      operationId: get_me_api_v1_me_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MeResponse'
+        '401':
+          description: Unauthenticated (`UNAUTHENTICATED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Not found or not visible to subject (`NOT_FOUND`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: State transition denied (`STATE_TRANSITION_DENIED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '501':
+          description: Contract stub not implemented (`NOT_IMPLEMENTED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/me/profile:
+    get:
+      tags:
+      - me
+      summary: Learner profile summary
+      description: Role must be set before profile Chat (T1.2).
+      operationId: get_me_profile_api_v1_me_profile_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProfileResponse'
+        '401':
+          description: Unauthenticated (`UNAUTHENTICATED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Not found or not visible to subject (`NOT_FOUND`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: State transition denied (`STATE_TRANSITION_DENIED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '501':
+          description: Contract stub not implemented (`NOT_IMPLEMENTED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/me/points:
+    get:
+      tags:
+      - me
+      summary: Points (read-only)
+      description: MVP 积分纯展示：无支付、扣减、兑换或用积分改学习路径。Recharge UI may exist but must not
+        call a mutation API.
+      operationId: get_me_points_api_v1_me_points_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PointsResponse'
+        '401':
+          description: Unauthenticated (`UNAUTHENTICATED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Not found or not visible to subject (`NOT_FOUND`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: State transition denied (`STATE_TRANSITION_DENIED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '501':
+          description: Contract stub not implemented (`NOT_IMPLEMENTED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/goals:
+    get:
+      tags:
+      - goals
+      summary: List learning goals
+      operationId: list_goals_api_v1_goals_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GoalListResponse'
+        '401':
+          description: Unauthenticated (`UNAUTHENTICATED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Not found or not visible to subject (`NOT_FOUND`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: State transition denied (`STATE_TRANSITION_DENIED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '501':
+          description: Contract stub not implemented (`NOT_IMPLEMENTED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    post:
+      tags:
+      - goals
+      summary: Create goal draft
+      description: Creates a draft goal. Requires Idempotency-Key (architecture 02
+        §3.3).
+      operationId: create_goal_api_v1_goals_post
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          description: UUID idempotency key required for create/write operations.
+          examples:
+          - 550e8400-e29b-41d4-a716-446655440000
+          title: Idempotency-Key
+        description: UUID idempotency key required for create/write operations.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GoalCreateRequest'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GoalResponse'
+        '401':
+          description: Unauthenticated (`UNAUTHENTICATED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Not found or not visible to subject (`NOT_FOUND`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: State transition denied (`STATE_TRANSITION_DENIED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '501':
+          description: Contract stub not implemented (`NOT_IMPLEMENTED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/goals/{goal_id}:
+    get:
+      tags:
+      - goals
+      summary: Get goal by id
+      description: Cross-user resources return 404 NOT_FOUND (no existence leak).
+      operationId: get_goal_api_v1_goals__goal_id__get
+      parameters:
+      - name: goal_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Goal Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GoalResponse'
+        '401':
+          description: Unauthenticated (`UNAUTHENTICATED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Not found or not visible to subject (`NOT_FOUND`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: State transition denied (`STATE_TRANSITION_DENIED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '501':
+          description: Contract stub not implemented (`NOT_IMPLEMENTED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/classroom/threads/{thread_id}:
+    get:
+      tags:
+      - classroom
+      summary: Classroom thread snapshot
+      description: REST snapshot of phase, current node, and recent events. Voice
+        turns are out of P0 (北辰); text + explicit help only.
+      operationId: get_classroom_thread_api_v1_classroom_threads__thread_id__get
+      parameters:
+      - name: thread_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Thread Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClassroomThreadResponse'
+        '401':
+          description: Unauthenticated (`UNAUTHENTICATED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Not found or not visible to subject (`NOT_FOUND`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: State transition denied (`STATE_TRANSITION_DENIED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '501':
+          description: Contract stub not implemented (`NOT_IMPLEMENTED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/classroom/threads/{thread_id}/events:
+    get:
+      tags:
+      - classroom
+      summary: Subscribe to classroom SSE events
+      description: OpenAPI documents text/event-stream; runtime is a 501 stub in T0.2.
+      operationId: subscribe_classroom_events_api_v1_classroom_threads__thread_id__events_get
+      parameters:
+      - name: thread_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Thread Id
+      - name: Last-Event-ID
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          description: Optional resume cursor (also accepted as Last-Event-ID header).
+          title: Last-Event-Id
+        description: Optional resume cursor (also accepted as Last-Event-ID header).
+      - name: Last-Event-ID
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          description: SSE resume cursor (monotonic event_id string).
+          title: Last-Event-Id
+        description: SSE resume cursor (monotonic event_id string).
+      responses:
+        '200':
+          description: 'Server-Sent Events stream (`text/event-stream`). Event types:
+            snapshot_hint, token_delta, assistant_message, phase_changed, mastery_updated,
+            sandbox_run_updated, error. Same auth subject as REST; do not use long-lived
+            query tokens. Help (求助) is a hard product rule: next teaching action must
+            be 讲解档 after explicit help.'
+          content:
+            text/event-stream:
+              schema:
+                type: string
+                example: 'event: assistant_message
+
+                  data: {"event_id":"1","thread_id":"thr_1","type":"assistant_message","data":{}}
+
+
+                  '
+        '401':
+          description: Unauthenticated (`UNAUTHENTICATED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Not found or not visible to subject (`NOT_FOUND`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: State transition denied (`STATE_TRANSITION_DENIED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '501':
+          description: Contract stub not implemented (`NOT_IMPLEMENTED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/practices/{practice_id}:
+    get:
+      tags:
+      - practices
+      summary: Get practice session
+      description: Representative practice path for OpenAPI freeze (full CRUD in later
+        tasks).
+      operationId: get_practice_api_v1_practices__practice_id__get
+      parameters:
+      - name: practice_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Practice Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PracticeResponse'
+        '401':
+          description: Unauthenticated (`UNAUTHENTICATED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Not found or not visible to subject (`NOT_FOUND`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: State transition denied (`STATE_TRANSITION_DENIED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '501':
+          description: Contract stub not implemented (`NOT_IMPLEMENTED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/me/data-requests/{request_id}:
+    get:
+      tags:
+      - data_rights
+      summary: Get data-rights request status
+      description: 'Representative data-rights path. Deletion product copy: main system
+        usually reaches terminal state within 72h; backups/vendor copies not instant
+        (北辰决议).'
+      operationId: get_data_request_api_v1_me_data_requests__request_id__get
+      parameters:
+      - name: request_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Request Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DataRequestResponse'
+        '401':
+          description: Unauthenticated (`UNAUTHENTICATED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Not found or not visible to subject (`NOT_FOUND`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: State transition denied (`STATE_TRANSITION_DENIED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '501':
+          description: Contract stub not implemented (`NOT_IMPLEMENTED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+components:
+  schemas:
+    ClassroomPhase:
+      type: string
+      enum:
+      - INTAKE
+      - TEACH
+      - PRACTICE
+      - ASSESS
+      - REFLECT
+      - PAUSED
+      - COMPLETED
+      title: ClassroomPhase
+      description: Classroom thread phase whitelist (architecture 01 / 02 §5.4).
+    ClassroomThreadResponse:
+      properties:
+        id:
+          type: string
+          title: Id
+          examples:
+          - thr_01hxyz
+        goal_id:
+          type: string
+          title: Goal Id
+        phase:
+          $ref: '#/components/schemas/ClassroomPhase'
+        current_node_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Current Node Id
+        checkpoint_ref:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Checkpoint Ref
+        recent_event_ids:
+          items:
+            type: string
+          type: array
+          title: Recent Event Ids
+      type: object
+      required:
+      - id
+      - goal_id
+      - phase
+      title: ClassroomThreadResponse
+      description: GET /classroom/threads/{thread_id} snapshot.
+    DataRequestResponse:
+      properties:
+        id:
+          type: string
+          title: Id
+          examples:
+          - dr_01hxyz
+        kind:
+          type: string
+          title: Kind
+          description: export | deletion
+          examples:
+          - deletion
+        status:
+          $ref: '#/components/schemas/DataRequestStatus'
+        created_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Created At
+        updated_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Updated At
+        message:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Message
+          description: Product copy may note 72h main-system SLA for deletion.
+      type: object
+      required:
+      - id
+      - kind
+      - status
+      title: DataRequestResponse
+      description: GET /me/data-requests/{id} — export / deletion progress.
+    DataRequestStatus:
+      type: string
+      enum:
+      - queued
+      - processing
+      - ready
+      - failed
+      - cancelled
+      title: DataRequestStatus
+    ErrorBody:
+      properties:
+        code:
+          type: string
+          title: Code
+          description: Machine-readable error code (see architecture 02 §4).
+          examples:
+          - NOT_FOUND
+          - UNAUTHENTICATED
+          - NOT_IMPLEMENTED
+        message:
+          type: string
+          title: Message
+          description: Human-readable explanation safe to show in client UX.
+          examples:
+          - Resource not found
+        request_id:
+          type: string
+          title: Request Id
+          description: Correlation id for logs and support.
+          examples:
+          - req_01hxyz
+        details:
+          additionalProperties: true
+          type: object
+          title: Details
+          description: Optional structured context (field errors, conflict keys, …).
+      type: object
+      required:
+      - code
+      - message
+      - request_id
+      title: ErrorBody
+      description: Inner ``error`` object shared by all API failures.
+    ErrorResponse:
+      properties:
+        error:
+          $ref: '#/components/schemas/ErrorBody'
+      type: object
+      required:
+      - error
+      title: ErrorResponse
+      description: Top-level error envelope returned by every failed HTTP response.
+    GoalCreateRequest:
+      properties:
+        raw_text:
+          type: string
+          maxLength: 4000
+          minLength: 1
+          title: Raw Text
+          description: User-stated learning goal in natural language.
+          examples:
+          - Learn to build a RAG chatbot with citations
+      type: object
+      required:
+      - raw_text
+      title: GoalCreateRequest
+      description: POST /goals body.
+    GoalListResponse:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/GoalResponse'
+          type: array
+          title: Items
+        next_cursor:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Next Cursor
+      type: object
+      required:
+      - items
+      title: GoalListResponse
+      description: GET /goals.
+    GoalResponse:
+      properties:
+        id:
+          type: string
+          title: Id
+          examples:
+          - goal_01hxyz
+        owner_user_id:
+          type: string
+          title: Owner User Id
+        raw_text:
+          type: string
+          title: Raw Text
+        status:
+          $ref: '#/components/schemas/GoalStatus'
+        course_version_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Course Version Id
+        parsed_fields:
+          additionalProperties: true
+          type: object
+          title: Parsed Fields
+        plan_json:
+          anyOf:
+          - additionalProperties: true
+            type: object
+          - type: 'null'
+          title: Plan Json
+        created_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Created At
+        updated_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Updated At
+      type: object
+      required:
+      - id
+      - owner_user_id
+      - raw_text
+      - status
+      title: GoalResponse
+      description: Goal resource returned by create / get / list items.
+    GoalStatus:
+      type: string
+      enum:
+      - draft
+      - clarifying
+      - diagnosing
+      - plan_ready
+      - awaiting_confirmation
+      - active
+      - paused
+      - completed
+      - archived
+      title: GoalStatus
+      description: Learning goal state machine (architecture 02 §5.3).
+    LiveResponse:
+      properties:
+        status:
+          type: string
+          title: Status
+          examples:
+          - ok
+      type: object
+      required:
+      - status
+      title: LiveResponse
+      description: 'Liveness probe — must match frontend Zod ``{ status: "ok" }``.'
+    MeResponse:
+      properties:
+        user_id:
+          type: string
+          title: User Id
+          examples:
+          - usr_01hxyz
+        display_name:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Display Name
+        email:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Email
+        workspace_id:
+          type: string
+          title: Workspace Id
+          description: 'MVP: workspace_id equals owner_user_id.'
+          examples:
+          - usr_01hxyz
+      type: object
+      required:
+      - user_id
+      - workspace_id
+      title: MeResponse
+      description: GET /me — authenticated user basics.
+    PointsResponse:
+      properties:
+        earned:
+          type: integer
+          minimum: 0.0
+          title: Earned
+          examples:
+          - 120
+        remaining:
+          type: integer
+          minimum: 0.0
+          title: Remaining
+          examples:
+          - 120
+        currency:
+          type: string
+          title: Currency
+          description: Display unit only.
+          default: points
+      type: object
+      required:
+      - earned
+      - remaining
+      title: PointsResponse
+      description: 'GET /me/points — read-only display (北辰: 纯展示, no ledger mutations).'
+    PracticeResponse:
+      properties:
+        id:
+          type: string
+          title: Id
+          examples:
+          - prc_01hxyz
+        user_id:
+          type: string
+          title: User Id
+        goal_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Goal Id
+        node_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Node Id
+        title:
+          type: string
+          title: Title
+        language:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Language
+          description: Sandbox language when set; vendor TBD.
+      type: object
+      required:
+      - id
+      - user_id
+      - title
+      title: PracticeResponse
+      description: GET /practices/{practice_id} (representative practice path).
+    ProfileResponse:
+      properties:
+        user_id:
+          type: string
+          title: User Id
+        role:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Role
+          description: Required before profile Chat is allowed.
+        tech_basics:
+          additionalProperties: true
+          type: object
+          title: Tech Basics
+        preferences:
+          additionalProperties: true
+          type: object
+          title: Preferences
+        socratic_dial_base:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Socratic Dial Base
+          description: 'External UI uses three levels: 讲解 / 提示 / 挑战.'
+        profile_version:
+          type: integer
+          title: Profile Version
+          default: 0
+        profile_json:
+          additionalProperties: true
+          type: object
+          title: Profile Json
+      type: object
+      required:
+      - user_id
+      title: ProfileResponse
+      description: GET /me/profile — learner profile summary.
+    ReadyResponse:
+      properties:
+        status:
+          type: string
+          title: Status
+        checks:
+          additionalProperties:
+            type: string
+          type: object
+          title: Checks
+      type: object
+      required:
+      - status
+      - checks
+      title: ReadyResponse
+      description: Readiness probe with dependency check map.
+    ErrorCode:
+      type: string
+      description: Machine-readable error codes (architecture 02 §4 + T0.2).
+      enum:
+      - VALIDATION_ERROR
+      - UNAUTHENTICATED
+      - FORBIDDEN
+      - NOT_FOUND
+      - VERSION_CONFLICT
+      - IDEMPOTENCY_CONFLICT
+      - STATE_TRANSITION_DENIED
+      - RATE_LIMITED
+      - UPSTREAM_MODEL_ERROR
+      - SANDBOX_UNAVAILABLE
+      - UPSTREAM_TIMEOUT
+      - GOAL_NOT_CONFIRMED
+      - COURSE_VERSION_FROZEN
+      - MASTERY_LOW_CONFIDENCE
+      - QUOTA_EXCEEDED
+      - DELETION_IN_PROGRESS
+      - NOT_IMPLEMENTED
+      - INTERNAL_ERROR
+      - HTTP_ERROR
+tags:
+- name: health
+  description: Liveness and readiness probes.
+- name: me
+  description: Authenticated user, profile, and read-only points.
+- name: goals
+  description: Learning goals, diagnosis, and plan confirmation.
+- name: classroom
+  description: Socratic classroom threads and SSE. Voice is out of P0; explicit help
+    follows hard Dial→讲解 rule.
+- name: practices
+  description: Practice sessions and sandbox runs.
+- name: data_rights
+  description: Export and deletion request status.

@@ -1,0 +1,13 @@
+"""Aggregate API v1 routers."""
+
+from fastapi import APIRouter
+
+from app.api.v1 import classroom, data_rights, goals, health, me, practices
+
+api_router = APIRouter()
+api_router.include_router(health.router)
+api_router.include_router(me.router)
+api_router.include_router(goals.router)
+api_router.include_router(classroom.router)
+api_router.include_router(practices.router)
+api_router.include_router(data_rights.router)

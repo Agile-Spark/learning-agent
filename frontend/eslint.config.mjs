@@ -1,0 +1,44 @@
+import eslintPluginBetterTailwindcss from 'eslint-plugin-better-tailwindcss';
+import { defineConfig, nextjs } from '@hyperse/eslint-config-hyperse';
+
+export default defineConfig(
+  [
+    ...nextjs,
+    {
+      extends: [eslintPluginBetterTailwindcss.configs.correctness],
+      settings: {
+        'better-tailwindcss': {
+          entryPoint: './app/globals.css',
+        },
+      },
+    },
+    {
+      rules: {
+        '@typescript-eslint/no-explicit-any': 'off',
+        '@typescript-eslint/no-empty-object-type': 'off',
+        'sonarjs/no-duplicate-string': 'off',
+        'sonarjs/prefer-read-only-props': 'off',
+        'sonarjs/cognitive-complexity': 'off',
+        'sonarjs/no-commented-code': 'off',
+        'sonarjs/pseudo-random': 'off',
+        '@next/next/no-img-element': 'off',
+        '@typescript-eslint/triple-slash-reference': 'off',
+        '@eslint-react/dom-no-dangerously-set-innerhtml': 'off',
+        '@eslint-react/no-array-index-key': 'off',
+        'no-restricted-imports': [
+          'error',
+          {
+            patterns: ['@hyperse-portal/*/*'],
+          },
+        ],
+      },
+    },
+  ],
+  [
+    '**/.docs/**',
+    '**/.heroui-docs/**',
+    '**/.next-docs/**',
+    '**/.turbo/**',
+    '**/.claude/**',
+  ]
+);
