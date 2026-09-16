@@ -133,7 +133,7 @@
 | --- | --- | --- | --- | --- | --- | --- |
 | T0.1 | 仓库工程结构：`backend/`、Compose、锁依赖、`.env.example` | 云舟 + 玄武 + 织梦 | — | 本套件 / 04 §11 | 可本地启动骨架 | `live` 通；Hook/CI 不无故跳过 |
 | T0.2 | OpenAPI 初稿与契约测试框架 | 玄武 + 明镜 | T0.1 | 02 | openapi.yaml + 契约测 | 关键路径 schema 冻结 |
-| T0.3 | 可观测性骨架（日志/指标/trace） | 云舟 | T0.1 | 04 §6 | SDK 接入 | staging 可见 request_id |
+| T0.3 | 可观测性骨架（日志/指标/trace） | 云舟 | T0.1 | 04 §6 | SDK 接入 | ✅ local：stdout JSON 可按 `request_id` 串联 + `/metrics`；staging 观测后端待确认 |
 
 ### T1 身份与画像
 
@@ -266,6 +266,7 @@
 - [x] 云舟：部署联评有条件通过；T0.1 可开工；
 - [x] 玄武/织梦/云舟：T0.1 骨架已落地（Compose、`.env.example`、backend live、uv.lock、Yarn4+yarn.lock、Hook 路径、CI）；`ready` DB ping 与 Docker 实测仍待补。
 - [x] 玄武+明镜：T0.2 OpenAPI 初稿 + 契约测试框架（`backend/openapi/openapi.yaml`、`tests/contract/`）；业务仍为 stub/501，IDOR 实装 T1+。
+- [x] 云舟：T0.3 可观测性骨架（JSON 日志 + `request_id` + `/metrics` + OTel 可关占位；运维短文；**local 验收**，未宣称 staging 已部署）。
 - [ ] 明镜：可测性与发布门槛（T0.2 契约门禁已建；E2E/发布结论仍待）。
 
 ### 5.3 实现期验证（开发后）

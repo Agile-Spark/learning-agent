@@ -57,8 +57,8 @@ COPY --from=deps /app/pyproject.toml /app/README.md /app/
 RUN chown -R appuser:appuser /app
 USER appuser
 
-EXPOSE 8000
+EXPOSE 3001
 
 # Default: API process. Override in compose for worker:
 #   command: ["python", "-m", "app.workers.runner"]
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "3001"]

@@ -2,7 +2,7 @@
 
 FastAPI 模块化单体（API + Worker 共用代码库）。
 
-当前里程碑：**T0.2** — OpenAPI 初稿与统一错误体；P0 业务路由多为 `501 NOT_IMPLEMENTED` stub，schema 已冻结。
+当前里程碑：**T0.3** — 可观测性骨架（JSON 日志 / `/metrics` / OTel 占位）；P0 业务路由多为 `501 NOT_IMPLEMENTED` stub。
 
 ## 要求
 
@@ -15,23 +15,24 @@ FastAPI 模块化单体（API + Worker 共用代码库）。
 
 ```bash
 uv sync
-uv run uvicorn app.main:app --reload --port 8000
+uv run python -m app
+# 默认端口 3001（API_PORT 可覆盖）；等价于 uvicorn --port 3001
 ```
 
 健康检查：
 
 ```bash
-curl -s http://127.0.0.1:8000/api/v1/health/live
+curl -s http://127.0.0.1:3001/api/v1/health/live
 # {"status":"ok"}
 
-curl -s http://127.0.0.1:8000/api/v1/health/ready
+curl -s http://127.0.0.1:3001/api/v1/health/ready
 # {"status":"ok","checks":{"config":"ok","database":"skipped"}}
 ```
 
 交互文档与同源 OpenAPI：
 
-- Swagger UI：`http://127.0.0.1:8000/docs`
-- OpenAPI JSON：`http://127.0.0.1:8000/openapi.json`
+- Swagger UI：`http://127.0.0.1:3001/docs`
+- OpenAPI JSON：`http://127.0.0.1:3001/openapi.json`
 - 仓库冻结副本：`openapi/openapi.yaml`
 
 Worker 占位（不连沙箱 / 队列）：
@@ -77,6 +78,15 @@ bash .cursor/hooks/backend-quality.sh
 | `DATABASE_URL` | 数据库（未接线） | 未设置 |
 | `REDIS_URL` | Redis（未接线） | 未设置 |
 | `LOG_LEVEL` | 日志级别 | `INFO` |
+| `SERVICE_NAME` | 日志 `service` 字段 | `api` |
+| `METRICS_ENABLED` | 是否暴露 `/metrics` | `true` |
+| `OTEL_ENABLED` | OpenTelemetry 总开关 | `false` |
+| `OTEL_EXPORTER` | `none` / `console` / `otlp` | `none` |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | OTLP HTTP traces URL | 空 |
+| `OTEL_SERVICE_NAME` | OTel `service.name` | `learningagent-api` |
+| `OTEL_TRACES_SAMPLER_ARG` | 采样率 0–1 | `1.0` |
+
+运维说明：[T0.3-可观测性骨架](../docs/产品文档/运维/T0.3-可观测性骨架.md)。
 
 ## 错误体
 

@@ -10,8 +10,21 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from app.core.logging import error_code_var
+
 REQUEST_ID_STATE_KEY = "request_id"
 REQUEST_ID_HEADER = "X-Request-ID"
+ERROR_CODE_STATE_KEY = "error_code"
+
+
+def _set_error_code(request: Request, code: str) -> None:
+    """Stash machine error code for access logs / metrics (5xx).
+
+    Uses contextvars so BaseHTTPMiddleware outer/inner request split still works.
+    Also mirrors onto ``request.state`` for non-middleware readers.
+    """
+    error_code_var.set(code)
+    setattr(request.state, ERROR_CODE_STATE_KEY, code)
 
 
 class ErrorBody(BaseModel):
@@ -108,6 +121,7 @@ def register_exception_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(AppError)
     async def app_error_handler(request: Request, exc: AppError) -> JSONResponse:
+        _set_error_code(request, exc.code)
         return _error_json(
             status_code=exc.status_code,
             code=exc.code,
@@ -122,6 +136,7 @@ def register_exception_handlers(app: FastAPI) -> None:
         exc: RequestValidationError,
     ) -> JSONResponse:
         # Architecture 02 §4: validation → 400 VALIDATION_ERROR.
+        _set_error_code(request, "VALIDATION_ERROR")
         return _error_json(
             status_code=400,
             code="VALIDATION_ERROR",
@@ -148,6 +163,7 @@ def register_exception_handlers(app: FastAPI) -> None:
             504: "UPSTREAM_TIMEOUT",
         }
         code = code_by_status.get(exc.status_code, "HTTP_ERROR")
+        _set_error_code(request, code)
         message = exc.detail if isinstance(exc.detail, str) else str(exc.detail)
         return _error_json(
             status_code=exc.status_code,
@@ -160,6 +176,7 @@ def register_exception_handlers(app: FastAPI) -> None:
     async def unhandled_error_handler(request: Request, exc: Exception) -> JSONResponse:
         # Avoid leaking internal exception text to clients.
         _ = exc
+        _set_error_code(request, "INTERNAL_ERROR")
         return _error_json(
             status_code=500,
             code="INTERNAL_ERROR",
