@@ -1,8 +1,8 @@
 'use client';
 
 import { useState } from 'react';
-import { userMessageFromApiError } from '@/lib/api/format-error';
-import { copy } from '@/lib/i18n';
+import { useTranslations } from 'next-intl';
+import { useApiErrorMessage } from '@/lib/api/use-api-error-message';
 import { useClarifyGoalMutation } from '@/lib/query/hooks';
 import type { Goal } from '@/lib/schemas/goals';
 
@@ -46,14 +46,17 @@ function readConfirmed(
   return out;
 }
 
-function fieldLabel(key: string): string {
-  return copy.goals.fieldLabels[key] ?? key;
-}
-
 export function ClarifyPanel({ goal, onReadyForDiagnostic }: Props) {
+  const t = useTranslations('goals');
+  const apiErrorMessage = useApiErrorMessage();
   const [answer, setAnswer] = useState('');
   const [error, setError] = useState<string | null>(null);
   const clarify = useClarifyGoalMutation(goal.id);
+
+  const fieldLabel = (key: string) =>
+    t.has(`fieldLabels.${key}`)
+      ? t(`fieldLabels.${key}` as 'fieldLabels.tech_topic')
+      : key;
 
   const liveGoal = clarify.data?.goal ?? goal;
   const fields = liveGoal.parsed_fields ?? {};
@@ -88,7 +91,7 @@ export function ClarifyPanel({ goal, onReadyForDiagnostic }: Props) {
         }
       },
       onError: (err) => {
-        setError(userMessageFromApiError(err));
+        setError(apiErrorMessage(err));
       },
     });
   };
@@ -96,8 +99,8 @@ export function ClarifyPanel({ goal, onReadyForDiagnostic }: Props) {
   if (clarifyComplete) {
     return (
       <div className="rounded-3xl bg-white p-6 shadow-sm">
-        <h2 className="text-2xl">{copy.goals.phaseClarify}</h2>
-        <p className="mt-3 text-[var(--muted)]">{copy.goals.clarifyDone}</p>
+        <h2 className="text-2xl">{t('phaseClarify')}</h2>
+        <p className="mt-3 text-[var(--muted)]">{t('clarifyDone')}</p>
         {confirmedKeys.length > 0 ? (
           <ul className="mt-4 space-y-1 text-sm">
             {confirmedKeys.map((key) => (
@@ -113,7 +116,7 @@ export function ClarifyPanel({ goal, onReadyForDiagnostic }: Props) {
           className="mt-6 rounded-full bg-[var(--accent)] px-5 py-3 text-white"
           onClick={onReadyForDiagnostic}
         >
-          {copy.goals.startDiagnostic}
+          {t('startDiagnostic')}
         </button>
       </div>
     );
@@ -121,14 +124,12 @@ export function ClarifyPanel({ goal, onReadyForDiagnostic }: Props) {
 
   return (
     <div className="rounded-3xl bg-white p-6 shadow-sm">
-      <h2 className="text-2xl">{copy.goals.phaseClarify}</h2>
-      <p className="mt-2 text-sm text-[var(--muted)]">
-        {copy.goals.clarifyIntro}
-      </p>
+      <h2 className="text-2xl">{t('phaseClarify')}</h2>
+      <p className="mt-2 text-sm text-[var(--muted)]">{t('clarifyIntro')}</p>
 
       {confirmedKeys.length > 0 ? (
         <div className="mt-4">
-          <p className="text-sm font-medium">{copy.goals.confirmedFields}</p>
+          <p className="text-sm font-medium">{t('confirmedFields')}</p>
           <ul className="mt-2 space-y-1 text-sm text-[var(--muted)]">
             {confirmedKeys.map((key) => (
               <li key={key}>
@@ -142,7 +143,7 @@ export function ClarifyPanel({ goal, onReadyForDiagnostic }: Props) {
 
       <form className="mt-6" onSubmit={onSubmit}>
         <p className="text-lg leading-relaxed" role="status">
-          {nextQuestion ?? copy.goals.clarifyPlaceholder}
+          {nextQuestion ?? t('clarifyPlaceholder')}
         </p>
         {nextField ? (
           <p className="mt-2 text-sm text-[var(--muted)]">
@@ -150,7 +151,7 @@ export function ClarifyPanel({ goal, onReadyForDiagnostic }: Props) {
           </p>
         ) : null}
         <label htmlFor="clarify-answer" className="sr-only">
-          {copy.goals.clarifyPlaceholder}
+          {t('clarifyPlaceholder')}
         </label>
         <textarea
           id="clarify-answer"
@@ -158,7 +159,7 @@ export function ClarifyPanel({ goal, onReadyForDiagnostic }: Props) {
           rows={3}
           value={answer}
           onChange={(e) => setAnswer(e.target.value)}
-          placeholder={copy.goals.clarifyPlaceholder}
+          placeholder={t('clarifyPlaceholder')}
           maxLength={4000}
           disabled={clarify.isPending}
         />
@@ -167,7 +168,7 @@ export function ClarifyPanel({ goal, onReadyForDiagnostic }: Props) {
           className="mt-4 rounded-full bg-[var(--accent)] px-5 py-3 text-white disabled:opacity-50"
           disabled={clarify.isPending || !answer.trim()}
         >
-          {clarify.isPending ? copy.goals.clarifying : copy.goals.clarifySubmit}
+          {clarify.isPending ? t('clarifying') : t('clarifySubmit')}
         </button>
       </form>
 

@@ -1,4 +1,4 @@
-"""Learner profile use cases (T1.2): role gate + mock chat + regenerate."""
+"""Learner profile use cases (T1.2 / MVP-5.1 T-BE-5): role gate + Gateway chat."""
 
 from __future__ import annotations
 
@@ -7,6 +7,7 @@ import secrets
 from dataclasses import dataclass
 from typing import Any, Literal
 
+from app.adapters.llm.wiring import build_profile_chat_request, resolve_gateway
 from app.core.data_rights import assert_user_writes_allowed
 from app.core.errors import AppError
 from app.core.profiles import ProfileRecord, ProfileStore, get_profile_store
@@ -38,7 +39,6 @@ _SENSITIVE_LABEL_TOKENS: frozenset[str] = frozenset(
     }
 )
 
-MODEL_POLICY_REF_MOCK = "profile_chat_v0_mock"
 BUDGET_ROLE_PROFILE_CHAT = "profile_chat"
 
 
@@ -47,7 +47,7 @@ class ChatTurnResult:
     user_message: str
     assistant_message: str
     profile: ProfileRecord
-    model_policy_ref: str = MODEL_POLICY_REF_MOCK
+    model_policy_ref: str
     budget_role: str = BUDGET_ROLE_PROFILE_CHAT
     gateway_role: str = "profile_chat"
 
@@ -72,7 +72,13 @@ class ProfileService:
     """Application service for learner profile mutations and reads."""
 
     def __init__(self, store: ProfileStore | None = None) -> None:
-        self._store = store or get_profile_store()
+        self._store_override = store
+
+    @property
+    def _store(self) -> ProfileStore:
+        return (
+            self._store_override if self._store_override is not None else get_profile_store()
+        )
 
     def get_profile(self, user_id: str) -> ProfileRecord:
         return self._store.get_or_empty(user_id)
@@ -176,11 +182,38 @@ class ProfileService:
             record.custom_label
             or PRESET_LABELS.get(record.role, record.role)
         )
-        assistant = (
-            f"[mock] Got it — as a {role_label}, I'll note: "
-            f"「{text[:120]}{'…' if len(text) > 120 else ''}」. "
-            "What tech stack or learning preference should we capture next?"
+        learner_summary: dict[str, Any] = {
+            "preset": record.role,
+            "role_label": role_label,
+            "tech_basics": dict(record.tech_basics),
+            "preferences": dict(record.preferences),
+            "profile_version": record.profile_version,
+        }
+        recent = [
+            {
+                "user_message": str(t.get("user_message") or ""),
+                "assistant_message": str(t.get("assistant_message") or ""),
+            }
+            for t in record.chat_turns[-6:]
+        ]
+        # Gateway call is outside any DB transaction (architecture 07).
+        request = build_profile_chat_request(
+            user_message=text,
+            learner_summary=learner_summary,
+            recent_turns_truncated=recent,
         )
+        response = resolve_gateway().complete(request)
+        assistant = str(
+            (response.structured or {}).get("assistant_message")
+            or ""
+        ).strip()
+        if not assistant:
+            raise AppError(
+                code="UPSTREAM_MODEL_ERROR",
+                message="Profile chat model returned an empty assistant message",
+                status_code=502,
+            )
+        policy_ref = request.model_policy_ref
 
         record.chat_turns.append(
             {
@@ -201,6 +234,7 @@ class ProfileService:
             user_message=text,
             assistant_message=assistant,
             profile=stored,
+            model_policy_ref=policy_ref,
         )
 
     def regenerate(self, user_id: str) -> RegenerateResult:

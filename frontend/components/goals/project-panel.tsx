@@ -1,8 +1,8 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { userMessageFromApiError } from '@/lib/api/format-error';
-import { copy } from '@/lib/i18n';
+import { useTranslations } from 'next-intl';
+import { useApiErrorMessage } from '@/lib/api/use-api-error-message';
 import {
   useProjectQuery,
   useSubmitProjectStageMutation,
@@ -11,18 +11,6 @@ import {
   firstAvailableStage,
   type ProjectStageItem,
 } from '@/lib/schemas/project';
-
-function stageStatusLabel(status: string): string {
-  return copy.goals.projectStageStatus[status] ?? status;
-}
-
-function projectStatusLabel(status: string): string {
-  return copy.goals.projectStatus[status] ?? status;
-}
-
-function checklistLabel(key: string): string {
-  return copy.goals.checklistLabels[key] ?? key;
-}
 
 function initialChecklist(stage: ProjectStageItem): Record<string, boolean> {
   const next: Record<string, boolean> = {};
@@ -47,6 +35,7 @@ function StageSubmitForm({
   submitting,
   onSubmit,
 }: StageSubmitFormProps) {
+  const t = useTranslations('goals');
   const [artifactInput, setArtifactInput] = useState(
     stage.artifact_refs.length > 0
       ? stage.artifact_refs.join('\n')
@@ -55,6 +44,11 @@ function StageSubmitForm({
   const [summary, setSummary] = useState(stage.summary ?? '');
   const [checklist, setChecklist] = useState(() => initialChecklist(stage));
   const [localError, setLocalError] = useState<string | null>(null);
+
+  const checklistLabel = (key: string) =>
+    t.has(`checklistLabels.${key}`)
+      ? t(`checklistLabels.${key}` as 'checklistLabels.has_artifact_link')
+      : key;
 
   const onToggleCheck = (key: string) => {
     setChecklist((prev) => ({ ...prev, [key]: !prev[key] }));
@@ -66,18 +60,18 @@ function StageSubmitForm({
       .map((s) => s.trim())
       .filter(Boolean);
     if (refs.length < (stage.min_artifact_refs ?? 1)) {
-      setLocalError(copy.goals.projectNeedArtifact);
+      setLocalError(t('projectNeedArtifact'));
       return;
     }
     for (const key of stage.required_checklist) {
       if (!checklist[key]) {
-        setLocalError(copy.goals.projectNeedChecklist);
+        setLocalError(t('projectNeedChecklist'));
         return;
       }
     }
     const minSummary = stage.min_summary_chars ?? 0;
     if (minSummary > 0 && summary.trim().length < minSummary) {
-      setLocalError(copy.goals.projectNeedSummary(minSummary));
+      setLocalError(t('projectNeedSummary', { min: minSummary }));
       return;
     }
     setLocalError(null);
@@ -91,25 +85,23 @@ function StageSubmitForm({
   return (
     <section className="mt-6" aria-labelledby="project-submit-heading">
       <h3 id="project-submit-heading" className="text-base font-medium">
-        {stage.title} · {copy.goals.projectSubmit}
+        {stage.title} · {t('projectSubmit')}
       </h3>
 
       <label className="mt-4 block text-sm">
-        <span className="text-[var(--muted)]">
-          {copy.goals.projectArtifactLabel}
-        </span>
+        <span className="text-[var(--muted)]">{t('projectArtifactLabel')}</span>
         <textarea
           className="mt-2 w-full rounded-2xl border border-black/12 bg-white px-4 py-3 font-mono text-sm"
           rows={2}
           value={artifactInput}
           onChange={(e) => setArtifactInput(e.target.value)}
-          placeholder={copy.goals.projectArtifactPlaceholder}
+          placeholder={t('projectArtifactPlaceholder')}
         />
       </label>
 
       <fieldset className="mt-4">
         <legend className="text-sm text-[var(--muted)]">
-          {copy.goals.projectChecklist}
+          {t('projectChecklist')}
         </legend>
         <ul className="mt-2 grid gap-2">
           {stage.required_checklist.map((key) => (
@@ -131,14 +123,14 @@ function StageSubmitForm({
       {(stage.min_summary_chars ?? 0) > 0 ? (
         <label className="mt-4 block text-sm">
           <span className="text-[var(--muted)]">
-            {copy.goals.projectSummaryLabel}
+            {t('projectSummaryLabel')}
           </span>
           <textarea
             className="mt-2 w-full rounded-2xl border border-black/12 bg-white px-4 py-3 text-sm"
             rows={3}
             value={summary}
             onChange={(e) => setSummary(e.target.value)}
-            placeholder={copy.goals.projectSummaryPlaceholder}
+            placeholder={t('projectSummaryPlaceholder')}
           />
         </label>
       ) : null}
@@ -149,7 +141,7 @@ function StageSubmitForm({
         onClick={handleSubmit}
         disabled={submitting}
       >
-        {submitting ? copy.goals.projectSubmitting : copy.goals.projectSubmit}
+        {submitting ? t('projectSubmitting') : t('projectSubmit')}
       </button>
 
       {localError ? (
@@ -167,9 +159,21 @@ type Props = {
 };
 
 export function ProjectPanel({ goalId, enabled }: Props) {
+  const t = useTranslations('goals');
+  const apiErrorMessage = useApiErrorMessage();
   const projectQuery = useProjectQuery(goalId, enabled);
   const submitMutation = useSubmitProjectStageMutation(goalId);
   const [feedback, setFeedback] = useState<string | null>(null);
+
+  const stageStatusLabel = (status: string) =>
+    t.has(`projectStageStatus.${status}`)
+      ? t(`projectStageStatus.${status}` as 'projectStageStatus.locked')
+      : status;
+
+  const projectStatusLabel = (status: string) =>
+    t.has(`projectStatus.${status}`)
+      ? t(`projectStatus.${status}` as 'projectStatus.not_started')
+      : status;
 
   const available = useMemo(() => {
     if (!projectQuery.data) {
@@ -189,8 +193,8 @@ export function ProjectPanel({ goalId, enabled }: Props) {
         aria-busy="true"
         role="status"
       >
-        <h2 className="text-2xl">{copy.goals.projectTitle}</h2>
-        <p className="mt-3 text-[var(--muted)]">{copy.goals.projectLoading}</p>
+        <h2 className="text-2xl">{t('projectTitle')}</h2>
+        <p className="mt-3 text-[var(--muted)]">{t('projectLoading')}</p>
       </div>
     );
   }
@@ -198,10 +202,9 @@ export function ProjectPanel({ goalId, enabled }: Props) {
   if (projectQuery.isError) {
     return (
       <div className="mt-6 rounded-3xl bg-white p-6 shadow-sm" role="alert">
-        <h2 className="text-2xl">{copy.goals.projectTitle}</h2>
+        <h2 className="text-2xl">{t('projectTitle')}</h2>
         <p className="mt-3 text-red-800">
-          {userMessageFromApiError(projectQuery.error) ||
-            copy.goals.projectLoadError}
+          {apiErrorMessage(projectQuery.error) || t('projectLoadError')}
         </p>
         <button
           type="button"
@@ -210,7 +213,7 @@ export function ProjectPanel({ goalId, enabled }: Props) {
             void projectQuery.refetch();
           }}
         >
-          {copy.goals.retry}
+          {t('retry')}
         </button>
       </div>
     );
@@ -225,7 +228,7 @@ export function ProjectPanel({ goalId, enabled }: Props) {
     <div className="mt-6 rounded-3xl bg-white p-6 shadow-sm">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="text-2xl">{copy.goals.projectTitle}</h2>
+          <h2 className="text-2xl">{t('projectTitle')}</h2>
           <p className="mt-1 text-lg">{project.title}</p>
         </div>
         <span className="rounded-full bg-[var(--bg)] px-3 py-1 text-sm text-[var(--muted)]">
@@ -233,20 +236,18 @@ export function ProjectPanel({ goalId, enabled }: Props) {
         </span>
       </div>
       <p className="mt-3 text-[var(--muted)]">{project.completion_project}</p>
-      <p className="mt-2 text-sm text-[var(--muted)]">
-        {copy.goals.projectHint}
-      </p>
+      <p className="mt-2 text-sm text-[var(--muted)]">{t('projectHint')}</p>
       <p className="mt-3 text-sm">
-        {copy.goals.projectProgress(
-          project.progress.stages_completed,
-          project.progress.stages_total,
-          project.progress.percent
-        )}
+        {t('projectProgress', {
+          completed: project.progress.stages_completed,
+          total: project.progress.stages_total,
+          percent: project.progress.percent,
+        })}
       </p>
 
       <section className="mt-6" aria-labelledby="project-stages-heading">
         <h3 id="project-stages-heading" className="text-base font-medium">
-          {copy.goals.projectStages}
+          {t('projectStages')}
         </h3>
         <ol className="mt-3 grid gap-3">
           {project.stages.map((stage) => (
@@ -274,7 +275,7 @@ export function ProjectPanel({ goalId, enabled }: Props) {
 
       {project.status === 'completed' ? (
         <p className="mt-6 text-[var(--accent)]" role="status">
-          {copy.goals.projectCompleted}
+          {t('projectCompleted')}
         </p>
       ) : available ? (
         <StageSubmitForm
@@ -291,33 +292,35 @@ export function ProjectPanel({ goalId, enabled }: Props) {
               {
                 onSuccess: (res) => {
                   if (res.acceptance.passed) {
-                    const badgeNote =
-                      res.badges_awarded.length > 0
-                        ? ` · ${copy.goals.projectBadgesAwarded}：${res.badges_awarded
+                    if (res.badges_awarded.length > 0) {
+                      setFeedback(
+                        t('projectSubmitOkWithBadges', {
+                          badges: res.badges_awarded
                             .map((b) => b.title)
-                            .join('、')}`
-                        : '';
-                    setFeedback(`${copy.goals.projectSubmitOk}${badgeNote}`);
+                            .join('、'),
+                        })
+                      );
+                    } else {
+                      setFeedback(t('projectSubmitOk'));
+                    }
                   } else {
                     const codes = res.acceptance.reason_codes?.join(', ') || '';
                     setFeedback(
                       codes
-                        ? `${copy.goals.projectSubmitFail}（${codes}）`
-                        : copy.goals.projectSubmitFail
+                        ? t('projectSubmitFailWithCodes', { codes })
+                        : t('projectSubmitFail')
                     );
                   }
                 },
                 onError: (err) => {
-                  setFeedback(userMessageFromApiError(err));
+                  setFeedback(apiErrorMessage(err));
                 },
               }
             );
           }}
         />
       ) : (
-        <p className="mt-6 text-[var(--muted)]">
-          {copy.goals.projectNoAvailable}
-        </p>
+        <p className="mt-6 text-[var(--muted)]">{t('projectNoAvailable')}</p>
       )}
 
       {feedback ? (

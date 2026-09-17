@@ -11,7 +11,12 @@ from starlette.requests import Request
 from starlette.responses import Response
 from starlette.types import ASGIApp
 
-from app.core.errors import REQUEST_ID_HEADER, REQUEST_ID_STATE_KEY
+from app.core.errors import (
+    ERROR_CODE_HEADER,
+    ERROR_CODE_STATE_KEY,
+    REQUEST_ID_HEADER,
+    REQUEST_ID_STATE_KEY,
+)
 from app.core.logging import (
     error_code_var,
     get_logger,
@@ -43,14 +48,30 @@ _STATUS_ERROR_CODES: dict[int, str] = {
     500: "INTERNAL_ERROR",
     501: "NOT_IMPLEMENTED",
     502: "UPSTREAM_MODEL_ERROR",
-    503: "SANDBOX_UNAVAILABLE",
+    # Neutral fallback — real 503s include MODEL_CONFIG_MISSING / REDIS_UNAVAILABLE /
+    # SANDBOX_UNAVAILABLE; prefer X-Error-Code / request.state when present.
+    503: "SERVICE_UNAVAILABLE",
     504: "UPSTREAM_TIMEOUT",
 }
 
 
-def _infer_error_code(status_code: int, current: str | None) -> str | None:
+def _infer_error_code(
+    status_code: int,
+    current: str | None,
+    *,
+    response: Response | None = None,
+    request: Request | None = None,
+) -> str | None:
     if current:
         return current
+    if response is not None:
+        header = response.headers.get(ERROR_CODE_HEADER)
+        if header and header.strip():
+            return header.strip()
+    if request is not None:
+        state_code = getattr(request.state, ERROR_CODE_STATE_KEY, None)
+        if isinstance(state_code, str) and state_code.strip():
+            return state_code.strip()
     mapped = _STATUS_ERROR_CODES.get(status_code)
     if mapped:
         return mapped
@@ -162,7 +183,12 @@ class ObservabilityMiddleware(BaseHTTPMiddleware):
                 finally:
                     if error_code is None:
                         error_code = error_code_var.get()
-                    error_code = _infer_error_code(status_code, error_code)
+                    error_code = _infer_error_code(
+                        status_code,
+                        error_code,
+                        response=response,
+                        request=request,
+                    )
                     finalize_span(
                         span,
                         status_code=status_code,

@@ -26,6 +26,9 @@ ENV PATH="/root/.local/bin:${PATH}"
 COPY pyproject.toml README.md ./
 COPY uv.lock ./
 COPY app ./app
+# Alembic for Path B migrate (MVP-5.1 W3)
+COPY alembic.ini ./
+COPY alembic ./alembic
 
 RUN uv sync --frozen --no-dev
 
@@ -49,6 +52,8 @@ RUN apt-get update \
 COPY --from=deps /app/.venv /app/.venv
 COPY --from=deps /app/app /app/app
 COPY --from=deps /app/pyproject.toml /app/README.md /app/
+COPY --from=deps /app/alembic.ini /app/alembic.ini
+COPY --from=deps /app/alembic /app/alembic
 
 RUN chown -R appuser:appuser /app
 USER appuser

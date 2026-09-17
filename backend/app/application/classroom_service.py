@@ -1,4 +1,4 @@
-"""Classroom application service (T4.1 thread + Fake turn).
+"""Classroom application service (T4.1 thread + ModelGateway turn).
 
 Graph nodes only propose transitions; this service owns whitelist apply,
 checkpoint persistence, and learning_event writes. Never writes mastery/profile.
@@ -14,6 +14,7 @@ from app.adapters.langgraph.orchestrator import (
     ClassroomGraphOrchestrator,
     get_graph_orchestrator,
 )
+from app.adapters.llm.wiring import teaching_policy_ref
 from app.application.assessment_service import (
     apply_judge_for_mastery,
     maybe_write_can_do_evidence,
@@ -141,13 +142,71 @@ class ClassroomService:
         orchestrator: ClassroomGraphOrchestrator | None = None,
         evidence_store: EvidenceStore | None = None,
     ) -> None:
-        self._threads = thread_store or get_thread_store()
-        self._checkpoints = checkpoint_store or get_checkpoint_store()
-        self._goals = goal_store or get_goal_store()
-        self._curriculum = curriculum_store or get_curriculum_store()
-        self._profiles = profile_store or get_profile_store()
-        self._orchestrator = orchestrator or get_graph_orchestrator()
-        self._evidence = evidence_store or get_evidence_store()
+        # Overrides are optional (tests). Unset → resolve current global each access
+        # so lifespan / init_*_store PG swaps are visible to the process singleton.
+        self._thread_store_override = thread_store
+        self._checkpoint_store_override = checkpoint_store
+        self._goal_store_override = goal_store
+        self._curriculum_store_override = curriculum_store
+        self._profile_store_override = profile_store
+        self._orchestrator_override = orchestrator
+        self._evidence_store_override = evidence_store
+
+    @property
+    def _threads(self) -> ThreadStore:
+        return (
+            self._thread_store_override
+            if self._thread_store_override is not None
+            else get_thread_store()
+        )
+
+    @property
+    def _checkpoints(self) -> MemoryCheckpointStore:
+        return (
+            self._checkpoint_store_override
+            if self._checkpoint_store_override is not None
+            else get_checkpoint_store()
+        )
+
+    @property
+    def _goals(self) -> GoalStore:
+        return (
+            self._goal_store_override
+            if self._goal_store_override is not None
+            else get_goal_store()
+        )
+
+    @property
+    def _curriculum(self) -> CurriculumStore:
+        return (
+            self._curriculum_store_override
+            if self._curriculum_store_override is not None
+            else get_curriculum_store()
+        )
+
+    @property
+    def _profiles(self) -> ProfileStore:
+        return (
+            self._profile_store_override
+            if self._profile_store_override is not None
+            else get_profile_store()
+        )
+
+    @property
+    def _orchestrator(self) -> ClassroomGraphOrchestrator:
+        return (
+            self._orchestrator_override
+            if self._orchestrator_override is not None
+            else get_graph_orchestrator()
+        )
+
+    @property
+    def _evidence(self) -> EvidenceStore:
+        return (
+            self._evidence_store_override
+            if self._evidence_store_override is not None
+            else get_evidence_store()
+        )
 
     def create_thread(
         self,
@@ -559,7 +618,7 @@ class ClassroomService:
                     user_message=text,
                     script_excerpt=excerpt,
                     learner_summary=None,
-                    model_policy_ref="teaching_decision_v0_fake",
+                    model_policy_ref=teaching_policy_ref("teaching_decision"),
                 )
             )
 
@@ -670,7 +729,7 @@ class ClassroomService:
                     committed_decision=decision,
                     graph_state_snapshot=new_state.to_dict(),
                     script_excerpt=excerpt,
-                    model_policy_ref="teaching_reply_v0_fake",
+                    model_policy_ref=teaching_policy_ref("teaching_reply"),
                 )
             )
             self._threads.append_event(

@@ -1,4 +1,4 @@
-"""Server-side session store: in-memory with optional Redis backend."""
+"""Server-side session store: Redis (local default) or Memory (tests only)."""
 
 from __future__ import annotations
 
@@ -51,6 +51,26 @@ class SessionStore(Protocol):
     def revoke(self, session_id: str) -> SessionRecord | None: ...
 
 
+class SessionStoreUnavailableError(RuntimeError):
+    """Raised when Redis is required but unavailable (no Memory fallback)."""
+
+
+class UnavailableSessionStore:
+    """Fail-closed store: every op raises (strict Redis path)."""
+
+    def get(self, session_id: str) -> SessionRecord | None:
+        _ = session_id
+        raise SessionStoreUnavailableError("session store unavailable (redis required)")
+
+    def put(self, session: SessionRecord) -> None:
+        _ = session
+        raise SessionStoreUnavailableError("session store unavailable (redis required)")
+
+    def revoke(self, session_id: str) -> SessionRecord | None:
+        _ = session_id
+        raise SessionStoreUnavailableError("session store unavailable (redis required)")
+
+
 class MemorySessionStore:
     """Process-local session map. Not safe across multiple API instances."""
 
@@ -101,17 +121,34 @@ class RedisSessionStore:
     def __init__(self, redis_url: str, *, key_prefix: str = "la:session:") -> None:
         import redis
 
-        client: redis.Redis = redis.Redis.from_url(redis_url, decode_responses=True)
+        client: redis.Redis = redis.Redis.from_url(
+            redis_url,
+            decode_responses=True,
+            socket_connect_timeout=2.0,
+            socket_timeout=2.0,
+        )
         self._client = client
         self._prefix = key_prefix
+        self._user_index_prefix = "la:user_sessions:"
         # Fail fast if Redis is unreachable.
         self._client.ping()
 
     def _key(self, session_id: str) -> str:
         return f"{self._prefix}{session_id}"
 
+    def _user_index_key(self, user_id: str) -> str:
+        return f"{self._user_index_prefix}{user_id}"
+
+    def ping(self) -> None:
+        self._client.ping()
+
     def get(self, session_id: str) -> SessionRecord | None:
-        raw = self._client.get(self._key(session_id))
+        try:
+            raw = self._client.get(self._key(session_id))
+        except Exception as exc:
+            raise SessionStoreUnavailableError(
+                f"redis get failed: {type(exc).__name__}"
+            ) from exc
         if raw is None:
             return None
         if not isinstance(raw, str):
@@ -127,24 +164,63 @@ class RedisSessionStore:
     def put(self, session: SessionRecord) -> None:
         ttl = max(1, int(session.expires_at - time.time()))
         payload = json.dumps(session.to_dict())
-        self._client.setex(self._key(session.session_id), ttl, payload)
+        try:
+            pipe = self._client.pipeline()
+            pipe.setex(self._key(session.session_id), ttl, payload)
+            pipe.sadd(self._user_index_key(session.user_id), session.session_id)
+            pipe.expire(self._user_index_key(session.user_id), ttl)
+            pipe.execute()
+        except Exception as exc:
+            raise SessionStoreUnavailableError(
+                f"redis put failed: {type(exc).__name__}"
+            ) from exc
 
     def revoke(self, session_id: str) -> SessionRecord | None:
-        session = self.get(session_id)
-        if session is None:
-            # May already be expired; try loading raw regardless of active check.
-            raw = self._client.get(self._key(session_id))
-            if raw is None or not isinstance(raw, str):
-                return None
-            parsed: Any = json.loads(raw)
-            if not isinstance(parsed, dict):
-                return None
-            session = SessionRecord.from_dict(parsed)
-        session.revoked = True
-        # Keep revoked marker briefly so concurrent requests see revocation.
-        remaining = max(1, int(session.expires_at - time.time()))
-        self._client.setex(self._key(session_id), remaining, json.dumps(session.to_dict()))
-        return session
+        try:
+            session = self.get(session_id)
+            if session is None:
+                raw = self._client.get(self._key(session_id))
+                if raw is None or not isinstance(raw, str):
+                    return None
+                parsed: Any = json.loads(raw)
+                if not isinstance(parsed, dict):
+                    return None
+                session = SessionRecord.from_dict(parsed)
+            session.revoked = True
+            remaining = max(1, int(session.expires_at - time.time()))
+            self._client.setex(
+                self._key(session_id), remaining, json.dumps(session.to_dict())
+            )
+            return session
+        except SessionStoreUnavailableError:
+            raise
+        except Exception as exc:
+            raise SessionStoreUnavailableError(
+                f"redis revoke failed: {type(exc).__name__}"
+            ) from exc
+
+    def revoke_for_user(self, user_id: str) -> int:
+        """Revoke all tracked sessions for a user (镇岳 SHOULD / login fixation)."""
+        try:
+            index_key = self._user_index_key(user_id)
+            raw_ids = self._client.smembers(index_key)
+            # redis-py sync client returns set[str]; stubs may widen to Awaitable.
+            members = list(raw_ids) if isinstance(raw_ids, set | list | tuple) else []
+            session_ids = [sid for sid in members if isinstance(sid, str)]
+            if not session_ids:
+                return 0
+            count = 0
+            for sid in session_ids:
+                if self.revoke(sid) is not None:
+                    count += 1
+            self._client.delete(index_key)
+            return count
+        except SessionStoreUnavailableError:
+            raise
+        except Exception as exc:
+            raise SessionStoreUnavailableError(
+                f"redis revoke_for_user failed: {type(exc).__name__}"
+            ) from exc
 
 
 _store: SessionStore | None = None
@@ -155,30 +231,91 @@ def get_session_store_backend() -> str:
     return _store_backend
 
 
-def init_session_store(*, redis_url: str | None) -> SessionStore:
-    """Create the process-wide session store (Redis if reachable, else memory)."""
+def check_redis(*, redis_url: str | None = None) -> str:
+    """Probe Redis. Returns ``ok`` | ``fail`` | ``skipped``."""
+    if _store_backend == "redis" and isinstance(_store, RedisSessionStore):
+        try:
+            _store.ping()
+            return "ok"
+        except Exception:
+            return "fail"
+    if _store_backend == "unavailable":
+        return "fail"
+    if redis_url:
+        # URL configured but we are not on redis backend → fail (strict) or check live.
+        try:
+            import redis
+
+            client = redis.Redis.from_url(
+                redis_url,
+                decode_responses=True,
+                socket_connect_timeout=1.0,
+                socket_timeout=1.0,
+            )
+            client.ping()
+            return "ok"
+        except Exception:
+            return "fail"
+    if _store_backend == "memory":
+        return "skipped"
+    return "fail"
+
+
+def init_session_store(
+    *,
+    redis_url: str | None,
+    persistence_strict: bool = False,
+) -> SessionStore:
+    """Create the process-wide session store.
+
+    Strict mode (local default): Redis required; never silently fall back to Memory
+    when ``REDIS_URL`` is set or required. Tests use ``persistence_strict=False``.
+    """
     global _store, _store_backend
+
     if redis_url:
         try:
             store: SessionStore = RedisSessionStore(redis_url)
             _store = store
             _store_backend = "redis"
-            logger.info(
-                "session_store_ready",
-                extra={"backend": "redis"},
-            )
+            logger.info("session_store_ready", extra={"backend": "redis"})
             return store
         except Exception as exc:
-            # ConnectionError / Timeout / auth failures → memory fallback.
+            if persistence_strict:
+                logger.error(
+                    "session_store_redis_required_unavailable",
+                    extra={
+                        "backend": "unavailable",
+                        "reason": type(exc).__name__,
+                        "note": "PERSISTENCE_STRICT forbids silent Memory fallback",
+                    },
+                )
+                _store = UnavailableSessionStore()
+                _store_backend = "unavailable"
+                return _store
             logger.warning(
                 "session_store_redis_unavailable",
                 extra={
                     "backend": "memory",
                     "reason": type(exc).__name__,
-                    "note": "in-memory sessions are not multi-instance safe",
+                    "note": "non-strict: in-memory sessions are not multi-instance safe",
                 },
             )
             _ = exc
+
+    if persistence_strict:
+        # Local main path requires Redis; do not pretend Memory is fine.
+        logger.error(
+            "session_store_redis_url_required",
+            extra={
+                "backend": "unavailable",
+                "note": "PERSISTENCE_STRICT=true requires REDIS_URL",
+            },
+        )
+        _store = UnavailableSessionStore()
+        _store_backend = "unavailable"
+        return _store
+
     store = MemorySessionStore()
     _store = store
     _store_backend = "memory"
@@ -195,7 +332,7 @@ def init_session_store(*, redis_url: str | None) -> SessionStore:
 def get_session_store() -> SessionStore:
     global _store
     if _store is None:
-        return init_session_store(redis_url=None)
+        return init_session_store(redis_url=None, persistence_strict=False)
     return _store
 
 

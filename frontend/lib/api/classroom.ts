@@ -1,3 +1,12 @@
+/**
+ * Classroom API + SSE transport.
+ *
+ * SSE exception (MVP-5.1 / T-FE-3):
+ * - Business REST uses `apiFetch` via TanStack Query hooks.
+ * - Live classroom events use raw `fetch` in `subscribeClassroomEvents` only
+ *   (credentials Cookie + Last-Event-ID). Do not scatter SSE `fetch` in pages.
+ * - Lifecycle (connect / reconnect / abort) lives in `useClassroomSse`.
+ */
 import {
   apiFetch,
   type ApiFetchOptions,

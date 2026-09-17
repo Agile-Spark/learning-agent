@@ -1,6 +1,6 @@
 'use client';
 
-import { copy } from '@/lib/i18n';
+import { useTranslations } from 'next-intl';
 import type { ClassroomChatMessage } from '@/lib/schemas/classroom';
 
 type Props = {
@@ -8,13 +8,15 @@ type Props = {
 };
 
 export function MessageList({ messages }: Props) {
+  const t = useTranslations('classroom');
+
   if (messages.length === 0) {
     return (
       <div
         className="rounded-3xl bg-white p-8 text-center text-[var(--muted)] shadow-sm"
         role="status"
       >
-        {copy.classroom.messagesEmpty}
+        {t('messagesEmpty')}
       </div>
     );
   }
@@ -22,7 +24,7 @@ export function MessageList({ messages }: Props) {
   return (
     <ul
       className="flex flex-col gap-3"
-      aria-label={copy.classroom.messagesRegion}
+      aria-label={t('messagesRegion')}
       aria-live="polite"
     >
       {messages.map((msg) => {
@@ -40,11 +42,7 @@ export function MessageList({ messages }: Props) {
             }`}
           >
             <p className="text-xs opacity-70">
-              {isUser
-                ? copy.classroom.you
-                : isSystem
-                  ? copy.classroom.system
-                  : copy.classroom.teacher}
+              {isUser ? t('you') : isSystem ? t('system') : t('teacher')}
             </p>
             <p className="mt-1 leading-relaxed whitespace-pre-wrap">
               {msg.text}

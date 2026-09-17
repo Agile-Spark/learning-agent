@@ -4,4 +4,5 @@
 
 | 版本 | 说明 |
 | --- | --- |
-| [MVP-5.0](MVP-5.0/README.md) | 本轮工程 MVP 收口；不对外灰度 |
+| [MVP-5.1](MVP-5.1/README.md) | 本地有条件收口；系统可运行 · 去 mock · Auth · i18n；**不**对外灰度 |
+| [MVP-5.0](MVP-5.0/README.md) | 工程 MVP 收口；不对外灰度 |

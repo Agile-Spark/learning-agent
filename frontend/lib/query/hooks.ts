@@ -9,10 +9,11 @@ import {
   submitDiagnosticAnswer,
 } from '@/lib/api/goals';
 import {
-  postDevLogin,
+  postLogin,
   postLogout,
   postProfileChatTurn,
   postProfileRegenerate,
+  postRegister,
   putProfileRole,
 } from '@/lib/api/me';
 import {
@@ -50,7 +51,7 @@ import type {
   PlanConfirmRequest,
   PlanReviseRequest,
 } from '@/lib/schemas/goals';
-import type { DevLoginRequest } from '@/lib/schemas/me';
+import type { LoginRequest, RegisterRequest } from '@/lib/schemas/me';
 import type {
   PracticeCodePutRequest,
   PracticeCreateRequest,
@@ -148,12 +149,25 @@ export function useProjectQuery(goalId: string, enabled: boolean) {
   });
 }
 
-export function useDevLoginMutation() {
+export function useRegisterMutation() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (body: DevLoginRequest = {}) => postDevLogin(body),
-    onSuccess: async () => {
-      emitRuntimeAction('dev-login');
+    mutationFn: (body: RegisterRequest) => postRegister(body),
+    onSuccess: async (me) => {
+      emitRuntimeAction('register');
+      queryClient.setQueryData(queryKeys.me, me);
+      await queryClient.invalidateQueries({ queryKey: queryKeys.me });
+    },
+  });
+}
+
+export function useLoginMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: LoginRequest) => postLogin(body),
+    onSuccess: async (me) => {
+      emitRuntimeAction('login');
+      queryClient.setQueryData(queryKeys.me, me);
       await queryClient.invalidateQueries({ queryKey: queryKeys.me });
     },
   });
@@ -166,10 +180,12 @@ export function useLogoutMutation() {
     onSuccess: () => {
       emitRuntimeAction('logout');
       queryClient.removeQueries({ queryKey: queryKeys.me });
+      queryClient.removeQueries({ queryKey: queryKeys.goals });
+      queryClient.removeQueries({ queryKey: queryKeys.practices });
+      queryClient.removeQueries({ queryKey: ['classroom'] });
     },
   });
 }
-
 export function usePutProfileRoleMutation() {
   const queryClient = useQueryClient();
   return useMutation({

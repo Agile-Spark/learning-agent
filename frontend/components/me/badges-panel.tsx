@@ -1,7 +1,7 @@
 'use client';
 
-import { userMessageFromApiError } from '@/lib/api/format-error';
-import { copy } from '@/lib/i18n';
+import { useLocale, useTranslations } from 'next-intl';
+import { useApiErrorMessage } from '@/lib/api/use-api-error-message';
 import { useBadgesQuery } from '@/lib/query/hooks';
 import {
   type BadgeCatalogItem,
@@ -9,16 +9,20 @@ import {
   pendingCatalogItems,
 } from '@/lib/schemas/badges';
 
-function kindLabel(kind: string): string {
-  return copy.me.badgeKind[kind] ?? copy.me.badgeKindOther(kind);
+function useKindLabel() {
+  const t = useTranslations('me');
+  return (kind: string) =>
+    t.has(`badgeKind.${kind}`)
+      ? t(`badgeKind.${kind}` as 'badgeKind.stage_completed')
+      : t('badgeKindOther', { kind });
 }
 
-function formatEarnedAt(iso: string): string {
+function formatEarnedAt(iso: string, locale: string): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) {
     return iso;
   }
-  return d.toLocaleString('zh-CN', {
+  return d.toLocaleString(locale === 'en' ? 'en-US' : 'zh-CN', {
     year: 'numeric',
     month: '2-digit',
     day: '2-digit',
@@ -28,6 +32,9 @@ function formatEarnedAt(iso: string): string {
 }
 
 function EarnedBadgeCard({ item }: { item: BadgeEarnedItem }) {
+  const t = useTranslations('me');
+  const locale = useLocale();
+  const kindLabel = useKindLabel();
   return (
     <li className="rounded-2xl border border-black/8 bg-[var(--bg)]/40 px-4 py-3">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -40,13 +47,15 @@ function EarnedBadgeCard({ item }: { item: BadgeEarnedItem }) {
         <p className="mt-1 text-sm text-[var(--muted)]">{item.description}</p>
       ) : null}
       <p className="mt-2 text-xs text-[var(--muted)]">
-        {copy.me.badgeEarnedAt} · {formatEarnedAt(item.earned_at)}
+        {t('badgeEarnedAt')} · {formatEarnedAt(item.earned_at, locale)}
       </p>
     </li>
   );
 }
 
 function PendingBadgeCard({ item }: { item: BadgeCatalogItem }) {
+  const t = useTranslations('me');
+  const kindLabel = useKindLabel();
   return (
     <li className="rounded-2xl border border-dashed border-black/12 px-4 py-3 opacity-90">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -59,7 +68,7 @@ function PendingBadgeCard({ item }: { item: BadgeCatalogItem }) {
         <p className="mt-1 text-sm text-[var(--muted)]">{item.description}</p>
       ) : null}
       <p className="mt-2 text-xs text-[var(--muted)]">
-        {copy.me.badgesUnlockHint}：{item.unlock_hint}
+        {t('badgesUnlockHint')}：{item.unlock_hint}
       </p>
     </li>
   );
@@ -70,6 +79,8 @@ type Props = {
 };
 
 export function BadgesPanel({ enabled }: Props) {
+  const t = useTranslations('me');
+  const apiErrorMessage = useApiErrorMessage();
   const badgesQuery = useBadgesQuery(enabled);
 
   if (!enabled) {
@@ -79,9 +90,9 @@ export function BadgesPanel({ enabled }: Props) {
   if (badgesQuery.isPending) {
     return (
       <div className="rounded-3xl bg-white p-7 shadow-sm" aria-busy="true">
-        <h2 className="text-xl">{copy.me.badgesTitle}</h2>
+        <h2 className="text-xl">{t('badgesTitle')}</h2>
         <p className="mt-3 text-[var(--muted)]" role="status">
-          {copy.me.badgesLoading}
+          {t('badgesLoading')}
         </p>
       </div>
     );
@@ -90,10 +101,9 @@ export function BadgesPanel({ enabled }: Props) {
   if (badgesQuery.isError) {
     return (
       <div className="rounded-3xl bg-white p-7 shadow-sm" role="alert">
-        <h2 className="text-xl">{copy.me.badgesTitle}</h2>
+        <h2 className="text-xl">{t('badgesTitle')}</h2>
         <p className="mt-3 text-red-800">
-          {userMessageFromApiError(badgesQuery.error) ||
-            copy.me.badgesLoadError}
+          {apiErrorMessage(badgesQuery.error) || t('badgesLoadError')}
         </p>
         <button
           type="button"
@@ -102,7 +112,7 @@ export function BadgesPanel({ enabled }: Props) {
             void badgesQuery.refetch();
           }}
         >
-          {copy.me.retry}
+          {t('retry')}
         </button>
       </div>
     );
@@ -117,21 +127,21 @@ export function BadgesPanel({ enabled }: Props) {
 
   return (
     <div className="rounded-3xl bg-white p-7 shadow-sm">
-      <h2 className="text-xl">{copy.me.badgesTitle}</h2>
-      <p className="mt-2 text-sm text-[var(--muted)]">{copy.me.badgesHint}</p>
+      <h2 className="text-xl">{t('badgesTitle')}</h2>
+      <p className="mt-2 text-sm text-[var(--muted)]">{t('badgesHint')}</p>
 
       <section className="mt-6" aria-labelledby="badges-earned-heading">
         <h3 id="badges-earned-heading" className="text-base font-medium">
-          {copy.me.badgesEarned}
+          {t('badgesEarned')}
           <span className="ml-2 text-sm font-normal text-[var(--muted)]">
             ({data.earned.length})
           </span>
         </h3>
         {data.earned.length === 0 ? (
           <div className="mt-3">
-            <p className="text-[var(--muted)]">{copy.me.badgesEarnedEmpty}</p>
+            <p className="text-[var(--muted)]">{t('badgesEarnedEmpty')}</p>
             <p className="mt-1 text-sm text-[var(--muted)]">
-              {copy.me.badgesEarnedEmptyHint}
+              {t('badgesEarnedEmptyHint')}
             </p>
           </div>
         ) : (
@@ -145,15 +155,13 @@ export function BadgesPanel({ enabled }: Props) {
 
       <section className="mt-8" aria-labelledby="badges-pending-heading">
         <h3 id="badges-pending-heading" className="text-base font-medium">
-          {copy.me.badgesPending}
+          {t('badgesPending')}
           <span className="ml-2 text-sm font-normal text-[var(--muted)]">
             ({pending.length})
           </span>
         </h3>
         {pending.length === 0 ? (
-          <p className="mt-3 text-[var(--muted)]">
-            {copy.me.badgesPendingEmpty}
-          </p>
+          <p className="mt-3 text-[var(--muted)]">{t('badgesPendingEmpty')}</p>
         ) : (
           <ul className="mt-3 grid gap-3">
             {pending.map((item) => (

@@ -1,11 +1,11 @@
 'use client';
 
 import { useCallback, useState } from 'react';
-import Link from 'next/link';
-import { userMessageFromApiError } from '@/lib/api/format-error';
-import { copy } from '@/lib/i18n';
+import { useTranslations } from 'next-intl';
+import { AuthGateActions } from '@/components/auth/auth-gate-actions';
+import { Link, usePathname } from '@/i18n/navigation';
+import { useApiErrorMessage } from '@/lib/api/use-api-error-message';
 import {
-  useDevLoginMutation,
   useMeQuery,
   usePracticeQuery,
   usePutPracticeCodeMutation,
@@ -14,46 +14,39 @@ import {
 import { isUnauthenticated } from '@/lib/query/retry';
 import type { PracticeRun } from '@/lib/schemas/practices';
 
-function isDevLoginEnabled(): boolean {
-  if (process.env.NEXT_PUBLIC_ENABLE_DEV_LOGIN === 'true') {
-    return true;
-  }
-  return process.env.NODE_ENV === 'development';
-}
-
-function statusLabel(status: string): string {
-  return copy.playground.status[status] ?? status;
-}
-
 function RunResultPanel({ run }: { run: PracticeRun }) {
+  const t = useTranslations('playground');
   const verdict = run.verdict;
   const passed = verdict?.passed;
   const reasonCodes = verdict?.reason_codes ?? [];
+
+  const statusLabel = (status: string) =>
+    t.has(`status.${status}`)
+      ? t(`status.${status}` as 'status.queued')
+      : status;
 
   return (
     <section
       className="mt-6 rounded-3xl border border-black/10 bg-[var(--background)] p-6"
       aria-live="polite"
     >
-      <h2 className="text-lg font-medium">{copy.playground.resultTitle}</h2>
+      <h2 className="text-lg font-medium">{t('resultTitle')}</h2>
       <dl className="mt-4 grid gap-3 text-sm">
         <div className="flex flex-wrap gap-2">
-          <dt className="text-[var(--muted)]">
-            {copy.playground.statusLabel}：
-          </dt>
+          <dt className="text-[var(--muted)]">{t('statusLabel')}：</dt>
           <dd>{statusLabel(run.status)}</dd>
         </div>
         <div>
           <p>
             {passed === true
-              ? copy.playground.verdictPass
+              ? t('verdictPass')
               : passed === false
-                ? copy.playground.verdictFail
-                : copy.playground.verdictPending}
+                ? t('verdictFail')
+                : t('verdictPending')}
           </p>
         </div>
         <div>
-          <dt className="text-[var(--muted)]">{copy.playground.reasonCodes}</dt>
+          <dt className="text-[var(--muted)]">{t('reasonCodes')}</dt>
           <dd className="mt-1">
             {reasonCodes.length > 0 ? (
               <ul className="list-inside list-disc">
@@ -64,17 +57,13 @@ function RunResultPanel({ run }: { run: PracticeRun }) {
                 ))}
               </ul>
             ) : (
-              <span className="text-[var(--muted)]">
-                {copy.playground.noReasonCodes}
-              </span>
+              <span className="text-[var(--muted)]">{t('noReasonCodes')}</span>
             )}
           </dd>
         </div>
         {run.event_type ? (
           <div className="flex flex-wrap gap-2">
-            <dt className="text-[var(--muted)]">
-              {copy.playground.eventType}：
-            </dt>
+            <dt className="text-[var(--muted)]">{t('eventType')}：</dt>
             <dd>
               <code>{run.event_type}</code>
             </dd>
@@ -82,18 +71,14 @@ function RunResultPanel({ run }: { run: PracticeRun }) {
         ) : null}
         {run.snapshot_id ? (
           <div className="flex flex-wrap gap-2">
-            <dt className="text-[var(--muted)]">
-              {copy.playground.snapshotId}：
-            </dt>
+            <dt className="text-[var(--muted)]">{t('snapshotId')}：</dt>
             <dd>
               <code className="break-all">{run.snapshot_id}</code>
             </dd>
           </div>
         ) : null}
       </dl>
-      <p className="mt-4 text-sm text-[var(--muted)]">
-        {copy.playground.noMasteryClaim}
-      </p>
+      <p className="mt-4 text-sm text-[var(--muted)]">{t('noMasteryClaim')}</p>
     </section>
   );
 }
@@ -103,13 +88,16 @@ type Props = {
 };
 
 export function PlaygroundPage({ practiceId }: Props) {
+  const t = useTranslations('playground');
+  const tGate = useTranslations('gate');
+  const apiErrorMessage = useApiErrorMessage();
+  const pathname = usePathname();
   const [code, setCode] = useState('');
   /** null = follow practice.language from server until the user edits. */
   const [languageDraft, setLanguageDraft] = useState<string | null>(null);
   const [dirty, setDirty] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [lastRun, setLastRun] = useState<PracticeRun | null>(null);
-  const showDevLogin = isDevLoginEnabled();
 
   const showToast = useCallback((text: string) => {
     setToast(text);
@@ -121,26 +109,14 @@ export function PlaygroundPage({ practiceId }: Props) {
   const practiceQuery = usePracticeQuery(practiceId, authenticated);
   const saveMutation = usePutPracticeCodeMutation(practiceId);
   const runMutation = useSubmitPracticeRunMutation(practiceId);
-  const loginMutation = useDevLoginMutation();
 
   const practice = practiceQuery.data;
   // GET practice does not echo source content — editor starts empty each visit.
   const language = languageDraft ?? practice?.language ?? 'python';
 
-  const onDevLogin = () => {
-    loginMutation.mutate(
-      { display_name: '本地学习者' },
-      {
-        onError: (err) => {
-          showToast(userMessageFromApiError(err));
-        },
-      }
-    );
-  };
-
   const onSave = () => {
     if (!code.trim()) {
-      showToast(copy.playground.saveNeedCode);
+      showToast(t('saveNeedCode'));
       return;
     }
     saveMutation.mutate(
@@ -148,10 +124,10 @@ export function PlaygroundPage({ practiceId }: Props) {
       {
         onSuccess: () => {
           setDirty(false);
-          showToast(copy.playground.saved);
+          showToast(t('saved'));
         },
         onError: (err) => {
-          showToast(userMessageFromApiError(err));
+          showToast(apiErrorMessage(err));
         },
       }
     );
@@ -159,7 +135,7 @@ export function PlaygroundPage({ practiceId }: Props) {
 
   const onRun = async () => {
     if (!code.trim() && !practice?.latest_snapshot_id) {
-      showToast(copy.playground.runNeedCode);
+      showToast(t('runNeedCode'));
       return;
     }
 
@@ -167,7 +143,7 @@ export function PlaygroundPage({ practiceId }: Props) {
       let snapshotId = practice?.latest_snapshot_id ?? null;
       if (dirty || !snapshotId) {
         if (!code.trim()) {
-          showToast(copy.playground.runNeedCode);
+          showToast(t('runNeedCode'));
           return;
         }
         const snapshot = await saveMutation.mutateAsync({
@@ -176,7 +152,7 @@ export function PlaygroundPage({ practiceId }: Props) {
         });
         snapshotId = snapshot.id;
         setDirty(false);
-        showToast(copy.playground.saved);
+        showToast(t('saved'));
       }
 
       const run = await runMutation.mutateAsync({
@@ -184,7 +160,7 @@ export function PlaygroundPage({ practiceId }: Props) {
       });
       setLastRun(run);
     } catch (err) {
-      showToast(userMessageFromApiError(err));
+      showToast(apiErrorMessage(err));
     }
   };
 
@@ -193,7 +169,7 @@ export function PlaygroundPage({ practiceId }: Props) {
   if (meQuery.isPending) {
     return (
       <section className="py-16" aria-busy="true" role="status">
-        <p className="text-[var(--muted)]">{copy.playground.loading}</p>
+        <p className="text-[var(--muted)]">{t('loading')}</p>
       </section>
     );
   }
@@ -202,7 +178,7 @@ export function PlaygroundPage({ practiceId }: Props) {
     return (
       <section className="py-16" role="alert">
         <p className="text-red-800">
-          {userMessageFromApiError(meQuery.error) || copy.playground.loadError}
+          {apiErrorMessage(meQuery.error) || t('loadError')}
         </p>
         <button
           type="button"
@@ -211,7 +187,7 @@ export function PlaygroundPage({ practiceId }: Props) {
             void meQuery.refetch();
           }}
         >
-          {copy.playground.retry}
+          {t('retry')}
         </button>
       </section>
     );
@@ -221,30 +197,19 @@ export function PlaygroundPage({ practiceId }: Props) {
     return (
       <section className="py-12">
         <Link href="/practices" className="text-sm text-[var(--accent)]">
-          ← {copy.playground.backToPractices}
+          ← {t('backToPractices')}
         </Link>
-        <h1 className="mt-8 text-4xl">{copy.playground.signedOutTitle}</h1>
+        <h1 className="mt-8 text-4xl">{tGate('playgroundTitle')}</h1>
         <p className="mt-4 max-w-lg text-[var(--muted)]">
-          {copy.playground.signedOutBody}
+          {tGate('playgroundBody')}
         </p>
-        <div className="mt-8 flex flex-wrap gap-3">
-          {showDevLogin ? (
-            <button
-              type="button"
-              className="rounded-full bg-[var(--accent)] px-5 py-3 text-white disabled:opacity-50"
-              onClick={onDevLogin}
-              disabled={loginMutation.isPending}
-            >
-              {loginMutation.isPending ? copy.me.loggingIn : copy.me.devLogin}
-            </button>
-          ) : null}
-          <Link
-            href="/practices"
-            className="rounded-full border border-black/15 px-5 py-3"
-          >
-            {copy.playground.goPractices}
-          </Link>
-        </div>
+        <AuthGateActions returnPath={pathname} className="mt-8" />
+        <Link
+          href="/practices"
+          className="mt-4 inline-block rounded-full border border-black/15 px-5 py-3"
+        >
+          {tGate('goPractices')}
+        </Link>
         {toast ? (
           <p className="mt-6 text-sm text-[var(--muted)]" role="status">
             {toast}
@@ -257,7 +222,7 @@ export function PlaygroundPage({ practiceId }: Props) {
   if (practiceQuery.isPending) {
     return (
       <section className="py-16" aria-busy="true" role="status">
-        <p className="text-[var(--muted)]">{copy.playground.loading}</p>
+        <p className="text-[var(--muted)]">{t('loading')}</p>
       </section>
     );
   }
@@ -266,11 +231,10 @@ export function PlaygroundPage({ practiceId }: Props) {
     return (
       <section className="py-16" role="alert">
         <Link href="/practices" className="text-sm text-[var(--accent)]">
-          ← {copy.playground.backToPractices}
+          ← {t('backToPractices')}
         </Link>
         <p className="mt-8 text-red-800">
-          {userMessageFromApiError(practiceQuery.error) ||
-            copy.playground.notFound}
+          {apiErrorMessage(practiceQuery.error) || t('notFound')}
         </p>
         <button
           type="button"
@@ -279,7 +243,7 @@ export function PlaygroundPage({ practiceId }: Props) {
             void practiceQuery.refetch();
           }}
         >
-          {copy.playground.retry}
+          {t('retry')}
         </button>
       </section>
     );
@@ -288,13 +252,11 @@ export function PlaygroundPage({ practiceId }: Props) {
   return (
     <section className="py-12">
       <Link href="/practices" className="text-sm text-[var(--accent)]">
-        ← {copy.playground.backToPractices}
+        ← {t('backToPractices')}
       </Link>
-      <h1 className="mt-8 text-4xl">
-        {practice?.title ?? copy.playground.title}
-      </h1>
+      <h1 className="mt-8 text-4xl">{practice?.title ?? t('title')}</h1>
       <p className="mt-3 max-w-2xl text-sm text-[var(--muted)]">
-        {copy.playground.runHint}
+        {t('runHint')}
       </p>
 
       <div className="mt-8 rounded-3xl bg-white p-6 shadow-sm sm:p-8">
@@ -304,7 +266,7 @@ export function PlaygroundPage({ practiceId }: Props) {
               htmlFor="playground-language"
               className="block text-sm font-medium"
             >
-              {copy.playground.languageLabel}
+              {t('languageLabel')}
             </label>
             <input
               id="playground-language"
@@ -315,7 +277,7 @@ export function PlaygroundPage({ practiceId }: Props) {
                 setLanguageDraft(e.target.value);
                 setDirty(true);
               }}
-              placeholder={copy.playground.languagePlaceholder}
+              placeholder={t('languagePlaceholder')}
               disabled={busy}
             />
           </div>
@@ -326,9 +288,7 @@ export function PlaygroundPage({ practiceId }: Props) {
               onClick={onSave}
               disabled={busy}
             >
-              {saveMutation.isPending
-                ? copy.playground.saving
-                : copy.playground.save}
+              {saveMutation.isPending ? t('saving') : t('save')}
             </button>
             <button
               type="button"
@@ -338,9 +298,7 @@ export function PlaygroundPage({ practiceId }: Props) {
               }}
               disabled={busy}
             >
-              {runMutation.isPending
-                ? copy.playground.running
-                : copy.playground.run}
+              {runMutation.isPending ? t('running') : t('run')}
             </button>
           </div>
         </div>
@@ -349,7 +307,7 @@ export function PlaygroundPage({ practiceId }: Props) {
           htmlFor="playground-code"
           className="mt-6 block text-sm font-medium"
         >
-          {copy.playground.codeLabel}
+          {t('codeLabel')}
         </label>
         <textarea
           id="playground-code"
@@ -359,7 +317,7 @@ export function PlaygroundPage({ practiceId }: Props) {
             setCode(e.target.value);
             setDirty(true);
           }}
-          placeholder={copy.playground.codePlaceholder}
+          placeholder={t('codePlaceholder')}
           spellCheck={false}
           disabled={busy}
         />

@@ -75,7 +75,28 @@ class ProfileStore:
         )
 
 
-_profile_store = ProfileStore()
+_profile_store: ProfileStore = ProfileStore()
+_profile_store_backend: str = "memory"
+
+
+def get_profile_store_backend() -> str:
+    return _profile_store_backend
+
+
+def init_profile_store(*, database_url: str | None) -> ProfileStore:
+    """Use Postgres when DATABASE_URL + engine are ready; else keep Memory."""
+    global _profile_store, _profile_store_backend
+    from app.adapters.db.engine import get_session_factory
+    from app.adapters.db.pg_stores import SqlAlchemyProfileStore
+
+    if database_url and get_session_factory() is not None:
+        _profile_store = SqlAlchemyProfileStore()  # type: ignore[assignment]
+        _profile_store_backend = "postgres"
+        return _profile_store
+    if _profile_store_backend != "memory":
+        _profile_store = ProfileStore()
+    _profile_store_backend = "memory"
+    return _profile_store
 
 
 def get_profile_store() -> ProfileStore:
@@ -83,5 +104,9 @@ def get_profile_store() -> ProfileStore:
 
 
 def reset_profile_store_for_tests() -> ProfileStore:
+    global _profile_store, _profile_store_backend
+    if _profile_store_backend != "memory":
+        _profile_store = ProfileStore()
+        _profile_store_backend = "memory"
     _profile_store.clear()
     return _profile_store

@@ -1,8 +1,8 @@
 'use client';
 
 import { useState } from 'react';
-import { userMessageFromApiError } from '@/lib/api/format-error';
-import { copy } from '@/lib/i18n';
+import { useTranslations } from 'next-intl';
+import { useApiErrorMessage } from '@/lib/api/use-api-error-message';
 import {
   useConfirmPlanMutation,
   usePlanQuery,
@@ -17,6 +17,8 @@ type Props = {
 };
 
 export function PlanPanel({ goalId, enabled, onConfirmed }: Props) {
+  const t = useTranslations('goals');
+  const apiErrorMessage = useApiErrorMessage();
   const planQuery = usePlanQuery(goalId, enabled);
   const confirmMutation = useConfirmPlanMutation(goalId);
   const reviseMutation = useRevisePlanMutation(goalId);
@@ -38,7 +40,7 @@ export function PlanPanel({ goalId, enabled, onConfirmed }: Props) {
           onConfirmed();
         },
         onError: (err) => {
-          setError(userMessageFromApiError(err));
+          setError(apiErrorMessage(err));
         },
       }
     );
@@ -53,7 +55,7 @@ export function PlanPanel({ goalId, enabled, onConfirmed }: Props) {
           void planQuery.refetch();
         },
         onError: (err) => {
-          setError(userMessageFromApiError(err));
+          setError(apiErrorMessage(err));
         },
       }
     );
@@ -62,8 +64,8 @@ export function PlanPanel({ goalId, enabled, onConfirmed }: Props) {
   if (planQuery.isPending) {
     return (
       <div className="rounded-3xl bg-white p-6 shadow-sm" aria-busy="true">
-        <h2 className="text-2xl">{copy.goals.planTitle}</h2>
-        <p className="mt-3 text-[var(--muted)]">{copy.goals.planLoading}</p>
+        <h2 className="text-2xl">{t('planTitle')}</h2>
+        <p className="mt-3 text-[var(--muted)]">{t('planLoading')}</p>
       </div>
     );
   }
@@ -71,10 +73,8 @@ export function PlanPanel({ goalId, enabled, onConfirmed }: Props) {
   if (planQuery.isError) {
     return (
       <div className="rounded-3xl bg-white p-6 shadow-sm" role="alert">
-        <h2 className="text-2xl">{copy.goals.planTitle}</h2>
-        <p className="mt-3 text-red-800">
-          {userMessageFromApiError(planQuery.error)}
-        </p>
+        <h2 className="text-2xl">{t('planTitle')}</h2>
+        <p className="mt-3 text-red-800">{apiErrorMessage(planQuery.error)}</p>
         <button
           type="button"
           className="mt-4 rounded-full border border-black/15 px-5 py-2"
@@ -82,7 +82,7 @@ export function PlanPanel({ goalId, enabled, onConfirmed }: Props) {
             void planQuery.refetch();
           }}
         >
-          {copy.goals.retry}
+          {t('retry')}
         </button>
       </div>
     );
@@ -94,7 +94,7 @@ export function PlanPanel({ goalId, enabled, onConfirmed }: Props) {
 
   return (
     <div className="rounded-3xl bg-white p-6 shadow-sm">
-      <h2 className="text-2xl">{copy.goals.planTitle}</h2>
+      <h2 className="text-2xl">{t('planTitle')}</h2>
       <p className="mt-2 text-lg font-medium">{plan.course_title}</p>
       <p className="mt-3 leading-relaxed text-[var(--muted)]">
         {plan.explanation}
@@ -116,9 +116,7 @@ export function PlanPanel({ goalId, enabled, onConfirmed }: Props) {
           disabled={busy || !canConfirm}
           onClick={onConfirm}
         >
-          {confirmMutation.isPending
-            ? copy.goals.planConfirming
-            : copy.goals.planConfirm}
+          {confirmMutation.isPending ? t('planConfirming') : t('planConfirm')}
         </button>
         <button
           type="button"
@@ -126,9 +124,7 @@ export function PlanPanel({ goalId, enabled, onConfirmed }: Props) {
           disabled={busy}
           onClick={onRevise}
         >
-          {reviseMutation.isPending
-            ? copy.goals.planRevising
-            : copy.goals.planRevise}
+          {reviseMutation.isPending ? t('planRevising') : t('planRevise')}
         </button>
       </div>
 
@@ -142,10 +138,11 @@ export function PlanPanel({ goalId, enabled, onConfirmed }: Props) {
 }
 
 function PlanNodes({ plan }: { plan: PlanDocument }) {
+  const t = useTranslations('goals');
   const nodes = [...plan.path.nodes].sort((a, b) => a.order - b.order);
   return (
     <div className="mt-6">
-      <h3 className="text-base font-medium">{copy.goals.planNodes}</h3>
+      <h3 className="text-base font-medium">{t('planNodes')}</h3>
       <ol className="mt-3 space-y-2">
         {nodes.map((node) => (
           <li

@@ -41,7 +41,7 @@ from app.core.practice import get_practice_store
 from app.core.profiles import get_profile_store
 from app.core.project import get_project_store
 from app.core.sandbox_quota import get_sandbox_quota_gate
-from app.core.session import MemorySessionStore, get_session_store
+from app.core.session import get_session_store
 from app.core.users import get_user_store
 
 EXPORT_ROUTE = "POST /me/export"
@@ -74,7 +74,15 @@ class DataRightsService:
     """Export packaging + deletion purge against in-process stores."""
 
     def __init__(self, store: DataRequestStore | None = None) -> None:
-        self._store = store or get_data_rights_store()
+        self._store_override = store
+
+    @property
+    def _store(self) -> DataRequestStore:
+        return (
+            self._store_override
+            if self._store_override is not None
+            else get_data_rights_store()
+        )
 
     def get_request(
         self, principal: Principal, request_id: str
@@ -478,11 +486,12 @@ class DataRightsService:
             purged.append("UserStore(anonymize)")
 
             session_store = get_session_store()
-            if isinstance(session_store, MemorySessionStore):
-                session_store.revoke_for_user(user_id)
-                purged.append("MemorySessionStore(revoke)")
+            revoke_for_user = getattr(session_store, "revoke_for_user", None)
+            if callable(revoke_for_user):
+                revoke_for_user(user_id)
+                purged.append("SessionStore(revoke_for_user)")
             else:
-                purged.append("SessionStore(skipped_non_memory)")
+                purged.append("SessionStore(skipped_no_revoke_for_user)")
 
             # Keep freeze after completion so resurrected same user_id stays blocked.
             now = utc_now()

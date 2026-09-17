@@ -15,13 +15,16 @@ from app.core.rate_limit import reset_login_rate_limiter_for_tests
 from app.core.session import MemorySessionStore, reset_session_store_for_tests
 from app.core.users import reset_user_store_for_tests
 from app.main import create_app
+from tests.helpers.auth import login_as
 
 
 @pytest.fixture()
 def client() -> Iterator[TestClient]:
     get_settings.cache_clear()
     os.environ.setdefault("APP_ENV", "development")
+    os.environ["PERSISTENCE_STRICT"] = "false"
     os.environ.pop("REDIS_URL", None)
+    os.environ.pop("DATABASE_URL", None)
     get_settings.cache_clear()
     reset_session_store_for_tests(MemorySessionStore())
     reset_user_store_for_tests()
@@ -38,15 +41,7 @@ def client() -> Iterator[TestClient]:
 
 
 def _login(client: TestClient, user_id: str = "usr_profile_t12") -> str:
-    response = client.post(
-        "/api/v1/auth/dev/login",
-        json={"user_id": user_id, "display_name": "Pat"},
-    )
-    assert response.status_code == 200
-    settings = get_settings()
-    csrf = client.cookies.get(settings.csrf_cookie_name)
-    assert csrf
-    return csrf
+    return login_as(client, user_id=user_id)
 
 
 def test_profile_unauthenticated_returns_401(client: TestClient) -> None:
@@ -104,7 +99,7 @@ def test_empty_profile_then_role_gate_chat_and_get(
     assert chat_body["assistant_message"]
     assert chat_body["profile"]["role"] == "backend_developer"
     assert chat_body["profile"]["profile_version"] >= 2
-    assert chat_body["model"]["model_policy_ref"] == "profile_chat_v0_mock"
+    assert chat_body["model"]["model_policy_ref"] == "profile_chat_v0_fake"
     assert chat_body["usage"]["budget_role"] == "profile_chat"
     stacks = chat_body["profile"]["tech_basics"].get("mentioned_stacks")
     assert isinstance(stacks, list)

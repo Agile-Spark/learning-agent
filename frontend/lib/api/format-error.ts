@@ -18,7 +18,35 @@ const KNOWN_CODES = new Set([
   'CURRICULUM_SCRIPT_MISSING',
   'RUN_IN_FLIGHT',
   'IDEMPOTENCY_CONFLICT',
+  'EMAIL_ALREADY_REGISTERED',
+  'INVALID_CREDENTIALS',
+  'ACCOUNT_DISABLED',
+  'MODEL_CONFIG_MISSING',
 ]);
+
+/** Map API error.code → next-intl `errors.*` key (for useTranslations). */
+export const ERROR_CODE_MESSAGE_KEYS: Record<string, string> = {
+  VALIDATION_ERROR: 'validation',
+  UNAUTHENTICATED: 'unauthenticated',
+  FORBIDDEN: 'forbidden',
+  CSRF_FAILED: 'csrf',
+  NOT_FOUND: 'notFound',
+  VERSION_CONFLICT: 'versionConflict',
+  STATE_TRANSITION_DENIED: 'stateTransitionDenied',
+  ROLE_REQUIRED: 'roleRequired',
+  RATE_LIMITED: 'rateLimited',
+  NOT_IMPLEMENTED: 'notImplemented',
+  INTERNAL_ERROR: 'internal',
+  HTTP_ERROR: 'http',
+  GOAL_NOT_CONFIRMED: 'goalNotConfirmed',
+  CURRICULUM_SCRIPT_MISSING: 'curriculumMissing',
+  RUN_IN_FLIGHT: 'runInFlight',
+  IDEMPOTENCY_CONFLICT: 'idempotencyConflict',
+  EMAIL_ALREADY_REGISTERED: 'emailAlreadyRegistered',
+  INVALID_CREDENTIALS: 'invalidCredentials',
+  ACCOUNT_DISABLED: 'accountDisabled',
+  MODEL_CONFIG_MISSING: 'modelConfigMissing',
+};
 
 /** Prefer i18n for known codes; otherwise use server message. */
 export function userMessageFromApiError(error: unknown): string {

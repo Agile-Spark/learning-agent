@@ -330,9 +330,35 @@ class MemoryMasteryStore:
             self._writes.clear()
 
 
-_thread_store = ThreadStore()
-_checkpoint_store = MemoryCheckpointStore()
+_thread_store: ThreadStore = ThreadStore()
+_checkpoint_store: MemoryCheckpointStore = MemoryCheckpointStore()
 _mastery_store = MemoryMasteryStore()
+_classroom_store_backend: str = "memory"
+
+
+def get_classroom_store_backend() -> str:
+    return _classroom_store_backend
+
+
+def init_classroom_stores(*, database_url: str | None) -> tuple[ThreadStore, MemoryCheckpointStore]:
+    """Swap thread + checkpoint to Postgres when DATABASE_URL is wired."""
+    global _thread_store, _checkpoint_store, _classroom_store_backend
+    from app.adapters.db.engine import get_session_factory
+    from app.adapters.db.pg_stores import (
+        SqlAlchemyCheckpointStore,
+        SqlAlchemyThreadStore,
+    )
+
+    if database_url and get_session_factory() is not None:
+        _thread_store = SqlAlchemyThreadStore()  # type: ignore[assignment]
+        _checkpoint_store = SqlAlchemyCheckpointStore()  # type: ignore[assignment]
+        _classroom_store_backend = "postgres"
+        return _thread_store, _checkpoint_store
+    if _classroom_store_backend != "memory":
+        _thread_store = ThreadStore()
+        _checkpoint_store = MemoryCheckpointStore()
+    _classroom_store_backend = "memory"
+    return _thread_store, _checkpoint_store
 
 
 def get_thread_store() -> ThreadStore:
@@ -350,6 +376,11 @@ def get_mastery_store() -> MemoryMasteryStore:
 def reset_classroom_stores_for_tests() -> tuple[
     ThreadStore, MemoryCheckpointStore, MemoryMasteryStore
 ]:
+    global _thread_store, _checkpoint_store, _classroom_store_backend
+    if _classroom_store_backend != "memory":
+        _thread_store = ThreadStore()
+        _checkpoint_store = MemoryCheckpointStore()
+        _classroom_store_backend = "memory"
     _thread_store.clear()
     _checkpoint_store.clear()
     _mastery_store.clear()

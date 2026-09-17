@@ -1,6 +1,12 @@
-# LearningAgent local stack (T0.1)
+# LearningAgent local stack (T0.1 + MVP-5.1 T-OPS)
 # Ports: API 3001 | Postgres 5432 | Redis 6379
 # Same image, different CMD for api vs worker (see backend/Dockerfile).
+#
+# 完整运行主路径：postgres + redis 为真实依赖；禁止「声称已接通」下静默 Memory / ready 假绿。
+# 路径 A（无冲突时）：仅起 postgres/redis，宿主 uv + yarn，.env 用 127.0.0.1 URL。
+# 路径 B（宿主 5432/6379/3001 冲突时优先）：再起 api；容器内 URL 固定 Compose DNS。
+# 宿主映射端口可 remap：见 .env.compose-path-b.example 与 W3 冒烟 runbook。
+# 沙箱本轮保持 mock（≠ 真隔离）。不含 staging/prod 部署；无 Compose web 服务。
 
 services:
   postgres:
@@ -38,10 +44,22 @@ services:
       target: runtime
     container_name: learningagent-api
     # Compose 自动读取根目录 `.env` 做变量替换；未创建时使用下方默认值。
+    # Path B：硬编码 Compose DNS + 默认账号（与下方 postgres 默认一致）。
+    # 禁止 ${DATABASE_URL}/${REDIS_URL}（宿主 .env 为 127.0.0.1）；亦禁止 ${POSTGRES_USER}
+    # 插值（宿主 shell 常有 POSTGRES_USER=postgres，会污染 URL）。
+    # 若改 POSTGRES_* 非默认，须同步改本处 DATABASE_URL。
     environment:
-      DATABASE_URL: ${DATABASE_URL:-postgresql+psycopg://learning:learning@postgres:5432/learning_agent}
-      REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
+      DATABASE_URL: postgresql+psycopg://learning:learning@postgres:5432/learning_agent
+      REDIS_URL: redis://redis:6379/0
       APP_ENV: ${APP_ENV:-local}
+      # MVP-5.1：与 ready 诚实探测对齐（应用侧 T-BE-4）；strict 禁止静默 Memory
+      PERSISTENCE_STRICT: ${PERSISTENCE_STRICT:-true}
+      MODEL_GATEWAY_MODE: ${MODEL_GATEWAY_MODE:-live}
+      MODEL_PROVIDER: ${MODEL_PROVIDER:-openai_compatible}
+      MODEL_BASE_URL: ${MODEL_BASE_URL:-}
+      MODEL_API_KEY: ${MODEL_API_KEY:-}
+      MODEL_NAME: ${MODEL_NAME:-}
+      SANDBOX_BACKEND: ${SANDBOX_BACKEND:-mock}
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
       SERVICE_NAME: ${SERVICE_NAME:-api}
       METRICS_ENABLED: ${METRICS_ENABLED:-true}
@@ -60,6 +78,7 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+    # live = 进程存活（不因 DB/Redis 失败）；依赖就绪看应用 GET /health/ready（T-BE-4）
     healthcheck:
       test:
         [
@@ -89,9 +108,12 @@ services:
       target: runtime
     container_name: learningagent-worker
     environment:
-      DATABASE_URL: ${DATABASE_URL:-postgresql+psycopg://learning:learning@postgres:5432/learning_agent}
-      REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
+      DATABASE_URL: postgresql+psycopg://learning:learning@postgres:5432/learning_agent
+      REDIS_URL: redis://redis:6379/0
       APP_ENV: ${APP_ENV:-local}
+      PERSISTENCE_STRICT: ${PERSISTENCE_STRICT:-true}
+      MODEL_GATEWAY_MODE: ${MODEL_GATEWAY_MODE:-live}
+      SANDBOX_BACKEND: ${SANDBOX_BACKEND:-mock}
     depends_on:
       postgres:
         condition: service_healthy

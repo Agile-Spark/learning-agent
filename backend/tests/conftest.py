@@ -1,0 +1,30 @@
+"""Shared pytest fixtures — force Fake ModelGateway for CI/local pytest (T-AI-1)."""
+
+from __future__ import annotations
+
+import os
+from collections.abc import Generator
+
+import pytest
+
+# Must run before Settings / factory import side effects in collected tests.
+# Local `.env` may set MODEL_GATEWAY_MODE=live; tests must never hit a real provider.
+os.environ["MODEL_GATEWAY_MODE"] = "fake"
+# CI / unit tests: Memory sessions + skipped DB ready (云舟 Fake path).
+os.environ.setdefault("APP_ENV", "test")
+os.environ["PERSISTENCE_STRICT"] = "false"
+# Avoid coupling unit tests to a developer’s local Compose URLs.
+os.environ.pop("REDIS_URL", None)
+os.environ.pop("DATABASE_URL", None)
+
+
+@pytest.fixture(autouse=True)
+def _reset_model_gateway_cache() -> Generator[None, None, None]:
+    from app.adapters.llm.factory import clear_model_gateway_cache
+    from app.core.config import get_settings
+
+    get_settings.cache_clear()
+    clear_model_gateway_cache()
+    yield
+    get_settings.cache_clear()
+    clear_model_gateway_cache()

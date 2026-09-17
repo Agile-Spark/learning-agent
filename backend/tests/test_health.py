@@ -26,6 +26,7 @@ def test_health_ready_returns_ok_with_skipped_db() -> None:
     assert body["status"] == "ok"
     assert body["checks"]["config"] == "ok"
     assert body["checks"]["database"] == "skipped"
+    assert body["checks"]["redis"] == "skipped"
 
 
 def test_request_id_echoes_client_header() -> None:
@@ -99,7 +100,8 @@ def test_openapi_contains_p0_paths_and_error_schema() -> None:
     assert "DataRequestKind" in components
     assert "ROLE_REQUIRED" in components["ErrorCode"]["enum"]
     assert "/api/v1/auth/logout" in paths
-    assert "/api/v1/auth/dev/login" in paths
+    assert "/api/v1/auth/register" in paths
+    assert "/api/v1/auth/login" in paths
     assert "/api/v1/me/profile/role" in paths
     assert "/api/v1/me/profile/chat/turns" in paths
     assert "/api/v1/me/profile/regenerate" in paths

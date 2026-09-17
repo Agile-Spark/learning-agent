@@ -37,13 +37,16 @@ from app.core.sandbox_quota import reset_sandbox_quota_gate_for_tests
 from app.core.session import MemorySessionStore, reset_session_store_for_tests
 from app.core.users import get_user_store, reset_user_store_for_tests
 from app.main import create_app
+from tests.helpers.auth import login_as
 
 
 @pytest.fixture()
 def client() -> Iterator[TestClient]:
     get_settings.cache_clear()
     os.environ.setdefault("APP_ENV", "development")
+    os.environ["PERSISTENCE_STRICT"] = "false"
     os.environ.pop("REDIS_URL", None)
+    os.environ.pop("DATABASE_URL", None)
     os.environ["DATA_RIGHTS_INLINE_PROCESS"] = "true"
     os.environ["DATA_EXPORT_DOWNLOAD_TTL_SECONDS"] = "900"
     get_settings.cache_clear()
@@ -86,15 +89,7 @@ def client() -> Iterator[TestClient]:
 
 
 def _login(client: TestClient, user_id: str = "usr_t81") -> str:
-    resp = client.post(
-        "/api/v1/auth/dev/login",
-        json={"user_id": user_id, "display_name": "T81", "email": "t81@example.com"},
-    )
-    assert resp.status_code == 200
-    settings = get_settings()
-    csrf = client.cookies.get(settings.csrf_cookie_name)
-    assert csrf
-    return csrf
+    return login_as(client, user_id=user_id)
 
 
 def _idem_key() -> str:

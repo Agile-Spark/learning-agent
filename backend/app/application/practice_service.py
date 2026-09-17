@@ -143,10 +143,40 @@ class PracticeService:
         sandbox: SandboxPort | None = None,
         quota_gate: SandboxQuotaGate | None = None,
     ) -> None:
-        self._store = store or get_practice_store()
-        self._evidence = evidence_store or get_evidence_store()
-        self._sandbox: SandboxPort = sandbox or get_sandbox_adapter()
-        self._quota = quota_gate or get_sandbox_quota_gate()
+        self._store_override = store
+        self._evidence_override = evidence_store
+        self._sandbox_override = sandbox
+        self._quota_override = quota_gate
+
+    @property
+    def _store(self) -> PracticeStore:
+        return (
+            self._store_override if self._store_override is not None else get_practice_store()
+        )
+
+    @property
+    def _evidence(self) -> EvidenceStore:
+        return (
+            self._evidence_override
+            if self._evidence_override is not None
+            else get_evidence_store()
+        )
+
+    @property
+    def _sandbox(self) -> SandboxPort:
+        return (
+            self._sandbox_override
+            if self._sandbox_override is not None
+            else get_sandbox_adapter()
+        )
+
+    @property
+    def _quota(self) -> SandboxQuotaGate:
+        return (
+            self._quota_override
+            if self._quota_override is not None
+            else get_sandbox_quota_gate()
+        )
 
     def create_practice(
         self,

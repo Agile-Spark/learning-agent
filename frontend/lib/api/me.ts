@@ -4,7 +4,12 @@ import {
   type BadgesResponse,
   badgesResponseSchema,
 } from '@/lib/schemas/badges';
-import { type DevLoginRequest, type Me, meSchema } from '@/lib/schemas/me';
+import {
+  type LoginRequest,
+  type Me,
+  meSchema,
+  type RegisterRequest,
+} from '@/lib/schemas/me';
 import { type Points, pointsSchema } from '@/lib/schemas/points';
 import {
   type Profile,
@@ -23,6 +28,38 @@ const noContentSchema = z.undefined();
 
 export async function getMe(options: ApiFetchOptions = {}): Promise<Me> {
   return apiFetch(`${BASE}/me`, meSchema, options);
+}
+
+/**
+ * POST /auth/register — CSRF 豁免；成功 201 + MeResponse + Set-Cookie（自动登录）。
+ */
+export async function postRegister(
+  body: RegisterRequest,
+  options: ApiFetchOptions = {}
+): Promise<Me> {
+  return apiFetch(`${BASE}/auth/register`, meSchema, {
+    ...options,
+    method: 'POST',
+    body,
+    skipCsrf: true,
+    skipIdempotency: true,
+  });
+}
+
+/**
+ * POST /auth/login — CSRF 豁免；成功 200 + MeResponse + 会话 Cookie。
+ */
+export async function postLogin(
+  body: LoginRequest,
+  options: ApiFetchOptions = {}
+): Promise<Me> {
+  return apiFetch(`${BASE}/auth/login`, meSchema, {
+    ...options,
+    method: 'POST',
+    body,
+    skipCsrf: true,
+    skipIdempotency: true,
+  });
 }
 
 export async function getProfile(
@@ -80,18 +117,6 @@ export async function postProfileRegenerate(
       method: 'POST',
     }
   );
-}
-
-export async function postDevLogin(
-  body: DevLoginRequest = {},
-  options: ApiFetchOptions = {}
-): Promise<Me> {
-  return apiFetch(`${BASE}/auth/dev/login`, meSchema, {
-    ...options,
-    method: 'POST',
-    body,
-    skipCsrf: true,
-  });
 }
 
 export async function postLogout(options: ApiFetchOptions = {}): Promise<void> {

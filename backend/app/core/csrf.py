@@ -16,8 +16,11 @@ from app.core.logging import error_code_var
 
 _SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS", "TRACE"})
 
-# Bootstrap login has no prior CSRF cookie; health/docs are non-session.
+# Bootstrap auth has no prior CSRF cookie; health/docs are non-session.
+# MVP-5.1: register/login only. Gone route kept exempt so clients see 410 (not CSRF 403).
 _CSRF_EXEMPT_SUFFIXES = (
+    "/auth/register",
+    "/auth/login",
     "/auth/dev/login",
     "/health/live",
     "/health/ready",

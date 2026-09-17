@@ -48,13 +48,16 @@ from app.domain.plan.catalog_v0_mock import DEFAULT_COURSE_VERSION_ID
 from app.main import create_app
 from app.ports.graph_orchestrator import DecideRequest, ScriptExcerpt
 from app.ports.model_gateway import ModelRequest, PromptRef
+from tests.helpers.auth import login_as
 
 
 @pytest.fixture()
 def client() -> Iterator[TestClient]:
     get_settings.cache_clear()
     os.environ.setdefault("APP_ENV", "development")
+    os.environ["PERSISTENCE_STRICT"] = "false"
     os.environ.pop("REDIS_URL", None)
+    os.environ.pop("DATABASE_URL", None)
     get_settings.cache_clear()
     reset_session_store_for_tests(MemorySessionStore())
     reset_user_store_for_tests()
@@ -79,15 +82,7 @@ def client() -> Iterator[TestClient]:
 
 
 def _login(client: TestClient, user_id: str = "usr_graph_t41") -> str:
-    response = client.post(
-        "/api/v1/auth/dev/login",
-        json={"user_id": user_id, "display_name": "GraphTester"},
-    )
-    assert response.status_code == 200
-    settings = get_settings()
-    csrf = client.cookies.get(settings.csrf_cookie_name)
-    assert csrf
-    return csrf
+    return login_as(client, user_id=user_id)
 
 
 def _idem_key() -> str:
@@ -303,6 +298,45 @@ def test_graph_05_subgraph_node_no_session_returns_proposed_transition() -> None
     )
     assert hasattr(decision, "proposed_transition")
     assert decision.proposed_transition == "CHECKING"
+
+
+def test_teaching_decide_coerces_malformed_dial_string() -> None:
+    """Live models may echo intensity into dial (e.g. dial=\"explain\")."""
+
+    class _Gateway:
+        def complete(self, request: Any) -> Any:
+            from app.ports.model_gateway import ModelResponse, PromptRef, TokenUsage
+
+            return ModelResponse(
+                structured={
+                    "decision_id": "dec_bad_dial",
+                    "action": "teach",
+                    "script_level": 1,
+                    "intensity": "explain",
+                    "dial": "explain",
+                    "reason_codes": [],
+                    "proposed_transition": None,
+                    "assessment_needed": False,
+                },
+                prompt_ref=PromptRef(id="teaching_decision", version="0.2.1"),
+                usage=TokenUsage(1, 1, 2),
+                raw_model_ref="test://bad_dial",
+            )
+
+    partitions = {
+        "trusted_curriculum": {"script_excerpt": {"active_level": "L0", "levels": {}}},
+        "untrusted_user": {"message": "hi"},
+        "learner_summary": None,
+        "graph_state": {},
+    }
+    decision = teaching_decide(
+        model=_Gateway(),
+        partitions=partitions,  # type: ignore[arg-type]
+        model_policy_ref="teaching_decision_v0_live",
+    )
+    assert decision.dial == 0.0
+    assert decision.intensity == "explain"
+    assert decision.script_level == "L1"
 
 
 # --- GRAPH-06 / 07 ---

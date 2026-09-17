@@ -2,42 +2,68 @@
 
 FastAPI 模块化单体（API + Worker 共用代码库）。
 
-当前里程碑：**T4.1 LangGraph 主图壳 + Checkpoint** — 正式 `classroom_thread`、进程内 checkpoint、Fake decide/reply；课纲签字基线仍为 T3.2 `t32_accepted`。
+当前里程碑：**MVP-5.1** — Auth/会话、PG+Redis 持久化、画像 Chat + 课堂 decide/reply 经 **ModelGateway**（本地默认 `live`；CI `fake`）。Judge / 沙箱本版不强制切真。
 
 ## 要求
 
 - Python `>=3.12`
 - [uv](https://docs.astral.sh/uv/)
 
-## 本地启动
+## 本地启动（MVP-5.1 完整运行）
+
+先在仓库根目录起真实依赖，并复制 env（无真实密钥）：
+
+```bash
+# 仓库根
+cp .env.example .env   # 保留 DATABASE_URL / REDIS_URL / PERSISTENCE_STRICT=true
+docker compose up -d postgres redis
+```
 
 在 `backend/` 目录下：
 
 ```bash
 uv sync
-uv run python -m app
-# 默认端口 3001（API_PORT 可覆盖）；等价于 uvicorn --port 3001
+# 迁移命令以 Alembic 落地为准，例如：uv run alembic upgrade head
+uv run uvicorn app.main:app --host 127.0.0.1 --port 3001
+# 默认端口 3001（API_PORT 可覆盖）
 ```
 
 健康检查：
 
 ```bash
-curl -s http://127.0.0.1:3001/api/v1/health/live
+curl -sS http://127.0.0.1:3001/api/v1/health/live
 # {"status":"ok"}
 
-curl -s http://127.0.0.1:3001/api/v1/health/ready
-# {"status":"ok","checks":{"config":"ok","database":"skipped"}}
+curl -sS http://127.0.0.1:3001/api/v1/health/ready
+# 主路径期望（T-BE-4）：HTTP 200；checks.database=ok、redis=ok
+# 不得再永久 database=skipped 假绿；依赖失败 → 503
 ```
 
-### 开发登录与 `/me`（T1.1）
+沙箱本轮：`SANDBOX_BACKEND=mock`（≠ E2B 真隔离）。CI 显式 `MODEL_GATEWAY_MODE=fake` + `PERSISTENCE_STRICT=false`。
 
-仅当 `APP_ENV` ∈ `local|development|dev|test`（或显式 `AUTH_DEV_LOGIN_ENABLED=true`）时开放：
+### 数据库迁移
 
 ```bash
-# 登录：Set-Cookie la_session (HttpOnly) + la_csrf（供 X-CSRF-Token）
-curl -s -c /tmp/la_cookies -X POST http://127.0.0.1:3001/api/v1/auth/dev/login \
+# 需 DATABASE_URL 指向可写 Postgres（Compose postgres）
+export DATABASE_URL=postgresql+psycopg://learning:learning@127.0.0.1:5432/learning_agent
+uv run alembic upgrade head
+uv run alembic current
+```
+
+### 注册 / 登录与 `/me`（MVP-5.1）
+
+`POST /auth/dev/login` **已废弃**（全环境 410）。正式入口：
+
+```bash
+# 注册（自动登录：Set-Cookie la_session + la_csrf）
+curl -s -c /tmp/la_cookies -X POST http://127.0.0.1:3001/api/v1/auth/register \
   -H 'Content-Type: application/json' \
-  -d '{"user_id":"usr_dev","display_name":"Dev"}'
+  -d '{"email":"dev@example.com","password":"password123","display_name":"Dev"}'
+
+# 或登录
+curl -s -c /tmp/la_cookies -X POST http://127.0.0.1:3001/api/v1/auth/login \
+  -H 'Content-Type: application/json' \
+  -d '{"email":"dev@example.com","password":"password123"}'
 
 curl -s -b /tmp/la_cookies http://127.0.0.1:3001/api/v1/me
 
@@ -47,7 +73,7 @@ curl -s -b /tmp/la_cookies -c /tmp/la_cookies -X POST http://127.0.0.1:3001/api/
   -H "X-CSRF-Token: $CSRF"
 ```
 
-会话存储：优先 `REDIS_URL`；不可用时回退**进程内存**（**非多实例安全**，日志会标明 `backend=memory`）。
+会话存储（MVP-5.1）：本地主路径须设 `REDIS_URL` + `PERSISTENCE_STRICT=true`；**禁止**静默永久回退 Memory（T-BE-3）。仅 CI/单测或显式 `PERSISTENCE_STRICT=false` 可用 Memory。
 
 前端联调：浏览器需携带 Cookie（同源 `/api/v1` 或 Next rewrite）；变更类请求读 `la_csrf` 写入头 `X-CSRF-Token`。`GET /me` 不需要 CSRF。
 
@@ -90,7 +116,7 @@ T3.2 课纲文案已有条件签字（`t32_accepted`）；公开灰度仍须其�
 
 ### 课堂线程 Classroom（T4.1）
 
-进程内 `ThreadStore` + `MemoryCheckpointStore`（**重启丢失 / 非多实例**）。仅 `goal.status=active` 且已锁 `course_version_id` 可建线程；一 goal 至多一线程。图节点（编排壳 + 课堂子图薄封装，**无真实 langgraph 包**）只返回 `proposed_transition`，**不**写 DB / mastery。Fake Model：`teaching_decision_v0_fake` / `teaching_reply_v0_fake`。
+进程内 `ThreadStore` + `MemoryCheckpointStore`（**重启丢失 / 非多实例**）。仅 `goal.status=active` 且已锁 `course_version_id` 可建线程；一 goal 至多一线程。图节点只返回 `proposed_transition`，**不**写 DB / mastery。ModelGateway：`MODEL_GATEWAY_MODE=live` → `teaching_*_v0_live`；CI/`fake` → `teaching_*_v0_fake`。
 
 ```bash
 # 创建课堂线程（强制 Idempotency-Key + CSRF；非 active → 422 GOAL_NOT_CONFIRMED）
@@ -101,7 +127,7 @@ curl -s -b /tmp/la_cookies -X POST http://127.0.0.1:3001/api/v1/goals/<goal_id>/
 # 线程快照（跨用户 404）
 curl -s -b /tmp/la_cookies http://127.0.0.1:3001/api/v1/classroom/threads/<thread_id>
 
-# Fake 一轮 decide+apply+reply（事件先写入 ThreadStore，再推 SSE）
+# 一轮 decide+apply+reply（Gateway live/fake 由 env；事件先写入 ThreadStore，再推 SSE）
 curl -s -b /tmp/la_cookies -X POST http://127.0.0.1:3001/api/v1/classroom/threads/<thread_id>/turns \
   -H 'Content-Type: application/json' \
   -H "X-CSRF-Token: $CSRF" \
@@ -237,13 +263,23 @@ bash .cursor/hooks/backend-quality.sh
 | `APP_ENV` | 环境 | `development` |
 | `API_PREFIX` | API 前缀 | `/api/v1` |
 | `API_PORT` | 监听端口 | `3001` |
-| `DATABASE_URL` | 数据库（未接线） | 未设置 |
-| `REDIS_URL` | Redis（会话可选） | 未设置 → 内存会话 |
+| `DATABASE_URL` | Postgres（本地主路径必填） | Compose → `127.0.0.1:5432` |
+| `REDIS_URL` | Redis 会话（本地主路径必填） | Compose → `127.0.0.1:6379` |
+| `PERSISTENCE_STRICT` | 禁止静默 Memory / ready 假绿 | 本地 `true`；CI `false` |
+| `MODEL_GATEWAY_MODE` | `live` \| `fake` \| `recorded` | 本地 `live`；CI `fake` |
+| `MODEL_PROVIDER` | LLM Provider | `openai_compatible` |
+| `MODEL_BASE_URL` / `MODEL_API_KEY` / `MODEL_NAME` | live 必填（本地填，勿提交） | 空 → 业务懒失败 `503 MODEL_CONFIG_MISSING` |
+
+### 真 LLM 狗粮（本地）
+
+- **无 key**：`MODEL_GATEWAY_MODE=live` 且缺 `MODEL_*` → 画像/课堂调用返回 **503 `MODEL_CONFIG_MISSING`**（禁止静默 Fake）。自动化：`uv run pytest tests/test_model_gateway_t_ai1.py -q`。
+- **有 key**：配齐 `.env` 中 `MODEL_BASE_URL` / `MODEL_API_KEY` / `MODEL_NAME` 后按 [玄武-MVP-5.1-W3-真LLM狗粮步骤](../docs/initiatives/MVP-5.1/specs/玄武-MVP-5.1-W3-真LLM狗粮步骤.md) 跑 DF-01..05。
+- CI / 单测强制 Fake：`MODEL_GATEWAY_MODE=fake`（`tests/conftest.py` 已设）。
+
 | `SESSION_COOKIE_NAME` | 会话 Cookie | `la_session` |
 | `CSRF_COOKIE_NAME` | CSRF Cookie | `la_csrf` |
 | `SESSION_TTL_SECONDS` | 会话寿命（秒） | `3600` |
-| `AUTH_DEV_LOGIN_ENABLED` | 开发登录开关 | 由 `APP_ENV` 推导 |
-| `AUTH_LOGIN_RATE_LIMIT` | 登录限流次数 | `20` |
+| `AUTH_LOGIN_RATE_LIMIT` | 登录/注册限流次数 | `20` |
 | `AUTH_LOGIN_RATE_WINDOW_SECONDS` | 限流窗口 | `60` |
 | `LOG_LEVEL` | 日志级别 | `INFO` |
 | `SERVICE_NAME` | 日志 `service` 字段 | `api` |

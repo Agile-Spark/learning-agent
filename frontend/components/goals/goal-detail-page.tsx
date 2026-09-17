@@ -1,18 +1,15 @@
 'use client';
 
 import { useCallback, useState } from 'react';
-import Link from 'next/link';
+import { useTranslations } from 'next-intl';
+import { AuthGateActions } from '@/components/auth/auth-gate-actions';
 import { ClarifyPanel } from '@/components/goals/clarify-panel';
 import { DiagnosticPanel } from '@/components/goals/diagnostic-panel';
 import { PlanPanel } from '@/components/goals/plan-panel';
 import { ProjectPanel } from '@/components/goals/project-panel';
-import { userMessageFromApiError } from '@/lib/api/format-error';
-import { copy } from '@/lib/i18n';
-import {
-  useDevLoginMutation,
-  useGoalQuery,
-  useMeQuery,
-} from '@/lib/query/hooks';
+import { Link, usePathname } from '@/i18n/navigation';
+import { useApiErrorMessage } from '@/lib/api/use-api-error-message';
+import { useGoalQuery, useMeQuery } from '@/lib/query/hooks';
 import { isUnauthenticated } from '@/lib/query/retry';
 import {
   canEnterClassroom,
@@ -20,47 +17,29 @@ import {
   goalUiPhase,
 } from '@/lib/schemas/goals';
 
-function isDevLoginEnabled(): boolean {
-  if (process.env.NEXT_PUBLIC_ENABLE_DEV_LOGIN === 'true') {
-    return true;
-  }
-  return process.env.NODE_ENV === 'development';
-}
-
-function statusLabel(status: GoalStatus): string {
-  return copy.goals.status[status] ?? status;
-}
-
 type Props = {
   goalId: string;
 };
 
 export function GoalDetailPage({ goalId }: Props) {
-  const [toast, setToast] = useState<string | null>(null);
+  const t = useTranslations('goals');
+  const tGate = useTranslations('gate');
+  const apiErrorMessage = useApiErrorMessage();
+  const pathname = usePathname();
   /** Local override to start diagnostic from clarify without waiting for refetch. */
   const [forceDiagnostic, setForceDiagnostic] = useState(false);
-  const showDevLogin = isDevLoginEnabled();
 
-  const showToast = useCallback((text: string) => {
-    setToast(text);
-    window.setTimeout(() => setToast(null), 2800);
-  }, []);
+  const statusLabel = useCallback(
+    (status: GoalStatus) =>
+      t.has(`status.${status}`)
+        ? t(`status.${status}` as 'status.draft')
+        : status,
+    [t]
+  );
 
   const meQuery = useMeQuery();
   const authenticated = meQuery.isSuccess;
   const goalQuery = useGoalQuery(goalId, authenticated);
-  const loginMutation = useDevLoginMutation();
-
-  const onDevLogin = () => {
-    loginMutation.mutate(
-      { display_name: '本地学习者' },
-      {
-        onError: (err) => {
-          showToast(userMessageFromApiError(err));
-        },
-      }
-    );
-  };
 
   const onReadyForDiagnostic = useCallback(() => {
     setForceDiagnostic(true);
@@ -80,7 +59,7 @@ export function GoalDetailPage({ goalId }: Props) {
   if (meQuery.isPending) {
     return (
       <section className="py-16" aria-busy="true" role="status">
-        <p className="text-[var(--muted)]">{copy.goals.loading}</p>
+        <p className="text-[var(--muted)]">{t('loading')}</p>
       </section>
     );
   }
@@ -89,7 +68,7 @@ export function GoalDetailPage({ goalId }: Props) {
     return (
       <section className="py-16" role="alert">
         <p className="text-red-800">
-          {userMessageFromApiError(meQuery.error) || copy.goals.loadError}
+          {apiErrorMessage(meQuery.error) || t('loadError')}
         </p>
         <button
           type="button"
@@ -98,7 +77,7 @@ export function GoalDetailPage({ goalId }: Props) {
             void meQuery.refetch();
           }}
         >
-          {copy.goals.retry}
+          {t('retry')}
         </button>
       </section>
     );
@@ -108,35 +87,13 @@ export function GoalDetailPage({ goalId }: Props) {
     return (
       <section className="py-12">
         <Link href="/goals" className="text-sm text-[var(--accent)]">
-          ← {copy.goals.backToList}
+          ← {t('backToList')}
         </Link>
-        <h1 className="mt-6 text-4xl">{copy.goals.signedOutTitle}</h1>
+        <h1 className="mt-6 text-4xl">{tGate('goalsTitle')}</h1>
         <p className="mt-4 max-w-lg text-[var(--muted)]">
-          {copy.goals.signedOutBody}
+          {tGate('goalsBody')}
         </p>
-        <div className="mt-8 flex flex-wrap gap-3">
-          {showDevLogin ? (
-            <button
-              type="button"
-              className="rounded-full bg-[var(--accent)] px-5 py-3 text-white disabled:opacity-50"
-              onClick={onDevLogin}
-              disabled={loginMutation.isPending}
-            >
-              {loginMutation.isPending ? copy.me.loggingIn : copy.me.devLogin}
-            </button>
-          ) : null}
-          <Link
-            href="/"
-            className="rounded-full border border-black/15 px-5 py-3"
-          >
-            {copy.goals.goHome}
-          </Link>
-        </div>
-        {toast ? (
-          <p className="mt-6 text-sm text-[var(--muted)]" role="status">
-            {toast}
-          </p>
-        ) : null}
+        <AuthGateActions returnPath={pathname} showHomeLink className="mt-8" />
       </section>
     );
   }
@@ -144,7 +101,7 @@ export function GoalDetailPage({ goalId }: Props) {
   if (goalQuery.isPending) {
     return (
       <section className="py-16" aria-busy="true" role="status">
-        <p className="text-[var(--muted)]">{copy.goals.loading}</p>
+        <p className="text-[var(--muted)]">{t('loading')}</p>
       </section>
     );
   }
@@ -153,10 +110,10 @@ export function GoalDetailPage({ goalId }: Props) {
     return (
       <section className="py-16" role="alert">
         <Link href="/goals" className="text-sm text-[var(--accent)]">
-          ← {copy.goals.backToList}
+          ← {t('backToList')}
         </Link>
         <p className="mt-6 text-red-800">
-          {userMessageFromApiError(goalQuery.error) || copy.goals.loadError}
+          {apiErrorMessage(goalQuery.error) || t('loadError')}
         </p>
         <button
           type="button"
@@ -165,7 +122,7 @@ export function GoalDetailPage({ goalId }: Props) {
             void goalQuery.refetch();
           }}
         >
-          {copy.goals.retry}
+          {t('retry')}
         </button>
       </section>
     );
@@ -196,7 +153,7 @@ export function GoalDetailPage({ goalId }: Props) {
   return (
     <section className="py-12">
       <Link href="/goals" className="text-sm text-[var(--accent)]">
-        ← {copy.goals.backToList}
+        ← {t('backToList')}
       </Link>
 
       <div className="mt-6 flex flex-wrap items-start justify-between gap-3">
@@ -235,19 +192,17 @@ export function GoalDetailPage({ goalId }: Props) {
         {showActive ? (
           <div className="grid gap-0">
             <div className="rounded-3xl bg-white p-6 shadow-sm">
-              <h2 className="text-2xl">{copy.goals.phaseActive}</h2>
-              <p className="mt-3 text-[var(--muted)]">
-                {copy.goals.planConfirmed}
-              </p>
+              <h2 className="text-2xl">{t('phaseActive')}</h2>
+              <p className="mt-3 text-[var(--muted)]">{t('planConfirmed')}</p>
               <p className="mt-2 text-sm text-[var(--muted)]">
-                {copy.goals.classroomHint}
+                {t('classroomHint')}
               </p>
               {canEnterClassroom(goal.status) ? (
                 <Link
                   href={`/goals/${goal.id}/classroom`}
                   className="mt-6 inline-block rounded-full bg-[var(--accent)] px-5 py-3 text-white"
                 >
-                  {copy.goals.enterClassroom}
+                  {t('enterClassroom')}
                 </Link>
               ) : null}
             </div>
@@ -260,16 +215,10 @@ export function GoalDetailPage({ goalId }: Props) {
 
         {phase === 'other' ? (
           <div className="rounded-3xl bg-white p-6 shadow-sm">
-            <p className="text-[var(--muted)]">{copy.goals.otherStatus}</p>
+            <p className="text-[var(--muted)]">{t('otherStatus')}</p>
           </div>
         ) : null}
       </div>
-
-      {toast ? (
-        <p className="mt-6 text-sm text-[var(--muted)]" role="status">
-          {toast}
-        </p>
-      ) : null}
     </section>
   );
 }

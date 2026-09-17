@@ -34,13 +34,16 @@ from app.domain.plan.catalog_v0_mock import (
     topological_path_nodes,
 )
 from app.main import create_app
+from tests.helpers.auth import login_as
 
 
 @pytest.fixture()
 def client() -> Iterator[TestClient]:
     get_settings.cache_clear()
     os.environ.setdefault("APP_ENV", "development")
+    os.environ["PERSISTENCE_STRICT"] = "false"
     os.environ.pop("REDIS_URL", None)
+    os.environ.pop("DATABASE_URL", None)
     get_settings.cache_clear()
     reset_session_store_for_tests(MemorySessionStore())
     reset_user_store_for_tests()
@@ -59,15 +62,7 @@ def client() -> Iterator[TestClient]:
 
 
 def _login(client: TestClient, user_id: str = "usr_plan_t23") -> str:
-    response = client.post(
-        "/api/v1/auth/dev/login",
-        json={"user_id": user_id, "display_name": "PlanTester"},
-    )
-    assert response.status_code == 200
-    settings = get_settings()
-    csrf = client.cookies.get(settings.csrf_cookie_name)
-    assert csrf
-    return csrf
+    return login_as(client, user_id=user_id)
 
 
 def _idem_key() -> str:

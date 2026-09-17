@@ -18,6 +18,9 @@ ALLOWED_FAKE_POLICIES = frozenset(
         "teaching_decision_v0_fake",
         "teaching_reply_v0_fake",
         "judge_v0_fake",
+        "profile_chat_v0_fake",
+        # Legacy mock id still accepted under MODE=fake only (CI compat).
+        "profile_chat_v0_mock",
     }
 )
 
@@ -52,7 +55,40 @@ class FakeModelGateway:
             return self._reply(request)
         if request.role == "judge":
             return self._judge(request)
+        if request.role == "profile_chat":
+            return self._profile_chat(request)
         raise ValueError(f"unsupported model role: {request.role}")
+
+    def _profile_chat(self, request: ModelRequest) -> ModelResponse:
+        """Deterministic profile_chat for CI / MODE=fake (not a live success path)."""
+        ctx = request.context
+        user_message = str(
+            (ctx.get("untrusted_user") or {}).get("message")
+            or ctx.get("message")
+            or ""
+        )
+        summary = ctx.get("learner_summary") or {}
+        role_label = "learner"
+        if isinstance(summary, dict):
+            role_label = str(
+                summary.get("role_label")
+                or summary.get("preset")
+                or role_label
+            )
+        preview = user_message[:120] + ("…" if len(user_message) > 120 else "")
+        structured: dict[str, Any] = {
+            "assistant_message": (
+                f"[fake] Got it — as a {role_label}, I'll note: 「{preview}」. "
+                "What tech stack or learning preference should we capture next?"
+            ),
+            "content_format": "text/plain",
+        }
+        return ModelResponse(
+            structured=structured,
+            prompt_ref=PromptRef(id="profile_chat", version="0.2.0"),
+            usage=TokenUsage(0, 0, 0),
+            raw_model_ref="fake://profile_chat",
+        )
 
     def _judge(self, request: ModelRequest) -> ModelResponse:
         """Structured Judge only — never returns chain-of-thought."""

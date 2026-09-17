@@ -1,13 +1,13 @@
 'use client';
 
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import { userMessageFromApiError } from '@/lib/api/format-error';
-import { copy } from '@/lib/i18n';
+import { useTranslations } from 'next-intl';
+import { useApiErrorMessage } from '@/lib/api/use-api-error-message';
+import { ROLE_PRESETS } from '@/lib/profile-display';
 import {
-  profileSummaryText,
-  ROLE_PRESETS,
-  roleLabel,
-} from '@/lib/profile-display';
+  useProfileSummaryText,
+  useRoleLabel,
+} from '@/lib/profile-display-hooks';
 import {
   useProfileChatMutation,
   useProfileQuery,
@@ -42,6 +42,12 @@ function roleFormFromProfile(role: string | null | undefined): {
 }
 
 export function ProfileSetupPanel({ open, profile, onClose }: Props) {
+  const t = useTranslations('profileSetup');
+  const tMe = useTranslations('me');
+  const tRoles = useTranslations('roles');
+  const apiErrorMessage = useApiErrorMessage();
+  const roleLabel = useRoleLabel();
+  const profileSummaryText = useProfileSummaryText();
   const titleId = useId();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const initialRole = roleFormFromProfile(profile?.role);
@@ -92,7 +98,7 @@ export function ProfileSetupPanel({ open, profile, onClose }: Props) {
   const saveRole = () => {
     setError(null);
     if (preset === 'custom' && customLabel.trim().length < 2) {
-      setError(copy.profileSetup.customPlaceholder);
+      setError(t('customPlaceholder'));
       return;
     }
     putRole.mutate(
@@ -102,10 +108,10 @@ export function ProfileSetupPanel({ open, profile, onClose }: Props) {
       },
       {
         onSuccess: () => {
-          showToast(copy.profileSetup.roleSaved);
+          showToast(t('roleSaved'));
         },
         onError: (err) => {
-          setError(userMessageFromApiError(err));
+          setError(apiErrorMessage(err));
         },
       }
     );
@@ -114,7 +120,7 @@ export function ProfileSetupPanel({ open, profile, onClose }: Props) {
   const sendChat = () => {
     setError(null);
     if (!hasRole) {
-      setError(copy.profileSetup.chatDisabledNoRole);
+      setError(t('chatDisabledNoRole'));
       return;
     }
     const text = message.trim();
@@ -131,7 +137,7 @@ export function ProfileSetupPanel({ open, profile, onClose }: Props) {
         ]);
       },
       onError: (err) => {
-        setError(userMessageFromApiError(err));
+        setError(apiErrorMessage(err));
       },
     });
   };
@@ -139,15 +145,15 @@ export function ProfileSetupPanel({ open, profile, onClose }: Props) {
   const regenerate = () => {
     setError(null);
     if (!hasRole) {
-      setError(copy.profileSetup.chatDisabledNoRole);
+      setError(t('chatDisabledNoRole'));
       return;
     }
     regenerateProfile.mutate(undefined, {
       onSuccess: () => {
-        showToast(copy.profileSetup.regenerated);
+        showToast(t('regenerated'));
       },
       onError: (err) => {
-        setError(userMessageFromApiError(err));
+        setError(apiErrorMessage(err));
       },
     });
   };
@@ -167,14 +173,14 @@ export function ProfileSetupPanel({ open, profile, onClose }: Props) {
     >
       <div className="flex items-start justify-between gap-4 border-b border-black/8 px-6 py-5">
         <h2 id={titleId} className="text-xl">
-          {copy.profileSetup.title}
+          {t('title')}
         </h2>
         <button
           type="button"
           className="rounded-full border border-black/15 px-3 py-1 text-sm"
           onClick={handleClose}
         >
-          {copy.profileSetup.close}
+          {t('close')}
         </button>
       </div>
 
@@ -184,13 +190,11 @@ export function ProfileSetupPanel({ open, profile, onClose }: Props) {
             id="profile-step-role"
             className="text-sm tracking-wide text-[var(--muted)]"
           >
-            {copy.profileSetup.stepRole}
+            {t('stepRole')}
           </h3>
-          <p className="mt-2 text-sm text-[var(--muted)]">
-            {copy.profileSetup.roleHint}
-          </p>
+          <p className="mt-2 text-sm text-[var(--muted)]">{t('roleHint')}</p>
           <fieldset className="mt-4 grid gap-2">
-            <legend className="sr-only">{copy.profileSetup.stepRole}</legend>
+            <legend className="sr-only">{t('stepRole')}</legend>
             {ROLE_PRESETS.map((value) => (
               <label
                 key={value}
@@ -204,20 +208,18 @@ export function ProfileSetupPanel({ open, profile, onClose }: Props) {
                   onChange={() => setPreset(value)}
                   className="accent-[var(--accent)]"
                 />
-                <span>{copy.roles[value]}</span>
+                <span>{tRoles(value)}</span>
               </label>
             ))}
           </fieldset>
           {preset === 'custom' ? (
             <label className="mt-4 block text-sm">
-              <span className="text-[var(--muted)]">
-                {copy.profileSetup.customLabel}
-              </span>
+              <span className="text-[var(--muted)]">{t('customLabel')}</span>
               <input
                 className="mt-2 w-full rounded-2xl border border-black/15 px-4 py-3"
                 value={customLabel}
                 onChange={(e) => setCustomLabel(e.target.value)}
-                placeholder={copy.profileSetup.customPlaceholder}
+                placeholder={t('customPlaceholder')}
                 maxLength={40}
               />
             </label>
@@ -228,13 +230,11 @@ export function ProfileSetupPanel({ open, profile, onClose }: Props) {
             onClick={saveRole}
             disabled={busy !== null}
           >
-            {busy === 'role'
-              ? copy.profileSetup.savingRole
-              : copy.profileSetup.saveRole}
+            {busy === 'role' ? t('savingRole') : t('saveRole')}
           </button>
           {hasRole ? (
             <p className="mt-3 text-sm text-[var(--muted)]" role="status">
-              {copy.me.role}：{roleLabel(currentProfile?.role)}
+              {tMe('role')}：{roleLabel(currentProfile?.role)}
             </p>
           ) : null}
         </section>
@@ -244,14 +244,14 @@ export function ProfileSetupPanel({ open, profile, onClose }: Props) {
             id="profile-step-chat"
             className="text-sm tracking-wide text-[var(--muted)]"
           >
-            {copy.profileSetup.stepChat}
+            {t('stepChat')}
           </h3>
           {!hasRole ? (
             <p
               className="mt-3 rounded-2xl bg-[var(--background)] px-4 py-3 text-sm"
               role="status"
             >
-              {copy.profileSetup.chatDisabledNoRole}
+              {t('chatDisabledNoRole')}
             </p>
           ) : null}
 
@@ -260,16 +260,12 @@ export function ProfileSetupPanel({ open, profile, onClose }: Props) {
             aria-live="polite"
           >
             {chat.length === 0 ? (
-              <p className="text-sm text-[var(--muted)]">
-                {copy.profileSetup.chatEmpty}
-              </p>
+              <p className="text-sm text-[var(--muted)]">{t('chatEmpty')}</p>
             ) : (
               chat.map((line, i) => (
                 <div key={`${line.role}-${i}`} className="text-sm">
                   <span className="font-semibold text-[var(--accent)]">
-                    {line.role === 'user'
-                      ? copy.profileSetup.you
-                      : copy.profileSetup.assistant}
+                    {line.role === 'user' ? t('you') : t('assistant')}
                   </span>
                   <p className="mt-1 whitespace-pre-wrap">{line.text}</p>
                 </div>
@@ -278,12 +274,12 @@ export function ProfileSetupPanel({ open, profile, onClose }: Props) {
           </div>
 
           <label className="mt-4 block">
-            <span className="sr-only">{copy.profileSetup.chatPlaceholder}</span>
+            <span className="sr-only">{t('chatPlaceholder')}</span>
             <textarea
               className="min-h-24 w-full rounded-2xl border border-black/15 px-4 py-3 disabled:opacity-50"
               value={message}
               onChange={(e) => setMessage(e.target.value)}
-              placeholder={copy.profileSetup.chatPlaceholder}
+              placeholder={t('chatPlaceholder')}
               disabled={!hasRole || busy !== null}
               maxLength={4000}
             />
@@ -295,9 +291,7 @@ export function ProfileSetupPanel({ open, profile, onClose }: Props) {
               onClick={sendChat}
               disabled={!hasRole || busy !== null || !message.trim()}
             >
-              {busy === 'chat'
-                ? copy.profileSetup.sending
-                : copy.profileSetup.send}
+              {busy === 'chat' ? t('sending') : t('send')}
             </button>
             <button
               type="button"
@@ -305,9 +299,7 @@ export function ProfileSetupPanel({ open, profile, onClose }: Props) {
               onClick={regenerate}
               disabled={!hasRole || busy !== null}
             >
-              {busy === 'regen'
-                ? copy.profileSetup.regenerating
-                : copy.profileSetup.regenerate}
+              {busy === 'regen' ? t('regenerating') : t('regenerate')}
             </button>
           </div>
         </section>
@@ -315,7 +307,7 @@ export function ProfileSetupPanel({ open, profile, onClose }: Props) {
         {summary ? (
           <section>
             <h3 className="text-sm tracking-wide text-[var(--muted)]">
-              {copy.profileSetup.summaryTitle}
+              {t('summaryTitle')}
             </h3>
             <p className="mt-2 text-sm leading-relaxed">{summary}</p>
           </section>

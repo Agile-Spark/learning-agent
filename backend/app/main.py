@@ -9,25 +9,29 @@ from typing import Any
 from fastapi import FastAPI, Response
 from fastapi.openapi.utils import get_openapi
 
-from app.api.v1 import auth as auth_routes
+from app.adapters.db.engine import init_engine
 from app.api.v1.router import api_router
+from app.core.classroom import init_classroom_stores
 from app.core.config import get_settings
 from app.core.csrf import CsrfMiddleware
 from app.core.errors import ErrorResponse, register_exception_handlers
+from app.core.goals import init_goal_store
 from app.core.logging import configure_logging
 from app.core.metrics import METRICS_CONTENT_TYPE, render_metrics
 from app.core.middleware import ObservabilityMiddleware, RequestIdMiddleware
 from app.core.otel import setup_otel
+from app.core.profiles import init_profile_store
 from app.core.rate_limit import SlidingWindowRateLimiter, set_login_rate_limiter
 from app.core.session import get_session_store_backend, init_session_store
+from app.core.users import init_user_store
 
 OPENAPI_TAGS: list[dict[str, str]] = [
     {"name": "health", "description": "Liveness and readiness probes."},
     {
         "name": "auth",
         "description": (
-            "Session login/logout. Development login is only mounted for "
-            "local/development/dev/test; production IdP is out of T1.1 scope."
+            "Email/password register and login with HttpOnly Cookie + CSRF. "
+            "Production OIDC is out of MVP-5.1 scope. ``/auth/dev/login`` is removed."
         ),
     },
     {
@@ -82,6 +86,12 @@ ERROR_CODE_ENUM: list[str] = [
     "STATE_TRANSITION_DENIED",
     "ROLE_REQUIRED",
     "RATE_LIMITED",
+    "EMAIL_ALREADY_REGISTERED",
+    "INVALID_CREDENTIALS",
+    "ACCOUNT_DISABLED",
+    "REDIS_UNAVAILABLE",
+    "MODEL_CONFIG_MISSING",
+    "MODEL_BUDGET_EXCEEDED",
     "UPSTREAM_MODEL_ERROR",
     "SANDBOX_UNAVAILABLE",
     "UPSTREAM_TIMEOUT",
@@ -98,16 +108,28 @@ ERROR_CODE_ENUM: list[str] = [
 ]
 
 
-@asynccontextmanager
-async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+def _init_runtime_stores() -> None:
     settings = get_settings()
-    init_session_store(redis_url=settings.redis_url)
+    init_engine(settings.database_url)
+    init_user_store(database_url=settings.database_url)
+    init_profile_store(database_url=settings.database_url)
+    init_goal_store(database_url=settings.database_url)
+    init_classroom_stores(database_url=settings.database_url)
+    init_session_store(
+        redis_url=settings.redis_url,
+        persistence_strict=settings.is_persistence_strict,
+    )
     set_login_rate_limiter(
         SlidingWindowRateLimiter(
             limit=settings.auth_login_rate_limit,
             window_seconds=float(settings.auth_login_rate_window_seconds),
         )
     )
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    _init_runtime_stores()
     yield
 
 
@@ -148,10 +170,6 @@ def create_app() -> FastAPI:
     app.add_middleware(RequestIdMiddleware)
     register_exception_handlers(app)
     app.include_router(api_router, prefix=settings.api_prefix)
-    # Defense in depth: never mount mock login on production (Settings also fail-fast).
-    if settings.is_dev_login_enabled and not settings.is_production:
-        # Mounted on the app (not the shared api_router) so create_app is idempotent.
-        app.include_router(auth_routes.dev_router, prefix=settings.api_prefix)
 
     if settings.metrics_enabled:
 
@@ -199,7 +217,7 @@ def create_app() -> FastAPI:
     app.openapi = custom_openapi  # type: ignore[method-assign]
     # Eager init for non-lifespan contexts (TestClient may skip lifespan in older
     # starlette; TestClient with lifespan="on" runs it — still safe to call twice).
-    init_session_store(redis_url=settings.redis_url)
+    _init_runtime_stores()
     _ = get_session_store_backend()
     return app
 

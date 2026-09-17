@@ -3,21 +3,24 @@
 from __future__ import annotations
 
 from app.adapters.langgraph.classroom_subgraph import run_classroom_decide_subgraph
+from app.adapters.llm.factory import get_model_gateway
 from app.adapters.llm.fake_model import FakeModelGateway
+from app.adapters.llm.prompt_registry import prompt_ref_for
 from app.ports.graph_orchestrator import (
     DecideRequest,
     DecideResult,
     ReplyRequest,
     ReplyResult,
 )
-from app.ports.model_gateway import ModelGateway, ModelRequest, PromptRef, TokenUsage
+from app.ports.model_gateway import ModelGateway, ModelRequest, TokenUsage
 
 
 class ClassroomGraphOrchestrator:
     """Port implementation: decide via subgraph; reply via ModelGateway only."""
 
     def __init__(self, model: ModelGateway | None = None) -> None:
-        self._model: ModelGateway = model or FakeModelGateway()
+        # T-AI-1: default from factory (live/fake by env). Tests inject Fake explicitly.
+        self._model: ModelGateway = model if model is not None else get_model_gateway()
 
     def decide(self, request: DecideRequest) -> DecideResult:
         return run_classroom_decide_subgraph(
@@ -34,7 +37,7 @@ class ClassroomGraphOrchestrator:
         response = self._model.complete(
             ModelRequest(
                 role="teaching_reply",
-                prompt_ref=PromptRef(id="teaching_reply_v0_fake", version="0.1.0"),
+                prompt_ref=prompt_ref_for("teaching_reply"),
                 context={
                     "trusted_curriculum": {
                         "script_excerpt": request.script_excerpt.to_dict()
@@ -84,6 +87,9 @@ def get_graph_orchestrator() -> ClassroomGraphOrchestrator:
 def reset_graph_orchestrator_for_tests(
     orchestrator: ClassroomGraphOrchestrator | None = None,
 ) -> ClassroomGraphOrchestrator:
+    """Reset process orchestrator. Default injects Fake so CI never hits live LLM."""
     global _default_orchestrator
-    _default_orchestrator = orchestrator or ClassroomGraphOrchestrator()
+    _default_orchestrator = orchestrator or ClassroomGraphOrchestrator(
+        FakeModelGateway()
+    )
     return _default_orchestrator

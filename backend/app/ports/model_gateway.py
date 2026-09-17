@@ -1,4 +1,4 @@
-"""Model gateway port (T4.1 Fake / Recorded; real providers forbidden)."""
+"""Model gateway port (Fake / Recorded / OpenAI-compatible live)."""
 
 from __future__ import annotations
 

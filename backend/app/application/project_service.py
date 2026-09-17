@@ -103,9 +103,33 @@ class ProjectService:
         goal_store: GoalStore | None = None,
         badge_store: BadgeStore | None = None,
     ) -> None:
-        self._projects = project_store or get_project_store()
-        self._goals = goal_store or get_goal_store()
-        self._badges = badge_store or get_badge_store()
+        self._project_store_override = project_store
+        self._goal_store_override = goal_store
+        self._badge_store_override = badge_store
+
+    @property
+    def _projects(self) -> ProjectStore:
+        return (
+            self._project_store_override
+            if self._project_store_override is not None
+            else get_project_store()
+        )
+
+    @property
+    def _goals(self) -> GoalStore:
+        return (
+            self._goal_store_override
+            if self._goal_store_override is not None
+            else get_goal_store()
+        )
+
+    @property
+    def _badges(self) -> BadgeStore:
+        return (
+            self._badge_store_override
+            if self._badge_store_override is not None
+            else get_badge_store()
+        )
 
     def get_project(self, principal: Principal, goal_id: str) -> ProjectView:
         goal = self._require_active_goal(principal, goal_id)

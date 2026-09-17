@@ -1,25 +1,26 @@
 'use client';
 
-import { copy } from '@/lib/i18n';
+import { useTranslations } from 'next-intl';
 import { healthQueryOptions } from '@/lib/query/options';
 import { useQuery } from '@tanstack/react-query';
 
 export function HealthStatus() {
+  const t = useTranslations('health');
   const query = useQuery(healthQueryOptions());
 
   return (
     <div className="text-sm text-[var(--muted)]" role="status">
       {query.isPending ? (
-        copy.health.loading
+        t('loading')
       ) : query.isSuccess ? (
-        copy.health.ok
+        t('ok')
       ) : (
         <button
           className="underline"
           type="button"
           onClick={() => void query.refetch()}
         >
-          {copy.health.retry}
+          {t('retry')}
         </button>
       )}
     </div>

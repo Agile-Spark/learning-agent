@@ -101,16 +101,19 @@ def get_classroom_thread(
     "/classroom/threads/{thread_id}/turns",
     response_model=ClassroomTurnResponse,
     responses=CLASSROOM_ERROR_RESPONSES,
-    summary="Submit a classroom turn (Fake model)",
+    summary="Submit a classroom turn (Model Gateway)",
     description=(
-        "Runs Fake decide → can_do rule check (optional `rule_eval`) → "
-        "application phase apply → Fake reply for one turn. "
+        "Runs ModelGateway decide → can_do rule check (optional `rule_eval`) → "
+        "application phase apply → ModelGateway reply for one turn. "
+        "Gateway mode follows MODEL_GATEWAY_MODE (live/fake/recorded); "
+        "live without MODEL_BASE_URL/API_KEY/NAME → 503 MODEL_CONFIG_MISSING. "
         "When `rule_eval` is present, deterministic rules grade the submission "
         "and model suggestions cannot override failure (`RULE_PRIORITY_CAN_DO`). "
         "Without `rule_eval`, Dial fixture `__CHECK_PASS__` remains for tests. "
         "Durable events are written to ThreadStore then published to SSE "
         "subscribers (ADR-008). Requires Idempotency-Key and CSRF. "
-        "Empty message → 400. Mastery projection is not written (T5.3)."
+        "Empty message → 400. Mastery projection is not written (T5.3). "
+        "Judge remains heuristic/Fake in MVP-5.1 (not forced live)."
     ),
 )
 def submit_classroom_turn(

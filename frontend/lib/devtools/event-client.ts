@@ -12,7 +12,8 @@ export type LearningAgentEventMap = {
   };
   'runtime-action': {
     action:
-      | 'dev-login'
+      | 'login'
+      | 'register'
       | 'logout'
       | 'profile-role'
       | 'profile-chat'

@@ -32,10 +32,11 @@ export {
   getMe,
   getPoints,
   getProfile,
-  postDevLogin,
+  postLogin,
   postLogout,
   postProfileChatTurn,
   postProfileRegenerate,
+  postRegister,
   putProfileRole,
 } from './me';
 export {

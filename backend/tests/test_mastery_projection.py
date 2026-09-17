@@ -61,6 +61,7 @@ from app.domain.mastery.projector import (
     project_from_evidence,
 )
 from app.main import create_app
+from tests.helpers.auth import login_as
 
 
 @pytest.fixture()
@@ -80,7 +81,9 @@ def service(unit: MasteryProjectionUnit) -> MasteryService:
 def client(unit: MasteryProjectionUnit) -> Iterator[TestClient]:
     get_settings.cache_clear()
     os.environ.setdefault("APP_ENV", "development")
+    os.environ["PERSISTENCE_STRICT"] = "false"
     os.environ.pop("REDIS_URL", None)
+    os.environ.pop("DATABASE_URL", None)
     get_settings.cache_clear()
     reset_session_store_for_tests(MemorySessionStore())
     reset_user_store_for_tests()
@@ -101,15 +104,7 @@ def client(unit: MasteryProjectionUnit) -> Iterator[TestClient]:
 
 
 def _login(client: TestClient, user_id: str = "usr_t53") -> str:
-    response = client.post(
-        "/api/v1/auth/dev/login",
-        json={"user_id": user_id, "display_name": "T53"},
-    )
-    assert response.status_code == 200
-    settings = get_settings()
-    csrf = client.cookies.get(settings.csrf_cookie_name)
-    assert csrf
-    return str(csrf)
+    return login_as(client, user_id=user_id, display_name="T53")
 
 
 def _refs_for(layer: str, eid: str) -> tuple[str, ...]:

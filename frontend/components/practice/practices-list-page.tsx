@@ -1,27 +1,19 @@
 'use client';
 
 import { useCallback, useState } from 'react';
-import Link from 'next/link';
-import { useRouter } from 'next/navigation';
-import { userMessageFromApiError } from '@/lib/api/format-error';
-import { copy } from '@/lib/i18n';
+import { useLocale, useTranslations } from 'next-intl';
+import { AuthGateActions } from '@/components/auth/auth-gate-actions';
+import { Link, usePathname, useRouter } from '@/i18n/navigation';
+import { useApiErrorMessage } from '@/lib/api/use-api-error-message';
 import {
   useCreatePracticeMutation,
-  useDevLoginMutation,
   useMeQuery,
   usePracticesListQuery,
 } from '@/lib/query/hooks';
 import { isUnauthenticated } from '@/lib/query/retry';
 import type { Practice } from '@/lib/schemas/practices';
 
-function isDevLoginEnabled(): boolean {
-  if (process.env.NEXT_PUBLIC_ENABLE_DEV_LOGIN === 'true') {
-    return true;
-  }
-  return process.env.NODE_ENV === 'development';
-}
-
-function formatWhen(iso: string | null | undefined): string {
+function formatWhen(iso: string | null | undefined, locale: string): string {
   if (!iso) {
     return '—';
   }
@@ -29,10 +21,12 @@ function formatWhen(iso: string | null | undefined): string {
   if (Number.isNaN(d.getTime())) {
     return iso;
   }
-  return d.toLocaleString();
+  return d.toLocaleString(locale === 'en' ? 'en-US' : 'zh-CN');
 }
 
 function PracticeCard({ practice }: { practice: Practice }) {
+  const t = useTranslations('practices');
+  const locale = useLocale();
   const hasSnapshot = Boolean(practice.latest_snapshot_id);
   return (
     <li>
@@ -42,22 +36,23 @@ function PracticeCard({ practice }: { practice: Practice }) {
             <h2 className="text-lg leading-snug">{practice.title}</h2>
             <dl className="mt-3 flex flex-wrap gap-x-6 gap-y-1 text-sm text-[var(--muted)]">
               <div>
-                <dt className="inline">{copy.practices.createdAt}：</dt>
+                <dt className="inline">{t('createdAt')}：</dt>
                 <dd className="inline">
-                  {formatWhen(practice.created_at ?? practice.updated_at)}
+                  {formatWhen(
+                    practice.created_at ?? practice.updated_at,
+                    locale
+                  )}
                 </dd>
               </div>
               <div>
-                <dt className="inline">{copy.practices.language}：</dt>
+                <dt className="inline">{t('language')}：</dt>
                 <dd className="inline">
-                  {practice.language ?? copy.practices.languageDefault}
+                  {practice.language ?? t('languageDefault')}
                 </dd>
               </div>
               <div>
                 <dd className="inline">
-                  {hasSnapshot
-                    ? copy.practices.hasSnapshot
-                    : copy.practices.noSnapshot}
+                  {hasSnapshot ? t('hasSnapshot') : t('noSnapshot')}
                 </dd>
               </div>
             </dl>
@@ -66,7 +61,7 @@ function PracticeCard({ practice }: { practice: Practice }) {
             href={`/practices/${practice.id}/playground`}
             className="shrink-0 rounded-full bg-[var(--accent)] px-5 py-2.5 text-sm text-white"
           >
-            {copy.practices.openPlayground}
+            {t('openPlayground')}
           </Link>
         </div>
       </div>
@@ -75,10 +70,13 @@ function PracticeCard({ practice }: { practice: Practice }) {
 }
 
 export function PracticesListPage() {
+  const t = useTranslations('practices');
+  const tGate = useTranslations('gate');
+  const apiErrorMessage = useApiErrorMessage();
   const router = useRouter();
+  const pathname = usePathname();
   const [draft, setDraft] = useState('');
   const [toast, setToast] = useState<string | null>(null);
-  const showDevLogin = isDevLoginEnabled();
 
   const showToast = useCallback((text: string) => {
     setToast(text);
@@ -89,23 +87,11 @@ export function PracticesListPage() {
   const authenticated = meQuery.isSuccess;
   const practicesQuery = usePracticesListQuery(authenticated);
   const createMutation = useCreatePracticeMutation();
-  const loginMutation = useDevLoginMutation();
-
-  const onDevLogin = () => {
-    loginMutation.mutate(
-      { display_name: '本地学习者' },
-      {
-        onError: (err) => {
-          showToast(userMessageFromApiError(err));
-        },
-      }
-    );
-  };
 
   const onCreate = () => {
     const title = draft.trim();
     if (!title) {
-      showToast(copy.practices.createNeedTitle);
+      showToast(t('createNeedTitle'));
       return;
     }
     createMutation.mutate(
@@ -116,7 +102,7 @@ export function PracticesListPage() {
           router.push(`/practices/${practice.id}/playground`);
         },
         onError: (err) => {
-          showToast(userMessageFromApiError(err));
+          showToast(apiErrorMessage(err));
         },
       }
     );
@@ -125,7 +111,7 @@ export function PracticesListPage() {
   if (meQuery.isPending) {
     return (
       <section className="py-16" aria-busy="true" role="status">
-        <p className="text-[var(--muted)]">{copy.practices.loading}</p>
+        <p className="text-[var(--muted)]">{t('loading')}</p>
       </section>
     );
   }
@@ -134,7 +120,7 @@ export function PracticesListPage() {
     return (
       <section className="py-16" role="alert">
         <p className="text-red-800">
-          {userMessageFromApiError(meQuery.error) || copy.practices.loadError}
+          {apiErrorMessage(meQuery.error) || t('loadError')}
         </p>
         <button
           type="button"
@@ -143,7 +129,7 @@ export function PracticesListPage() {
             void meQuery.refetch();
           }}
         >
-          {copy.practices.retry}
+          {t('retry')}
         </button>
       </section>
     );
@@ -152,28 +138,11 @@ export function PracticesListPage() {
   if (!authenticated) {
     return (
       <section className="py-12">
-        <h1 className="text-4xl">{copy.practices.signedOutTitle}</h1>
+        <h1 className="text-4xl">{tGate('practicesTitle')}</h1>
         <p className="mt-4 max-w-lg text-[var(--muted)]">
-          {copy.practices.signedOutBody}
+          {tGate('practicesBody')}
         </p>
-        <div className="mt-8 flex flex-wrap gap-3">
-          {showDevLogin ? (
-            <button
-              type="button"
-              className="rounded-full bg-[var(--accent)] px-5 py-3 text-white disabled:opacity-50"
-              onClick={onDevLogin}
-              disabled={loginMutation.isPending}
-            >
-              {loginMutation.isPending ? copy.me.loggingIn : copy.me.devLogin}
-            </button>
-          ) : null}
-          <Link
-            href="/"
-            className="rounded-full border border-black/15 px-5 py-3"
-          >
-            {copy.practices.goHome}
-          </Link>
-        </div>
+        <AuthGateActions returnPath={pathname} showHomeLink className="mt-8" />
         {toast ? (
           <p className="mt-6 text-sm text-[var(--muted)]" role="status">
             {toast}
@@ -186,7 +155,7 @@ export function PracticesListPage() {
   if (practicesQuery.isPending) {
     return (
       <section className="py-16" aria-busy="true" role="status">
-        <p className="text-[var(--muted)]">{copy.practices.loading}</p>
+        <p className="text-[var(--muted)]">{t('loading')}</p>
       </section>
     );
   }
@@ -195,8 +164,7 @@ export function PracticesListPage() {
     return (
       <section className="py-16" role="alert">
         <p className="text-red-800">
-          {userMessageFromApiError(practicesQuery.error) ||
-            copy.practices.loadError}
+          {apiErrorMessage(practicesQuery.error) || t('loadError')}
         </p>
         <button
           type="button"
@@ -205,7 +173,7 @@ export function PracticesListPage() {
             void practicesQuery.refetch();
           }}
         >
-          {copy.practices.retry}
+          {t('retry')}
         </button>
       </section>
     );
@@ -215,8 +183,8 @@ export function PracticesListPage() {
 
   return (
     <section className="py-12">
-      <h1 className="text-4xl">{copy.practices.title}</h1>
-      <p className="mt-3 text-[var(--muted)]">{copy.practices.subtitle}</p>
+      <h1 className="text-4xl">{t('title')}</h1>
+      <p className="mt-3 text-[var(--muted)]">{t('subtitle')}</p>
 
       <form
         className="mt-10 rounded-3xl bg-white p-6 shadow-sm"
@@ -226,7 +194,7 @@ export function PracticesListPage() {
         }}
       >
         <label htmlFor="practice-title" className="block text-sm font-medium">
-          {copy.practices.createLabel}
+          {t('createLabel')}
         </label>
         <input
           id="practice-title"
@@ -234,7 +202,7 @@ export function PracticesListPage() {
           className="mt-3 w-full rounded-2xl border border-black/10 bg-[var(--background)] px-4 py-3 outline-none focus:border-[var(--accent)]"
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
-          placeholder={copy.practices.createPlaceholder}
+          placeholder={t('createPlaceholder')}
           maxLength={200}
           disabled={createMutation.isPending}
         />
@@ -243,21 +211,17 @@ export function PracticesListPage() {
           className="mt-4 rounded-full bg-[var(--accent)] px-5 py-3 text-white disabled:opacity-50"
           disabled={createMutation.isPending}
         >
-          {createMutation.isPending
-            ? copy.practices.creating
-            : copy.practices.createSubmit}
+          {createMutation.isPending ? t('creating') : t('createSubmit')}
         </button>
       </form>
 
       {items.length === 0 ? (
         <div className="mt-10 rounded-3xl border border-dashed p-12 text-center">
-          <p className="text-[var(--muted)]">{copy.practices.empty}</p>
-          <p className="mt-2 text-sm text-[var(--muted)]">
-            {copy.practices.emptyHint}
-          </p>
+          <p className="text-[var(--muted)]">{t('empty')}</p>
+          <p className="mt-2 text-sm text-[var(--muted)]">{t('emptyHint')}</p>
         </div>
       ) : (
-        <ul className="mt-10 grid gap-4" aria-label={copy.practices.title}>
+        <ul className="mt-10 grid gap-4" aria-label={t('title')}>
           {items.map((practice) => (
             <PracticeCard key={practice.id} practice={practice} />
           ))}

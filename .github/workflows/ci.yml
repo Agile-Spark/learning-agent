@@ -101,6 +101,14 @@ jobs:
     name: backend
     needs: [lockfiles]
     runs-on: ubuntu-latest
+    # MVP-5.1 T-OPS-3：CI 显式 Fake / 非严格持久化 — 禁止依赖外网 LLM 与 Compose PG/Redis。
+    # 与本地完整运行主路径分离（本地：真实 PG/Redis + MODEL_GATEWAY_MODE=live + PERSISTENCE_STRICT=true）。
+    # 故意不设 DATABASE_URL / REDIS_URL（单测 Memory / Fake 仓库）。
+    env:
+      APP_ENV: test
+      MODEL_GATEWAY_MODE: fake
+      PERSISTENCE_STRICT: "false"
+      SANDBOX_BACKEND: mock
     defaults:
       run:
         working-directory: backend
@@ -133,9 +141,15 @@ jobs:
         run: uv run mypy .
 
       - name: Unit and integration tests
+        env:
+          APP_ENV: test
+          MODEL_GATEWAY_MODE: fake
         run: uv run pytest --ignore=tests/contract
 
       - name: Contract tests
+        env:
+          APP_ENV: test
+          MODEL_GATEWAY_MODE: fake
         run: |
           if [ ! -d tests/contract ]; then
             echo "::error::backend/tests/contract missing; contract suite is required (do not skip)"

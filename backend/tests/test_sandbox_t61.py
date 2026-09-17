@@ -49,6 +49,7 @@ from app.core.users import reset_user_store_for_tests
 from app.main import create_app
 from app.ports.sandbox import SandboxExecuteRequest
 from app.workers.handlers.sandbox_execute import drain_sandbox_jobs
+from tests.helpers.auth import login_as
 
 
 class _StubE2BTransport:
@@ -101,7 +102,9 @@ def client() -> Iterator[TestClient]:
     get_settings.cache_clear()
     clear_sandbox_adapter_cache()
     os.environ.setdefault("APP_ENV", "development")
+    os.environ["PERSISTENCE_STRICT"] = "false"
     os.environ.pop("REDIS_URL", None)
+    os.environ.pop("DATABASE_URL", None)
     os.environ["SANDBOX_BACKEND"] = "mock"
     os.environ.pop("E2B_API_KEY", None)
     os.environ.pop("SANDBOX_INLINE_WORKER", None)
@@ -140,14 +143,7 @@ def client() -> Iterator[TestClient]:
 
 
 def _login(client: TestClient, user_id: str = "usr_t61") -> str:
-    resp = client.post(
-        "/api/v1/auth/dev/login",
-        json={"user_id": user_id, "display_name": "T61"},
-    )
-    assert resp.status_code == 200
-    csrf = client.cookies.get(get_settings().csrf_cookie_name)
-    assert csrf
-    return csrf
+    return login_as(client, user_id=user_id)
 
 
 def test_language_whitelist() -> None:

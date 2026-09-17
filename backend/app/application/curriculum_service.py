@@ -12,7 +12,15 @@ from app.domain.curriculum.models import Course, CourseVersion
 
 class CurriculumService:
     def __init__(self, store: CurriculumStore | None = None) -> None:
-        self._store = store or get_curriculum_store()
+        self._store_override = store
+
+    @property
+    def _store(self) -> CurriculumStore:
+        return (
+            self._store_override
+            if self._store_override is not None
+            else get_curriculum_store()
+        )
 
     def import_file(self, path: Path, *, publish: bool = True) -> CourseVersion:
         version = import_course_file(path, publish=publish)

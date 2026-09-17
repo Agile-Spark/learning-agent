@@ -1,15 +1,19 @@
 'use client';
 
 import { useCallback, useState } from 'react';
-import Link from 'next/link';
+import { useTranslations } from 'next-intl';
+import { AuthGateActions } from '@/components/auth/auth-gate-actions';
 import { HealthStatus } from '@/components/health-status';
+import { LocaleSwitcher } from '@/components/i18n/locale-switcher';
 import { BadgesPanel } from '@/components/me/badges-panel';
 import { ProfileSetupPanel } from '@/components/profile/profile-setup-panel';
-import { userMessageFromApiError } from '@/lib/api/format-error';
-import { copy } from '@/lib/i18n';
-import { profileSummaryText, roleLabel } from '@/lib/profile-display';
+import { Link, usePathname } from '@/i18n/navigation';
+import { useApiErrorMessage } from '@/lib/api/use-api-error-message';
 import {
-  useDevLoginMutation,
+  useProfileSummaryText,
+  useRoleLabel,
+} from '@/lib/profile-display-hooks';
+import {
   useLogoutMutation,
   useMeQuery,
   usePointsQuery,
@@ -17,17 +21,16 @@ import {
 } from '@/lib/query/hooks';
 import { isUnauthenticated } from '@/lib/query/retry';
 
-function isDevLoginEnabled(): boolean {
-  if (process.env.NEXT_PUBLIC_ENABLE_DEV_LOGIN === 'true') {
-    return true;
-  }
-  return process.env.NODE_ENV === 'development';
-}
-
 export function PersonalCenter() {
+  const t = useTranslations('me');
+  const tRoot = useTranslations();
+  const apiErrorMessage = useApiErrorMessage();
+  const roleLabel = useRoleLabel();
+  const profileSummaryText = useProfileSummaryText();
+  const pathname = usePathname();
   const [panelOpen, setPanelOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
-  const showDevLogin = isDevLoginEnabled();
+  const [langFocus, setLangFocus] = useState(false);
 
   const showToast = useCallback((text: string) => {
     setToast(text);
@@ -38,40 +41,24 @@ export function PersonalCenter() {
   const authenticated = meQuery.isSuccess;
   const profileQuery = useProfileQuery(authenticated);
   const pointsQuery = usePointsQuery(authenticated);
-  const loginMutation = useDevLoginMutation();
   const logoutMutation = useLogoutMutation();
 
-  const actionBusy = loginMutation.isPending
-    ? 'login'
-    : logoutMutation.isPending
-      ? 'logout'
-      : null;
-
-  const onDevLogin = () => {
-    loginMutation.mutate(
-      { display_name: '本地学习者' },
-      {
-        onError: (err) => {
-          showToast(userMessageFromApiError(err));
-        },
-      }
-    );
-  };
+  const actionBusy = logoutMutation.isPending ? 'logout' : null;
 
   const onLogout = () => {
     logoutMutation.mutate(undefined, {
       onSuccess: () => {
         setPanelOpen(false);
-        showToast(copy.me.logoutDone);
+        showToast(t('logoutDone'));
       },
       onError: (err) => {
-        showToast(userMessageFromApiError(err));
+        showToast(apiErrorMessage(err));
       },
     });
   };
 
   const onRecharge = () => {
-    showToast(copy.me.rechargeUnavailable);
+    showToast(t('rechargeUnavailable'));
   };
 
   const sessionLoading =
@@ -81,7 +68,7 @@ export function PersonalCenter() {
   if (sessionLoading) {
     return (
       <section className="py-16" aria-busy="true" role="status">
-        <p className="text-[var(--muted)]">{copy.me.loading}</p>
+        <p className="text-[var(--muted)]">{t('loading')}</p>
       </section>
     );
   }
@@ -95,9 +82,7 @@ export function PersonalCenter() {
       meQuery.error ?? profileQuery.error ?? pointsQuery.error ?? null;
     return (
       <section className="py-16" role="alert">
-        <p className="text-red-800">
-          {userMessageFromApiError(err) || copy.me.loadError}
-        </p>
+        <p className="text-red-800">{apiErrorMessage(err) || t('loadError')}</p>
         <button
           type="button"
           className="mt-4 rounded-full border border-black/15 px-5 py-2"
@@ -105,7 +90,7 @@ export function PersonalCenter() {
             void meQuery.refetch();
           }}
         >
-          {copy.me.retry}
+          {t('retry')}
         </button>
       </section>
     );
@@ -116,37 +101,18 @@ export function PersonalCenter() {
       <section className="grid gap-8 py-12 md:grid-cols-[1.4fr_1fr]">
         <div>
           <p className="mb-3 text-sm tracking-[.25em] text-[var(--accent)] uppercase">
-            {copy.subtitle}
+            {tRoot('subtitle')}
           </p>
           <h1 className="max-w-xl text-5xl leading-tight">
-            {copy.me.signedOutTitle}
+            {t('signedOutTitle')}
           </h1>
           <p className="mt-6 max-w-lg text-[var(--muted)]">
-            {copy.me.signedOutBody}
+            {t('signedOutBody')}
           </p>
-          {showDevLogin ? (
-            <p className="mt-3 max-w-lg text-sm text-[var(--muted)]">
-              {copy.me.signedOutHint}
-            </p>
-          ) : null}
-          <div className="mt-8 flex flex-wrap gap-3">
-            {showDevLogin ? (
-              <button
-                type="button"
-                className="rounded-full bg-[var(--accent)] px-5 py-3 text-white disabled:opacity-50"
-                onClick={onDevLogin}
-                disabled={actionBusy !== null}
-              >
-                {actionBusy === 'login' ? copy.me.loggingIn : copy.me.devLogin}
-              </button>
-            ) : null}
-            <Link
-              className="rounded-full border border-black/15 px-5 py-3"
-              href="/goals"
-            >
-              {copy.me.viewGoals}
-            </Link>
-          </div>
+          <p className="mt-3 max-w-lg text-sm text-[var(--muted)]">
+            {t('signedOutHint')}
+          </p>
+          <AuthGateActions returnPath={pathname} className="mt-8" />
           {toast ? (
             <p className="mt-6 text-sm text-[var(--muted)]" role="status">
               {toast}
@@ -154,8 +120,26 @@ export function PersonalCenter() {
           ) : null}
         </div>
         <div className="rounded-3xl bg-white p-7 shadow-sm">
-          <h2 className="text-xl">{copy.me.title}</h2>
-          <p className="mt-3 text-[var(--muted)]">{copy.me.profileEmpty}</p>
+          <h2 className="text-xl">{t('title')}</h2>
+          <p className="mt-3 text-[var(--muted)]">{t('profileEmpty')}</p>
+          <div className="mt-6 border-t pt-4">
+            <p className="text-sm font-medium">{t('settingsLanguage')}</p>
+            <p className="mt-1 text-sm text-[var(--muted)]">
+              {t('settingsLanguageHint')}
+            </p>
+            <div
+              className={`mt-3 inline-block rounded-lg p-1 ${langFocus ? 'ring-2 ring-[var(--accent)]' : ''}`}
+            >
+              <LocaleSwitcher />
+            </div>
+            <button
+              type="button"
+              className="mt-3 block text-sm underline"
+              onClick={() => setLangFocus(true)}
+            >
+              {t('settingsLanguage')}
+            </button>
+          </div>
           <div className="mt-8 border-t pt-4">
             <HealthStatus />
           </div>
@@ -170,7 +154,7 @@ export function PersonalCenter() {
   if (!me || !profile || !points) {
     return (
       <section className="py-16" aria-busy="true" role="status">
-        <p className="text-[var(--muted)]">{copy.me.loading}</p>
+        <p className="text-[var(--muted)]">{t('loading')}</p>
       </section>
     );
   }
@@ -183,26 +167,26 @@ export function PersonalCenter() {
       <section className="grid gap-8 py-12 md:grid-cols-[1.4fr_1fr]">
         <div>
           <p className="mb-3 text-sm tracking-[.25em] text-[var(--accent)] uppercase">
-            {copy.subtitle}
+            {tRoot('subtitle')}
           </p>
           <h1 className="max-w-xl text-5xl leading-tight">
             {displayName
-              ? copy.me.greetingNamed(displayName)
-              : copy.me.greeting}
+              ? t('greetingNamed', { name: displayName })
+              : t('greeting')}
             <br />
-            {copy.me.tagline}
+            {t('tagline')}
           </h1>
           <dl className="mt-8 grid max-w-md gap-3 text-sm">
             <div className="flex justify-between gap-4 border-b border-black/8 py-2">
-              <dt className="text-[var(--muted)]">{copy.me.nickname}</dt>
-              <dd>{displayName ?? copy.me.nicknameEmpty}</dd>
+              <dt className="text-[var(--muted)]">{t('nickname')}</dt>
+              <dd>{displayName ?? t('nicknameEmpty')}</dd>
             </div>
             <div className="flex justify-between gap-4 border-b border-black/8 py-2">
-              <dt className="text-[var(--muted)]">{copy.me.userId}</dt>
+              <dt className="text-[var(--muted)]">{t('userId')}</dt>
               <dd className="font-mono text-xs">{me.user_id}</dd>
             </div>
             <div className="flex justify-between gap-4 border-b border-black/8 py-2">
-              <dt className="text-[var(--muted)]">{copy.me.role}</dt>
+              <dt className="text-[var(--muted)]">{t('role')}</dt>
               <dd>{roleLabel(profile.role)}</dd>
             </div>
           </dl>
@@ -211,13 +195,13 @@ export function PersonalCenter() {
               className="rounded-full bg-[var(--accent)] px-5 py-3 text-white"
               href="/goals"
             >
-              {copy.me.viewGoals}
+              {t('viewGoals')}
             </Link>
             <Link
               className="rounded-full border border-black/15 px-5 py-3"
               href="/practices"
             >
-              {copy.me.viewPractices}
+              {t('viewPractices')}
             </Link>
             <button
               type="button"
@@ -225,7 +209,7 @@ export function PersonalCenter() {
               onClick={onLogout}
               disabled={actionBusy !== null}
             >
-              {actionBusy === 'logout' ? copy.me.loggingOut : copy.me.logout}
+              {actionBusy === 'logout' ? t('loggingOut') : t('logout')}
             </button>
           </div>
           {toast ? (
@@ -237,48 +221,48 @@ export function PersonalCenter() {
 
         <div className="grid gap-5">
           <div className="rounded-3xl bg-white p-7 shadow-sm">
-            <h2 className="text-xl">{copy.me.profileSummary}</h2>
+            <h2 className="text-xl">{t('profileSummary')}</h2>
             {summary ? (
               <p className="mt-3 leading-relaxed text-[var(--muted)]">
                 {summary}
               </p>
             ) : (
-              <p className="mt-3 text-[var(--muted)]">{copy.me.profileEmpty}</p>
+              <p className="mt-3 text-[var(--muted)]">{t('profileEmpty')}</p>
             )}
             <p className="mt-2 text-xs text-[var(--muted)]">
-              {copy.me.profileVersion(profile.profile_version ?? 0)}
+              {t('profileVersion', { version: profile.profile_version ?? 0 })}
             </p>
             <button
               type="button"
               className="mt-6 rounded-full border border-black/15 px-4 py-2"
               onClick={() => setPanelOpen(true)}
             >
-              {copy.me.openProfile}
+              {t('openProfile')}
             </button>
           </div>
 
           <div className="rounded-3xl bg-white p-7 shadow-sm">
-            <h2 className="text-xl">{copy.me.pointsTitle}</h2>
+            <h2 className="text-xl">{t('pointsTitle')}</h2>
             <dl className="mt-4 grid grid-cols-2 gap-4">
               <div>
                 <dt className="text-sm text-[var(--muted)]">
-                  {copy.me.pointsEarned}
+                  {t('pointsEarned')}
                 </dt>
                 <dd className="mt-1 text-2xl">
                   {points.earned}
                   <span className="ml-1 text-sm text-[var(--muted)]">
-                    {copy.me.pointsUnit}
+                    {t('pointsUnit')}
                   </span>
                 </dd>
               </div>
               <div>
                 <dt className="text-sm text-[var(--muted)]">
-                  {copy.me.pointsRemaining}
+                  {t('pointsRemaining')}
                 </dt>
                 <dd className="mt-1 text-2xl">
                   {points.remaining}
                   <span className="ml-1 text-sm text-[var(--muted)]">
-                    {copy.me.pointsUnit}
+                    {t('pointsUnit')}
                   </span>
                 </dd>
               </div>
@@ -288,8 +272,18 @@ export function PersonalCenter() {
               className="mt-6 rounded-full border border-black/15 px-4 py-2"
               onClick={onRecharge}
             >
-              {copy.me.recharge}
+              {t('recharge')}
             </button>
+          </div>
+
+          <div className="rounded-3xl bg-white p-7 shadow-sm">
+            <p className="text-sm font-medium">{t('settingsLanguage')}</p>
+            <p className="mt-1 text-sm text-[var(--muted)]">
+              {t('settingsLanguageHint')}
+            </p>
+            <div className="mt-3">
+              <LocaleSwitcher />
+            </div>
           </div>
 
           <BadgesPanel enabled={authenticated} />

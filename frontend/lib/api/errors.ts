@@ -27,7 +27,7 @@ export class ApiError extends Error {
   }
 }
 
-/** Known error codes → i18n key under `copy.errors`. */
+/** Known error codes → i18n key under `errors.*` (messages / copy.errors). */
 export const ERROR_CODE_I18N_KEYS: Record<string, string> = {
   VALIDATION_ERROR: 'validation',
   UNAUTHENTICATED: 'unauthenticated',
@@ -41,6 +41,14 @@ export const ERROR_CODE_I18N_KEYS: Record<string, string> = {
   NOT_IMPLEMENTED: 'notImplemented',
   INTERNAL_ERROR: 'internal',
   HTTP_ERROR: 'http',
+  GOAL_NOT_CONFIRMED: 'goalNotConfirmed',
+  CURRICULUM_SCRIPT_MISSING: 'curriculumMissing',
+  RUN_IN_FLIGHT: 'runInFlight',
+  IDEMPOTENCY_CONFLICT: 'idempotencyConflict',
+  EMAIL_ALREADY_REGISTERED: 'emailAlreadyRegistered',
+  INVALID_CREDENTIALS: 'invalidCredentials',
+  ACCOUNT_DISABLED: 'accountDisabled',
+  MODEL_CONFIG_MISSING: 'modelConfigMissing',
 };
 
 export function parseErrorBody(data: unknown): ErrorBody | null {

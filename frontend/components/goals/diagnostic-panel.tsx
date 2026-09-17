@@ -1,8 +1,8 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { userMessageFromApiError } from '@/lib/api/format-error';
-import { copy } from '@/lib/i18n';
+import { useTranslations } from 'next-intl';
+import { useApiErrorMessage } from '@/lib/api/use-api-error-message';
 import {
   useDiagnosticQuery,
   useSubmitDiagnosticAnswerMutation,
@@ -20,6 +20,8 @@ type Props = {
 };
 
 export function DiagnosticPanel({ goalId, enabled, onPlanReady }: Props) {
+  const t = useTranslations('goals');
+  const apiErrorMessage = useApiErrorMessage();
   const diagnosticQuery = useDiagnosticQuery(goalId, enabled);
   const submitAnswer = useSubmitDiagnosticAnswerMutation(goalId);
   const [lastFeedback, setLastFeedback] = useState<string | null>(null);
@@ -58,10 +60,8 @@ export function DiagnosticPanel({ goalId, enabled, onPlanReady }: Props) {
   if (sessionStatus === 'completed' || goalStatus === 'plan_ready') {
     return (
       <div className="rounded-3xl bg-white p-6 shadow-sm">
-        <h2 className="text-2xl">{copy.goals.phaseDiagnostic}</h2>
-        <p className="mt-3 text-[var(--muted)]">
-          {copy.goals.diagnosticComplete}
-        </p>
+        <h2 className="text-2xl">{t('phaseDiagnostic')}</h2>
+        <p className="mt-3 text-[var(--muted)]">{t('diagnosticComplete')}</p>
         <CapabilityBlock session={session} />
       </div>
     );
@@ -70,10 +70,8 @@ export function DiagnosticPanel({ goalId, enabled, onPlanReady }: Props) {
   if (diagnosticQuery.isPending) {
     return (
       <div className="rounded-3xl bg-white p-6 shadow-sm" aria-busy="true">
-        <h2 className="text-2xl">{copy.goals.phaseDiagnostic}</h2>
-        <p className="mt-3 text-[var(--muted)]">
-          {copy.goals.diagnosticLoading}
-        </p>
+        <h2 className="text-2xl">{t('phaseDiagnostic')}</h2>
+        <p className="mt-3 text-[var(--muted)]">{t('diagnosticLoading')}</p>
       </div>
     );
   }
@@ -81,9 +79,9 @@ export function DiagnosticPanel({ goalId, enabled, onPlanReady }: Props) {
   if (diagnosticQuery.isError) {
     return (
       <div className="rounded-3xl bg-white p-6 shadow-sm" role="alert">
-        <h2 className="text-2xl">{copy.goals.phaseDiagnostic}</h2>
+        <h2 className="text-2xl">{t('phaseDiagnostic')}</h2>
         <p className="mt-3 text-red-800">
-          {userMessageFromApiError(diagnosticQuery.error)}
+          {apiErrorMessage(diagnosticQuery.error)}
         </p>
         <button
           type="button"
@@ -92,7 +90,7 @@ export function DiagnosticPanel({ goalId, enabled, onPlanReady }: Props) {
             void diagnosticQuery.refetch();
           }}
         >
-          {copy.goals.retry}
+          {t('retry')}
         </button>
       </div>
     );
@@ -101,8 +99,8 @@ export function DiagnosticPanel({ goalId, enabled, onPlanReady }: Props) {
   if (!currentItem) {
     return (
       <div className="rounded-3xl bg-white p-6 shadow-sm">
-        <h2 className="text-2xl">{copy.goals.phaseDiagnostic}</h2>
-        <p className="mt-3 text-[var(--muted)]">{copy.goals.diagnosticEmpty}</p>
+        <h2 className="text-2xl">{t('phaseDiagnostic')}</h2>
+        <p className="mt-3 text-[var(--muted)]">{t('diagnosticEmpty')}</p>
       </div>
     );
   }
@@ -110,9 +108,12 @@ export function DiagnosticPanel({ goalId, enabled, onPlanReady }: Props) {
   return (
     <div className="rounded-3xl bg-white p-6 shadow-sm">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="text-2xl">{copy.goals.phaseDiagnostic}</h2>
+        <h2 className="text-2xl">{t('phaseDiagnostic')}</h2>
         <p className="text-sm text-[var(--muted)]">
-          {copy.goals.diagnosticProgress(answeredCount, requiredCount)}
+          {t('diagnosticProgress', {
+            answered: answeredCount,
+            required: requiredCount,
+          })}
         </p>
       </div>
 
@@ -132,7 +133,7 @@ export function DiagnosticPanel({ goalId, enabled, onPlanReady }: Props) {
                 handleSubmitSuccess(res.result.feedback_short, res.goal_status);
               },
               onError: (err) => {
-                setError(userMessageFromApiError(err));
+                setError(apiErrorMessage(err));
               },
             }
           );
@@ -141,7 +142,7 @@ export function DiagnosticPanel({ goalId, enabled, onPlanReady }: Props) {
 
       {lastFeedback ? (
         <p className="mt-4 text-sm text-[var(--muted)]" role="status">
-          <span className="font-medium">{copy.goals.diagnosticFeedback}：</span>
+          <span className="font-medium">{t('diagnosticFeedback')}：</span>
           {lastFeedback}
         </p>
       ) : null}
@@ -170,6 +171,7 @@ function DiagnosticAnswerForm({
   pending: boolean;
   onSubmit: (answer: AnswerPayload) => void;
 }) {
+  const t = useTranslations('goals');
   const [selectedOption, setSelectedOption] = useState<string | null>(null);
   const [shortText, setShortText] = useState('');
 
@@ -202,7 +204,7 @@ function DiagnosticAnswerForm({
       ) : (
         <div className="mt-6">
           <label htmlFor="diag-short" className="sr-only">
-            {copy.goals.diagnosticShortPlaceholder}
+            {t('diagnosticShortPlaceholder')}
           </label>
           <textarea
             id="diag-short"
@@ -210,7 +212,7 @@ function DiagnosticAnswerForm({
             rows={3}
             value={shortText}
             onChange={(e) => setShortText(e.target.value)}
-            placeholder={copy.goals.diagnosticShortPlaceholder}
+            placeholder={t('diagnosticShortPlaceholder')}
             maxLength={2000}
             disabled={pending}
           />
@@ -239,9 +241,7 @@ function DiagnosticAnswerForm({
           onSubmit({ kind: 'short_text', text });
         }}
       >
-        {pending
-          ? copy.goals.diagnosticSubmitting
-          : copy.goals.diagnosticSubmit}
+        {pending ? t('diagnosticSubmitting') : t('diagnosticSubmit')}
       </button>
     </>
   );

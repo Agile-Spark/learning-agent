@@ -82,14 +82,14 @@ class ProfileResponse(BaseModel):
 
 
 class ProfileChatModelMeta(BaseModel):
-    """Gateway-compatible mock metadata (灵枢 T1.2)."""
+    """Gateway metadata for profile chat (MODE=fake|live)."""
 
     gateway_role: str = Field(default="profile_chat")
     model_policy_ref: str = Field(
-        default="profile_chat_v0_mock",
-        description="T1.2 mock policy; replace when live LLM is wired.",
+        default="profile_chat_v0_fake",
+        description="Resolved from MODEL_GATEWAY_MODE via policy_ref_for.",
     )
-    prompt_ref: str = Field(default="profile_chat@0.1.0")
+    prompt_ref: str = Field(default="profile_chat@0.2.0")
     response_schema: str = Field(default="ProfileChatReplyV1")
 
 
@@ -102,11 +102,11 @@ class ProfileChatUsage(BaseModel):
 
 
 class ProfileChatTurnResponse(BaseModel):
-    """POST /me/profile/chat/turns — mock assistant reply + updated profile."""
+    """POST /me/profile/chat/turns — Gateway assistant reply + updated profile."""
 
     user_message: str
     assistant_message: str = Field(
-        description="Assistant reply (T1.2 may be a mock template; no live LLM).",
+        description="Assistant reply from ModelGateway (fake or live).",
     )
     profile: ProfileResponse
     model: ProfileChatModelMeta = Field(default_factory=ProfileChatModelMeta)

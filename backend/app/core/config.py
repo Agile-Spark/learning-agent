@@ -1,22 +1,60 @@
 """Application settings loaded from environment variables."""
 
+import os
 from functools import lru_cache
-from typing import Self
+from pathlib import Path
+from typing import Literal, Self
 
 from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-# APP_ENV values that allow the development login route.
-DEV_LOGIN_ENVS: frozenset[str] = frozenset({"local", "development", "dev", "test"})
-# Hard-deny set: AUTH_DEV_LOGIN_ENABLED must never be true here (fail-fast).
+# APP_ENV values treated as non-production for cookie Secure flag, etc.
+LOCAL_LIKE_ENVS: frozenset[str] = frozenset({"local", "development", "dev", "test"})
 PRODUCTION_ENVS: frozenset[str] = frozenset({"production", "prod"})
+
+ModelGatewayMode = Literal["live", "fake", "recorded"]
+_VALID_GATEWAY_MODES: frozenset[str] = frozenset({"live", "fake", "recorded"})
+_PLACEHOLDER_SECRET_PREFIXES: tuple[str, ...] = (
+    "replace-me",
+    "placeholder",
+    "changeme",
+    "your-",
+    "todo",
+)
+
+# backend/app/core/config.py → parents[2]=backend, parents[3]=repo root
+_BACKEND_DIR = Path(__file__).resolve().parents[2]
+_REPO_ROOT = Path(__file__).resolve().parents[3]
+
+
+def _settings_env_files() -> tuple[str, ...] | None:
+    """Load repo-root `.env` (docs Path A) then optional ``backend/.env``.
+
+    Skip file loading when ``APP_ENV=test`` so pytest is not coupled to a
+    developer's local Compose/LLM secrets (conftest sets APP_ENV=test early).
+    """
+    if os.environ.get("APP_ENV", "").strip().lower() == "test":
+        return None
+    files: list[str] = []
+    for path in (_REPO_ROOT / ".env", _BACKEND_DIR / ".env"):
+        if path.is_file():
+            files.append(str(path))
+    return tuple(files) or None
+
+
+def is_placeholder_secret(value: str) -> bool:
+    """True when API key looks like an .env.example placeholder (not a real secret)."""
+    lowered = value.strip().lower()
+    if not lowered:
+        return True
+    return any(lowered.startswith(prefix) for prefix in _PLACEHOLDER_SECRET_PREFIXES)
 
 
 class Settings(BaseSettings):
     """Runtime configuration for API and worker processes."""
 
     model_config = SettingsConfigDict(
-        env_file=".env",
+        env_file=_settings_env_files(),
         env_file_encoding="utf-8",
         extra="ignore",
     )
@@ -26,18 +64,41 @@ class Settings(BaseSettings):
     api_prefix: str = "/api/v1"
     # Local / compose default listen port (host and container).
     api_port: int = 3001
-    # Optional until DB adapters land; unused by live/ready skeleton.
     database_url: str | None = None
     redis_url: str | None = None
+    # None → True when APP_ENV=local (forbid silent Memory / skipped DB ready).
+    persistence_strict: bool | None = None
 
-    # --- Auth / session (T1.1) ---
+    # --- Auth / session (T1.1 / MVP-5.1) ---
     session_cookie_name: str = "la_session"
     csrf_cookie_name: str = "la_csrf"
     session_ttl_seconds: int = Field(default=3600, ge=60, le=86400)
-    # None → derive from APP_ENV ∈ DEV_LOGIN_ENVS.
-    auth_dev_login_enabled: bool | None = None
     auth_login_rate_limit: int = Field(default=20, ge=1, le=1000)
     auth_login_rate_window_seconds: int = Field(default=60, ge=1, le=3600)
+    # Password policy (镇岳 MUST).
+    auth_password_min_length: int = Field(default=8, ge=8, le=128)
+    auth_password_max_length: int = Field(default=128, ge=8, le=128)
+
+    # --- Model / LLM gateway (MVP-5.1 T-AI-1) ---
+    # None → local/development → live; APP_ENV=test → fake. Never silent Fake under live.
+    model_gateway_mode: str | None = None
+    model_provider: str = "openai_compatible"
+    model_base_url: str | None = None
+    model_api_key: str | None = None
+    model_name: str | None = None
+    model_name_profile_chat: str | None = None
+    model_name_teaching_decision: str | None = None
+    model_name_teaching_reply: str | None = None
+    model_timeout_ms: int = Field(default=30_000, ge=1_000, le=300_000)
+    model_timeout_ms_profile_chat: int | None = None
+    model_timeout_ms_teaching_decision: int | None = Field(default=20_000)
+    model_timeout_ms_teaching_reply: int | None = Field(default=30_000)
+    model_max_output_tokens: int = Field(default=1024, ge=16, le=32_768)
+    model_max_retries: int = Field(default=1, ge=0, le=5)
+    model_fallback_name: str | None = None
+    model_daily_user_budget_usd: float | None = None
+    model_max_cost_usd_per_request: float | None = None
+    model_log_prompt_preview: bool = False
 
     # --- Observability (T0.3) ---
     log_level: str = "INFO"
@@ -92,22 +153,85 @@ class Settings(BaseSettings):
             return value.strip().lower()
         return value
 
+    @field_validator("model_gateway_mode", mode="before")
+    @classmethod
+    def _normalize_model_gateway_mode(cls, value: object) -> object:
+        if isinstance(value, str):
+            stripped = value.strip().lower()
+            return stripped or None
+        return value
+
+    @field_validator("model_provider", mode="before")
+    @classmethod
+    def _normalize_model_provider(cls, value: object) -> object:
+        if isinstance(value, str):
+            stripped = value.strip().lower()
+            return stripped or "openai_compatible"
+        return value
+
     @model_validator(mode="after")
-    def _resolve_dev_login(self) -> Self:
-        if self.auth_dev_login_enabled is None:
-            self.auth_dev_login_enabled = self.app_env in DEV_LOGIN_ENVS
-        # T1.1 / 镇岳: production must never ship with mock login, even if mis-set.
-        if self.app_env in PRODUCTION_ENVS and self.auth_dev_login_enabled:
-            msg = (
-                "AUTH_DEV_LOGIN_ENABLED cannot be true when APP_ENV is production; "
-                "refusing to start (T1.1 security gate)"
-            )
-            raise ValueError(msg)
+    def _resolve_defaults(self) -> Self:
+        if self.persistence_strict is None:
+            self.persistence_strict = self.app_env == "local"
         # Resolve inline worker default: mock → sync drain; e2b → external worker.
         if self.sandbox_inline_worker is None:
             backend = (self.sandbox_backend or self.sandbox_provider or "mock").lower()
             self.sandbox_inline_worker = backend in {"", "mock"}
+
+        # MODEL_GATEWAY_MODE: unset → test=fake; else live (local default).
+        if self.model_gateway_mode is None:
+            self.model_gateway_mode = "fake" if self.app_env == "test" else "live"
+        if self.model_gateway_mode not in _VALID_GATEWAY_MODES:
+            msg = (
+                f"MODEL_GATEWAY_MODE must be one of "
+                f"{sorted(_VALID_GATEWAY_MODES)}; got {self.model_gateway_mode!r}"
+            )
+            raise ValueError(msg)
+        if self.app_env in PRODUCTION_ENVS and self.model_gateway_mode == "fake":
+            msg = (
+                "MODEL_GATEWAY_MODE=fake cannot be used when APP_ENV is production; "
+                "refusing to start (MVP-5.1 T-AI-1 security gate)"
+            )
+            raise ValueError(msg)
+        if self.model_log_prompt_preview and self.app_env in PRODUCTION_ENVS:
+            msg = (
+                "MODEL_LOG_PROMPT_PREVIEW cannot be true when APP_ENV is production"
+            )
+            raise ValueError(msg)
         return self
+
+    @property
+    def effective_model_gateway_mode(self) -> ModelGatewayMode:
+        mode = (self.model_gateway_mode or "live").strip().lower()
+        if mode not in _VALID_GATEWAY_MODES:
+            return "live"
+        return mode  # type: ignore[return-value]
+
+    def model_name_for_role(self, role: str) -> str:
+        overrides = {
+            "profile_chat": self.model_name_profile_chat,
+            "teaching_decision": self.model_name_teaching_decision,
+            "teaching_reply": self.model_name_teaching_reply,
+        }
+        override = overrides.get(role)
+        if override and override.strip():
+            return override.strip()
+        return (self.model_name or "").strip()
+
+    def model_timeout_ms_for_role(self, role: str) -> int:
+        overrides = {
+            "profile_chat": self.model_timeout_ms_profile_chat,
+            "teaching_decision": self.model_timeout_ms_teaching_decision,
+            "teaching_reply": self.model_timeout_ms_teaching_reply,
+        }
+        override = overrides.get(role)
+        if override is not None:
+            return int(override)
+        return int(self.model_timeout_ms)
+
+    @property
+    def is_persistence_strict(self) -> bool:
+        return bool(self.persistence_strict)
 
     @property
     def effective_sandbox_backend(self) -> str:
@@ -120,11 +244,7 @@ class Settings(BaseSettings):
     @property
     def cookie_secure(self) -> bool:
         """Secure flag: false for local/development; true otherwise."""
-        return self.app_env not in {"local", "development"}
-
-    @property
-    def is_dev_login_enabled(self) -> bool:
-        return bool(self.auth_dev_login_enabled)
+        return self.app_env not in LOCAL_LIKE_ENVS
 
     @property
     def is_production(self) -> bool:

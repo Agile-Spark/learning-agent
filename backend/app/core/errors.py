@@ -15,6 +15,9 @@ from app.core.logging import error_code_var
 REQUEST_ID_STATE_KEY = "request_id"
 REQUEST_ID_HEADER = "X-Request-ID"
 ERROR_CODE_STATE_KEY = "error_code"
+# Mirrored on error responses so ObservabilityMiddleware can log the real code
+# across BaseHTTPMiddleware's request/context split (503 is not always sandbox).
+ERROR_CODE_HEADER = "X-Error-Code"
 
 
 def _set_error_code(request: Request, code: str) -> None:
@@ -112,7 +115,10 @@ def _error_json(
     return JSONResponse(
         status_code=status_code,
         content=body.model_dump(),
-        headers={REQUEST_ID_HEADER: request_id},
+        headers={
+            REQUEST_ID_HEADER: request_id,
+            ERROR_CODE_HEADER: code,
+        },
     )
 
 
@@ -159,7 +165,7 @@ def register_exception_handlers(app: FastAPI) -> None:
             429: "RATE_LIMITED",
             501: "NOT_IMPLEMENTED",
             502: "UPSTREAM_MODEL_ERROR",
-            503: "SANDBOX_UNAVAILABLE",
+            503: "SERVICE_UNAVAILABLE",
             504: "UPSTREAM_TIMEOUT",
         }
         code = code_by_status.get(exc.status_code, "HTTP_ERROR")
@@ -218,6 +224,21 @@ OPENAPI_ERROR_RESPONSES: dict[int | str, dict[str, Any]] = {
     429: {
         "model": ErrorResponse,
         "description": "Rate limited (`RATE_LIMITED`).",
+    },
+    502: {
+        "model": ErrorResponse,
+        "description": "Upstream model failure (`UPSTREAM_MODEL_ERROR`).",
+    },
+    503: {
+        "model": ErrorResponse,
+        "description": (
+            "Model gateway not configured (`MODEL_CONFIG_MISSING`) or "
+            "dependency unavailable (`REDIS_UNAVAILABLE` / `SANDBOX_UNAVAILABLE`)."
+        ),
+    },
+    504: {
+        "model": ErrorResponse,
+        "description": "Upstream timeout (`UPSTREAM_TIMEOUT`).",
     },
     501: {
         "model": ErrorResponse,

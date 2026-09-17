@@ -1,19 +1,20 @@
 'use client';
 
 import { useCallback, useMemo, useState } from 'react';
-import Link from 'next/link';
+import { useTranslations } from 'next-intl';
+import { AuthGateActions } from '@/components/auth/auth-gate-actions';
 import { ClassroomComposer } from '@/components/classroom/composer';
 import { MessageList } from '@/components/classroom/message-list';
 import { TeacherPanel } from '@/components/classroom/teacher-panel';
+import { LocaleSwitcher } from '@/components/i18n/locale-switcher';
 import { useClassroomSse } from '@/hooks/use-classroom-sse';
-import { userMessageFromApiError } from '@/lib/api/format-error';
-import { copy } from '@/lib/i18n';
+import { Link, usePathname } from '@/i18n/navigation';
+import { useApiErrorMessage } from '@/lib/api/use-api-error-message';
 import {
   useClassroomBootstrapQuery,
   useClassroomHelpMutation,
   useClassroomThreadQuery,
   useClassroomTurnMutation,
-  useDevLoginMutation,
   useGoalQuery,
   useMeQuery,
 } from '@/lib/query/hooks';
@@ -25,13 +26,6 @@ import {
   type ClassroomThreadResponse,
 } from '@/lib/schemas/classroom';
 import { canEnterClassroom } from '@/lib/schemas/goals';
-
-function isDevLoginEnabled(): boolean {
-  if (process.env.NEXT_PUBLIC_ENABLE_DEV_LOGIN === 'true') {
-    return true;
-  }
-  return process.env.NODE_ENV === 'development';
-}
 
 function readTextPayload(data: Record<string, unknown>): string | null {
   const text = data.text;
@@ -74,12 +68,16 @@ type Props = {
 };
 
 export function ClassroomPage({ goalId }: Props) {
+  const t = useTranslations('classroom');
+  const tGoals = useTranslations('goals');
+  const tGate = useTranslations('gate');
+  const apiErrorMessage = useApiErrorMessage();
+  const pathname = usePathname();
   const [toast, setToast] = useState<string | null>(null);
   const [messages, setMessages] = useState<ClassroomChatMessage[]>([]);
   const [sseStatus, setSseStatus] = useState<'idle' | 'live' | 'reconnecting'>(
     'idle'
   );
-  const showDevLogin = isDevLoginEnabled();
 
   const showToast = useCallback((text: string) => {
     setToast(text);
@@ -89,7 +87,6 @@ export function ClassroomPage({ goalId }: Props) {
   const meQuery = useMeQuery();
   const authenticated = meQuery.isSuccess;
   const goalQuery = useGoalQuery(goalId, authenticated);
-  const loginMutation = useDevLoginMutation();
 
   const goal = goalQuery.data;
   const mayEnter = Boolean(goal && canEnterClassroom(goal.status));
@@ -187,20 +184,9 @@ export function ClassroomPage({ goalId }: Props) {
   const phase: ClassroomPhase = thread?.phase ?? 'TEACHING';
 
   const goalTitle = useMemo(
-    () => goal?.raw_text?.trim() || copy.classroom.title,
-    [goal?.raw_text]
+    () => goal?.raw_text?.trim() || t('title'),
+    [goal?.raw_text, t]
   );
-
-  const onDevLogin = () => {
-    loginMutation.mutate(
-      { display_name: '本地学习者' },
-      {
-        onError: (err) => {
-          showToast(userMessageFromApiError(err));
-        },
-      }
-    );
-  };
 
   const onSubmitTurn = (message: string) => {
     if (!threadId) {
@@ -224,7 +210,7 @@ export function ClassroomPage({ goalId }: Props) {
           void threadQuery.refetch();
         },
         onError: (err) => {
-          showToast(userMessageFromApiError(err));
+          showToast(apiErrorMessage(err));
         },
       }
     );
@@ -236,18 +222,18 @@ export function ClassroomPage({ goalId }: Props) {
     }
     helpMutation.mutate(undefined, {
       onSuccess: () => {
-        showToast(copy.classroom.helpDone);
+        showToast(t('helpDone'));
         setMessages((prev) =>
           upsertMessage(prev, {
             id: `help_${Date.now()}`,
             role: 'system',
-            text: copy.classroom.helpSystemNote,
+            text: t('helpSystemNote'),
           })
         );
         void threadQuery.refetch();
       },
       onError: (err) => {
-        showToast(userMessageFromApiError(err));
+        showToast(apiErrorMessage(err));
       },
     });
   };
@@ -255,7 +241,7 @@ export function ClassroomPage({ goalId }: Props) {
   if (meQuery.isPending) {
     return (
       <section className="py-16" aria-busy="true" role="status">
-        <p className="text-[var(--muted)]">{copy.classroom.loading}</p>
+        <p className="text-[var(--muted)]">{t('loading')}</p>
       </section>
     );
   }
@@ -264,7 +250,7 @@ export function ClassroomPage({ goalId }: Props) {
     return (
       <section className="py-16" role="alert">
         <p className="text-red-800">
-          {userMessageFromApiError(meQuery.error) || copy.classroom.loadError}
+          {apiErrorMessage(meQuery.error) || t('loadError')}
         </p>
         <button
           type="button"
@@ -273,7 +259,7 @@ export function ClassroomPage({ goalId }: Props) {
             void meQuery.refetch();
           }}
         >
-          {copy.classroom.retry}
+          {t('retry')}
         </button>
       </section>
     );
@@ -286,30 +272,13 @@ export function ClassroomPage({ goalId }: Props) {
           href={`/goals/${goalId}`}
           className="text-sm text-[var(--accent)]"
         >
-          ← {copy.goals.backToGoal}
+          ← {tGoals('backToGoal')}
         </Link>
-        <h1 className="mt-6 text-4xl">{copy.classroom.signedOutTitle}</h1>
+        <h1 className="mt-6 text-4xl">{tGate('classroomTitle')}</h1>
         <p className="mt-4 max-w-lg text-[var(--muted)]">
-          {copy.classroom.signedOutBody}
+          {tGate('classroomBody')}
         </p>
-        <div className="mt-8 flex flex-wrap gap-3">
-          {showDevLogin ? (
-            <button
-              type="button"
-              className="rounded-full bg-[var(--accent)] px-5 py-3 text-white disabled:opacity-50"
-              disabled={loginMutation.isPending}
-              onClick={onDevLogin}
-            >
-              {loginMutation.isPending ? copy.me.loggingIn : copy.me.devLogin}
-            </button>
-          ) : null}
-          <Link
-            href="/"
-            className="rounded-full border border-black/15 px-5 py-3"
-          >
-            {copy.goals.goHome}
-          </Link>
-        </div>
+        <AuthGateActions returnPath={pathname} showHomeLink className="mt-8" />
       </section>
     );
   }
@@ -317,7 +286,7 @@ export function ClassroomPage({ goalId }: Props) {
   if (goalQuery.isPending) {
     return (
       <section className="py-16" aria-busy="true" role="status">
-        <p className="text-[var(--muted)]">{copy.classroom.loading}</p>
+        <p className="text-[var(--muted)]">{t('loading')}</p>
       </section>
     );
   }
@@ -326,10 +295,10 @@ export function ClassroomPage({ goalId }: Props) {
     return (
       <section className="py-12" role="alert">
         <Link href="/goals" className="text-sm text-[var(--accent)]">
-          ← {copy.goals.backToList}
+          ← {tGoals('backToList')}
         </Link>
         <p className="mt-8 text-red-800">
-          {userMessageFromApiError(goalQuery.error) || copy.classroom.loadError}
+          {apiErrorMessage(goalQuery.error) || t('loadError')}
         </p>
         <button
           type="button"
@@ -338,7 +307,7 @@ export function ClassroomPage({ goalId }: Props) {
             void goalQuery.refetch();
           }}
         >
-          {copy.classroom.retry}
+          {t('retry')}
         </button>
       </section>
     );
@@ -351,17 +320,15 @@ export function ClassroomPage({ goalId }: Props) {
           href={`/goals/${goalId}`}
           className="text-sm text-[var(--accent)]"
         >
-          ← {copy.goals.backToGoal}
+          ← {tGoals('backToGoal')}
         </Link>
-        <h1 className="mt-6 text-4xl">{copy.classroom.gateTitle}</h1>
-        <p className="mt-4 max-w-xl text-[var(--muted)]">
-          {copy.classroom.gateBody}
-        </p>
+        <h1 className="mt-6 text-4xl">{t('gateTitle')}</h1>
+        <p className="mt-4 max-w-xl text-[var(--muted)]">{t('gateBody')}</p>
         <Link
           href={`/goals/${goalId}`}
           className="mt-8 inline-block rounded-full bg-[var(--accent)] px-5 py-3 text-white"
         >
-          {copy.classroom.gateCta}
+          {t('gateCta')}
         </Link>
       </section>
     );
@@ -374,11 +341,9 @@ export function ClassroomPage({ goalId }: Props) {
           href={`/goals/${goalId}`}
           className="text-sm text-[var(--accent)]"
         >
-          ← {copy.goals.backToGoal}
+          ← {tGoals('backToGoal')}
         </Link>
-        <p className="mt-8 text-[var(--muted)]">
-          {copy.classroom.bootstrapping}
-        </p>
+        <p className="mt-8 text-[var(--muted)]">{t('bootstrapping')}</p>
       </section>
     );
   }
@@ -390,12 +355,12 @@ export function ClassroomPage({ goalId }: Props) {
           href={`/goals/${goalId}`}
           className="text-sm text-[var(--accent)]"
         >
-          ← {copy.goals.backToGoal}
+          ← {tGoals('backToGoal')}
         </Link>
         <p className="mt-8 text-red-800">
           {bootstrapQuery.error
-            ? userMessageFromApiError(bootstrapQuery.error)
-            : copy.classroom.loadError}
+            ? apiErrorMessage(bootstrapQuery.error)
+            : t('loadError')}
         </p>
         <button
           type="button"
@@ -404,7 +369,7 @@ export function ClassroomPage({ goalId }: Props) {
             void bootstrapQuery.refetch();
           }}
         >
-          {copy.classroom.retry}
+          {t('retry')}
         </button>
       </section>
     );
@@ -417,19 +382,22 @@ export function ClassroomPage({ goalId }: Props) {
           href={`/goals/${goalId}`}
           className="text-sm text-[var(--accent)]"
         >
-          ← {copy.goals.backToGoal}
+          ← {tGoals('backToGoal')}
         </Link>
-        <p className="text-xs text-[var(--muted)]" role="status">
-          {sseStatus === 'live'
-            ? copy.classroom.sseLive
-            : sseStatus === 'reconnecting'
-              ? copy.classroom.sseReconnecting
-              : copy.classroom.sseConnecting}
-        </p>
+        <div className="flex items-center gap-4">
+          <LocaleSwitcher />
+          <p className="text-xs text-[var(--muted)]" role="status">
+            {sseStatus === 'live'
+              ? t('sseLive')
+              : sseStatus === 'reconnecting'
+                ? t('sseReconnecting')
+                : t('sseConnecting')}
+          </p>
+        </div>
       </div>
 
       <h1 className="mt-6 max-w-3xl text-3xl leading-tight md:text-4xl">
-        {copy.classroom.title}
+        {t('title')}
       </h1>
       <p className="mt-2 text-[var(--muted)]">{goalTitle}</p>
 

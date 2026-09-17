@@ -10,7 +10,11 @@ from app.domain.badge.models import BADGE_BY_CODE, BADGE_CATALOG, BadgeAwardReco
 
 class BadgeService:
     def __init__(self, store: BadgeStore | None = None) -> None:
-        self._store = store or get_badge_store()
+        self._store_override = store
+
+    @property
+    def _store(self) -> BadgeStore:
+        return self._store_override if self._store_override is not None else get_badge_store()
 
     def list_badges_for_user(self, user_id: str) -> dict[str, Any]:
         earned = self._store.list_for_user(user_id)

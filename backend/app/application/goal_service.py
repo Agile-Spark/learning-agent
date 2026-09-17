@@ -157,7 +157,13 @@ class GoalService:
     """Application service for learning goals."""
 
     def __init__(self, store: GoalStore | None = None) -> None:
-        self._store = store or get_goal_store()
+        # Optional inject for tests; otherwise always resolve the current global store
+        # (survives init_goal_store / lifespan Memory↔Postgres swaps).
+        self._store_override = store
+
+    @property
+    def _store(self) -> GoalStore:
+        return self._store_override if self._store_override is not None else get_goal_store()
 
     def create_draft(
         self,

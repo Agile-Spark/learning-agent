@@ -133,8 +133,20 @@ class MasteryService:
         unit: MasteryProjectionUnit | None = None,
         evidence_store: EvidenceStore | None = None,
     ) -> None:
-        self._unit = unit or get_mastery_unit()
-        self._candidates = evidence_store or get_evidence_store()
+        self._unit_override = unit
+        self._candidates_override = evidence_store
+
+    @property
+    def _unit(self) -> MasteryProjectionUnit:
+        return self._unit_override if self._unit_override is not None else get_mastery_unit()
+
+    @property
+    def _candidates(self) -> EvidenceStore:
+        return (
+            self._candidates_override
+            if self._candidates_override is not None
+            else get_evidence_store()
+        )
 
     @property
     def unit(self) -> MasteryProjectionUnit:

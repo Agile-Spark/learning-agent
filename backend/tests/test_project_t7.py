@@ -38,13 +38,16 @@ from app.domain.project.models import (
     STATUS_PASSED,
 )
 from app.main import create_app
+from tests.helpers.auth import login_as
 
 
 @pytest.fixture()
 def client() -> Iterator[TestClient]:
     get_settings.cache_clear()
     os.environ.setdefault("APP_ENV", "development")
+    os.environ["PERSISTENCE_STRICT"] = "false"
     os.environ.pop("REDIS_URL", None)
+    os.environ.pop("DATABASE_URL", None)
     get_settings.cache_clear()
     reset_session_store_for_tests(MemorySessionStore())
     reset_user_store_for_tests()
@@ -71,15 +74,7 @@ def client() -> Iterator[TestClient]:
 
 
 def _login(client: TestClient, user_id: str = "usr_t7") -> str:
-    resp = client.post(
-        "/api/v1/auth/dev/login",
-        json={"user_id": user_id, "display_name": "T7"},
-    )
-    assert resp.status_code == 200
-    settings = get_settings()
-    csrf = client.cookies.get(settings.csrf_cookie_name)
-    assert csrf
-    return csrf
+    return login_as(client, user_id=user_id)
 
 
 def _idem_key() -> str:

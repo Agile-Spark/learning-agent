@@ -171,7 +171,27 @@ class GoalStore:
             del self._idempotency[k]
 
 
-_goal_store = GoalStore()
+_goal_store: GoalStore = GoalStore()
+_goal_store_backend: str = "memory"
+
+
+def get_goal_store_backend() -> str:
+    return _goal_store_backend
+
+
+def init_goal_store(*, database_url: str | None) -> GoalStore:
+    global _goal_store, _goal_store_backend
+    from app.adapters.db.engine import get_session_factory
+    from app.adapters.db.pg_stores import SqlAlchemyGoalStore
+
+    if database_url and get_session_factory() is not None:
+        _goal_store = SqlAlchemyGoalStore()  # type: ignore[assignment]
+        _goal_store_backend = "postgres"
+        return _goal_store
+    if _goal_store_backend != "memory":
+        _goal_store = GoalStore()
+    _goal_store_backend = "memory"
+    return _goal_store
 
 
 def get_goal_store() -> GoalStore:
@@ -179,6 +199,10 @@ def get_goal_store() -> GoalStore:
 
 
 def reset_goal_store_for_tests() -> GoalStore:
+    global _goal_store, _goal_store_backend
+    if _goal_store_backend != "memory":
+        _goal_store = GoalStore()
+        _goal_store_backend = "memory"
     _goal_store.clear()
     return _goal_store
 

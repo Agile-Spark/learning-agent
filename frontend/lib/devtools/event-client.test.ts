@@ -15,13 +15,11 @@ describe('learningAgentDevtools EventClient', () => {
     );
 
     learningAgentDevtools.emit('runtime-action', {
-      action: 'dev-login',
+      action: 'login',
       at: '2026-09-16T00:00:00.000Z',
     });
 
-    expect(seen).toEqual([
-      { action: 'dev-login', at: '2026-09-16T00:00:00.000Z' },
-    ]);
+    expect(seen).toEqual([{ action: 'login', at: '2026-09-16T00:00:00.000Z' }]);
     off();
   });
 });

@@ -12,8 +12,13 @@ from starlette.responses import Response as StarletteResponse
 
 from app.core.config import Settings, get_settings
 from app.core.errors import AppError
-from app.core.session import SessionRecord, SessionStore, get_session_store
-from app.core.users import UserRecord, UserStore, get_user_store
+from app.core.session import (
+    SessionRecord,
+    SessionStore,
+    SessionStoreUnavailableError,
+    get_session_store,
+)
+from app.core.users import UserRecord, UserRepository, get_user_store
 
 CSRF_HEADER = "X-CSRF-Token"
 SameSite = Literal["lax", "strict", "none"]
@@ -58,7 +63,10 @@ def create_session(
         revoked=False,
         csrf_secret=new_csrf_secret(),
     )
-    session_store.put(session)
+    try:
+        session_store.put(session)
+    except SessionStoreUnavailableError:
+        raise
     return session
 
 
@@ -117,11 +125,18 @@ def _load_principal(
     *,
     session_id: str | None,
     store: SessionStore,
-    users: UserStore,
+    users: UserRepository,
 ) -> Principal | None:
     if not session_id:
         return None
-    session = store.get(session_id)
+    try:
+        session = store.get(session_id)
+    except SessionStoreUnavailableError as exc:
+        raise AppError(
+            code="REDIS_UNAVAILABLE",
+            message="Session store unavailable",
+            status_code=503,
+        ) from exc
     if session is None:
         return None
     user = users.get(session.user_id)

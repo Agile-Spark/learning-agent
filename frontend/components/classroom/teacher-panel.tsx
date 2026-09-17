@@ -1,8 +1,7 @@
 'use client';
 
-import { copy } from '@/lib/i18n';
+import { useTranslations } from 'next-intl';
 import {
-  type ClassroomIntensity,
   type ClassroomPhase,
   isPrimaryClassroomPhase,
   normalizeIntensity,
@@ -16,20 +15,6 @@ type Props = {
   helpPendingRetest?: boolean | null;
 };
 
-function phaseLabel(phase: ClassroomPhase): string {
-  if (isPrimaryClassroomPhase(phase)) {
-    return copy.classroom.phase[phase];
-  }
-  return copy.classroom.phaseOther(phase);
-}
-
-function intensityLabel(intensity: ClassroomIntensity | null): string {
-  if (!intensity) {
-    return copy.classroom.intensityUnknown;
-  }
-  return copy.classroom.intensity[intensity];
-}
-
 export function TeacherPanel({
   phase,
   intensity,
@@ -37,50 +22,54 @@ export function TeacherPanel({
   currentNodeId,
   helpPendingRetest,
 }: Props) {
+  const t = useTranslations('classroom');
+  const brand = useTranslations();
   const normalized = normalizeIntensity(intensity);
+
+  const phaseText = isPrimaryClassroomPhase(phase)
+    ? t(`phase.${phase}` as 'phase.TEACHING')
+    : t('phaseOther', { phase });
+
+  const intensityText = normalized
+    ? t(`intensity.${normalized}` as 'intensity.explain')
+    : t('intensityUnknown');
 
   return (
     <aside
       className="flex flex-col gap-4 rounded-3xl bg-white p-6 shadow-sm"
-      aria-label={copy.classroom.teacherRegion}
+      aria-label={t('teacherRegion')}
     >
       <div className="flex items-center gap-4">
         <div
           className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-[var(--accent)]/15 text-2xl text-[var(--accent)]"
           aria-hidden
         >
-          学
+          {brand('brand').slice(0, 1)}
         </div>
         <div>
-          <h2 className="text-xl">{copy.classroom.teacherTitle}</h2>
-          <p className="mt-1 text-sm text-[var(--muted)]">
-            {copy.classroom.teacherHint}
-          </p>
+          <h2 className="text-xl">{t('teacherTitle')}</h2>
+          <p className="mt-1 text-sm text-[var(--muted)]">{t('teacherHint')}</p>
         </div>
       </div>
 
       <dl className="grid grid-cols-2 gap-3 text-sm">
         <div>
-          <dt className="text-[var(--muted)]">{copy.classroom.phaseLabel}</dt>
-          <dd className="mt-1 font-medium">{phaseLabel(phase)}</dd>
+          <dt className="text-[var(--muted)]">{t('phaseLabel')}</dt>
+          <dd className="mt-1 font-medium">{phaseText}</dd>
         </div>
         <div>
-          <dt className="text-[var(--muted)]">
-            {copy.classroom.intensityLabel}
-          </dt>
-          <dd className="mt-1 font-medium">{intensityLabel(normalized)}</dd>
+          <dt className="text-[var(--muted)]">{t('intensityLabel')}</dt>
+          <dd className="mt-1 font-medium">{intensityText}</dd>
         </div>
         {scriptLevel ? (
           <div>
-            <dt className="text-[var(--muted)]">
-              {copy.classroom.scriptLevelLabel}
-            </dt>
+            <dt className="text-[var(--muted)]">{t('scriptLevelLabel')}</dt>
             <dd className="mt-1 font-medium">{scriptLevel}</dd>
           </div>
         ) : null}
         {currentNodeId ? (
           <div>
-            <dt className="text-[var(--muted)]">{copy.classroom.nodeLabel}</dt>
+            <dt className="text-[var(--muted)]">{t('nodeLabel')}</dt>
             <dd className="mt-1 truncate font-medium" title={currentNodeId}>
               {currentNodeId}
             </dd>
@@ -93,7 +82,7 @@ export function TeacherPanel({
           className="rounded-2xl bg-[var(--accent)]/10 px-3 py-2 text-sm"
           role="status"
         >
-          {copy.classroom.helpPendingHint}
+          {t('helpPendingHint')}
         </p>
       ) : null}
     </aside>

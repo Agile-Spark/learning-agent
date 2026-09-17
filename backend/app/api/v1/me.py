@@ -52,6 +52,12 @@ PROFILE_ERROR_RESPONSES: dict[int | str, dict[str, Any]] = {
             "(`STATE_TRANSITION_DENIED`)."
         ),
     },
+    503: {
+        "model": ErrorResponse,
+        "description": (
+            "Live ModelGateway missing config (`MODEL_CONFIG_MISSING`)."
+        ),
+    },
 }
 
 
@@ -129,7 +135,7 @@ def put_me_profile_role(
     summary="Profile chat turn",
     description=(
         "Appends one intake turn. Without a role → 422 ROLE_REQUIRED. "
-        "T1.2 returns a mock assistant template (no live LLM)."
+        "Uses ModelGateway (MODE=fake in CI; live requires MODEL_*)."
     ),
 )
 def post_me_profile_chat_turn(
