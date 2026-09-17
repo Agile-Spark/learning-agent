@@ -5,6 +5,7 @@
 ## 目录结构
 
 - `agents/`：可由 Cursor Task 调度的研发角色，每个角色一个 Markdown 文件。
+- `commands/`：斜杠命令（Agent 输入 `/` 选用）；见下方「斜杠命令」。
 - `hooks/`：后端与前端质量检查脚本。
 - `hooks.json`：Cursor 生命周期 Hook 配置。
 - `rules/`：角色协作、质量门禁与**需求文档生命周期**规则。
@@ -36,6 +37,14 @@
 | 云舟 | DevOps/SRE 工程师 | `agents/yunzhou-devops-sre.md` |
 | 镇岳 | 安全工程师 | `agents/zhenyue-security-engineer.md` |
 
+## 斜杠命令
+
+| 命令 | 文件 | 作用 |
+| --- | --- | --- |
+| `/beichen` | `commands/beichen.md` | 唤起北辰进入**需求采集**（反复沟通至用户明确结束；不自动进评审/开发） |
+
+在 Agent 对话框输入 `/` 即可选用。命令后可跟一句话作为需求起点，例如：`/beichen 下轮做课堂 reply 上下文`。
+
 ## Hook 映射
 
 | Codex 事件 | Cursor 事件 | 行为 |
@@ -45,9 +54,10 @@
 
 ## 使用原则
 
-1. 先由北辰澄清目标、范围和验收标准，再进入设计和技术方案阶段；新需求按 `docs/initiatives/MVP-x.y/` 开目录（见 `rules/docs-requirements-lifecycle.mdc`）。
-2. 设计、架构和安全结论必须写入文档（baseline 或当前 initiative），不能只留在对话上下文中。
-3. 开发角色先读取 `docs/baseline/` 与当前 initiative，再实现代码并完成自测。
-4. 明镜给出独立测试结论，北辰负责产品验收与 `DELIVERY.md` 收口，云舟负责发布与运行观察。
-5. Hook 负责确定性检查；主观评审由对应 Agent 完成。
-6. 版本收口后过程件迁入 `docs/releases/MVP-x.y/`，开放项回写 `docs/baseline/architecture/OPEN-ITEMS.md`。
+1. 北辰做需求收集时须与用户反复沟通，**仅当用户明确结束收集**后进入评审；评审汇总后须再问用户意见，有意见则重评，**仅当用户明确通过**后进入设计/技术方案（见 `agents/beichen-product-manager.md`）。
+2. 新需求按 `docs/initiatives/MVP-x.y/` 开目录（见 `rules/docs-requirements-lifecycle.mdc`）。
+3. 设计、架构和安全结论必须写入文档（baseline 或当前 initiative），不能只留在对话上下文中。
+4. 开发角色先读取 `docs/baseline/` 与当前 initiative，再实现代码并完成自测。
+5. 明镜给出独立测试结论，北辰负责产品验收与 `DELIVERY.md` 收口，云舟负责发布与运行观察。
+6. Hook 负责确定性检查；主观评审由对应 Agent 完成。
+7. 版本收口后过程件迁入 `docs/releases/MVP-x.y/`，开放项回写 `docs/baseline/architecture/OPEN-ITEMS.md`。

@@ -6,8 +6,9 @@
 
 ## 阶段调度
 
-- 需求阶段：调用 `beichen-product-manager`，必要时并行调用 `liuguang-interaction-designer` 和 `danqing-ui-designer`。
-- 技术设计阶段：调用 `qiongding-software-architect`，涉及 Agent、部署或安全时同时调用 `lingshu-ai-engineer`、`yunzhou-devops-sre`、`zhenyue-security-engineer`。
+- 需求收集：仅调用 `beichen-product-manager`；须与用户反复沟通，**仅当用户明确结束收集**后才进入评审（见北辰 agent 硬限制）。此阶段不调度流光/丹青/穹顶/实现角色。
+- 需求评审：北辰组织相关角色评审；汇总后**必须询问用户意见**；有意见则改稿并重新评审；**仅当用户明确告知通过**后，方可进入技术设计 / 开发准入。
+- 技术设计阶段：调用 `qiongding-software-architect`，涉及 Agent、部署或安全时同时调用 `lingshu-ai-engineer`、`yunzhou-devops-sre`、`zhenyue-security-engineer`（前提：用户已通过需求评审）。
 - 后端实现阶段：调用 `xuanwu-backend-engineer`，完成后调用 `mingjing-test-engineer`。
 - 前端实现阶段：调用 `zhimeng-frontend-engineer`，完成后调用 `mingjing-test-engineer`。
 - 发布阶段：调用 `mingjing-test-engineer`、`zhenyue-security-engineer` 和 `yunzhou-devops-sre`，最后由 `beichen-product-manager` 验收。

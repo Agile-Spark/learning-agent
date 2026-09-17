@@ -49,6 +49,9 @@ alwaysApply: true
 ## 新开一轮检查清单
 
 1. 复制 `_template/` → `docs/initiatives/MVP-x.y/`
-2. 填写 `STATUS.md`（目标一句话、状态、负责人）
-3. 评审通过后 `in_progress`，增量回写 baseline
-4. 收口：DELIVERY + commit 指针 + OPEN-ITEMS → 迁入 `releases/MVP-x.y/` → 删除或清空该 initiative
+2. 填写 `STATUS.md`（目标一句话、状态、负责人）；需求收集期保持 `draft`，北辰与用户反复沟通
+3. **用户明确结束收集** → 进入评审（`in_review`）；各角色评审后北辰须征求用户意见；用户有意见则改稿并重评
+4. **用户明确告知评审通过** → `in_progress`，增量回写 baseline，再进入技术设计/实现
+5. 收口：DELIVERY + commit 指针 + OPEN-ITEMS → 迁入 `releases/MVP-x.y/` → 删除或清空该 initiative
+
+> 门禁细则见 `.cursor/agents/beichen-product-manager.md`「用户门禁」；主会话与北辰均不得自行跳过。
