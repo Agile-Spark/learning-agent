@@ -52,6 +52,10 @@ class ProfileStore:
             self._profiles[record.user_id] = stored
             return self._copy(stored)
 
+    def delete_for_user(self, user_id: str) -> bool:
+        with self._lock:
+            return self._profiles.pop(user_id, None) is not None
+
     def clear(self) -> None:
         with self._lock:
             self._profiles.clear()

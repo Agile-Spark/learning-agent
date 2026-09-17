@@ -206,13 +206,14 @@ def test_practice_pass_writes_can_do_evidence_candidate(client: TestClient) -> N
             }
         },
     )
-    assert run.status_code == 200
+    assert run.status_code == 202
     body = run.json()
     assert body["status"] == "succeeded"
     assert body["event_type"] == "practice.sandbox_result_recorded"
     assert body["verdict"]["passed"] is True
     assert body["evidence_candidate_id"]
     assert body["mastery_updated"] is False
+    assert body["skip_allowed"] is False
     assert body["evidence_candidate"]["status"] == "provisional"
     assert body["evidence_candidate"]["layer"] == "can_do"
     assert body["evidence_candidate"]["mastered"] is False
@@ -224,6 +225,7 @@ def test_practice_pass_writes_can_do_evidence_candidate(client: TestClient) -> N
 
     events = get_practice_store().list_events()
     assert any(e.get("event_type") == "practice.sandbox_result_recorded" for e in events)
+    assert any(e.get("event_type") == "sandbox_run_updated" for e in events)
 
 
 def test_practice_fail_no_can_do_evidence_no_mastery(client: TestClient) -> None:
@@ -256,7 +258,7 @@ def test_practice_fail_no_can_do_evidence_no_mastery(client: TestClient) -> None
             },
         },
     )
-    assert run.status_code == 200
+    assert run.status_code == 202
     body = run.json()
     assert body["status"] == "failed"
     assert body["event_type"] == "practice.failed_no_mastery"
@@ -292,6 +294,7 @@ def test_practice_get_run_roundtrip(client: TestClient) -> None:
         },
     )
     run_id = run.json()["id"]
+    assert run.status_code == 202
     got = client.get(f"/api/v1/practices/{practice_id}/runs/{run_id}")
     assert got.status_code == 200
     assert got.json()["id"] == run_id

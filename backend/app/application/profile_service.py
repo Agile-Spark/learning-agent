@@ -7,6 +7,7 @@ import secrets
 from dataclasses import dataclass
 from typing import Any, Literal
 
+from app.core.data_rights import assert_user_writes_allowed
 from app.core.errors import AppError
 from app.core.profiles import ProfileRecord, ProfileStore, get_profile_store
 
@@ -83,6 +84,7 @@ class ProfileService:
         preset: str,
         custom_label: str | None = None,
     ) -> ProfileRecord:
+        assert_user_writes_allowed(user_id)
         if preset not in VALID_PRESETS:
             raise AppError(
                 code="VALIDATION_ERROR",
@@ -156,6 +158,7 @@ class ProfileService:
         return self._store.put(record)
 
     def append_chat_turn(self, user_id: str, message: str) -> ChatTurnResult:
+        assert_user_writes_allowed(user_id)
         text = message.strip()
         if not text:
             raise AppError(
@@ -201,6 +204,7 @@ class ProfileService:
         )
 
     def regenerate(self, user_id: str) -> RegenerateResult:
+        assert_user_writes_allowed(user_id)
         record = self._store.get_or_empty(user_id)
         if not record.role:
             raise role_required()

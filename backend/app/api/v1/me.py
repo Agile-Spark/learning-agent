@@ -1,4 +1,4 @@
-"""Current-user profile routes (T1.1 /me + points; T1.2 profile role + chat)."""
+"""Current-user profile routes (T1.1 /me + points; T1.2 profile; T5.3 mastery)."""
 
 from __future__ import annotations
 
@@ -7,6 +7,10 @@ from typing import Any
 from fastapi import APIRouter, Depends
 
 from app.api.v1.schemas import (
+    BadgesResponse,
+    MasteryDimensionFlags,
+    MasteryMapResponse,
+    MasteryNodeItem,
     MeResponse,
     PointsResponse,
     ProfileChatModelMeta,
@@ -17,6 +21,8 @@ from app.api.v1.schemas import (
     ProfileResponse,
     ProfileRolePutRequest,
 )
+from app.application.badge_service import BadgeService, get_badge_service
+from app.application.mastery_service import MasteryService, get_mastery_service
 from app.application.profile_service import (
     ProfileService,
     get_profile_service,
@@ -25,6 +31,11 @@ from app.application.profile_service import (
 from app.core.auth import Principal, require_user
 from app.core.errors import OPENAPI_ERROR_RESPONSES, ErrorResponse
 from app.core.users import get_user_store
+from app.domain.mastery.models import (
+    ADVISORY_PROVISIONAL,
+    ALGORITHM_STATE,
+    ALGORITHM_VERSION,
+)
 
 router = APIRouter(tags=["me"])
 
@@ -179,3 +190,68 @@ def post_me_profile_regenerate(
 def get_me_points(principal: Principal = Depends(require_user)) -> PointsResponse:
     _ = principal
     return PointsResponse(earned=0, remaining=0, currency="points")
+
+
+@router.get(
+    "/me/badges",
+    response_model=BadgesResponse,
+    responses=OPENAPI_ERROR_RESPONSES,
+    summary="Badges (earned + catalog)",
+    description=(
+        "T7.2 badge_award projection plus unlockable catalog (交互 5.0). "
+        "Semantics are stage/course completion only — never 「已掌握可跳过」."
+    ),
+)
+def get_me_badges(
+    principal: Principal = Depends(require_user),
+    service: BadgeService = Depends(get_badge_service),
+) -> BadgesResponse:
+    payload = service.list_badges_for_user(principal.user_id)
+    return BadgesResponse.model_validate(payload)
+
+
+@router.get(
+    "/me/mastery",
+    response_model=MasteryMapResponse,
+    responses=OPENAPI_ERROR_RESPONSES,
+    summary="Capability map projection (frozen)",
+    description=(
+        "T5.3 read-only node_mastery projection (algorithm_state=frozen). "
+        "Authoritative mastered only via three-layer AND; score is display-only. "
+        "skip_allowed is always false. Display uses 「已达标（可复习）」 never "
+        "「已掌握可跳过」."
+    ),
+)
+def get_me_mastery(
+    principal: Principal = Depends(require_user),
+    service: MasteryService = Depends(get_mastery_service),
+) -> MasteryMapResponse:
+    items: list[MasteryNodeItem] = []
+    for proj in service.list_projections(principal.user_id):
+        dims = proj.dimensions
+        items.append(
+            MasteryNodeItem(
+                node_id=proj.node_id,
+                status=proj.status,
+                display_status=proj.display_status,
+                dimensions=MasteryDimensionFlags(
+                    can_do=bool(dims.get("can_do")),
+                    can_explain=bool(dims.get("can_explain")),
+                    can_transfer=bool(dims.get("can_transfer")),
+                ),
+                score=proj.score,
+                algorithm_version=proj.algorithm_version,
+                algorithm_state=proj.algorithm_state,
+                version=proj.version,
+                mastered=proj.mastered,
+                skip_allowed=False,
+                layers_met=list(proj.layers_met),
+                advisory=ADVISORY_PROVISIONAL,
+            )
+        )
+    return MasteryMapResponse(
+        items=items,
+        algorithm_version=ALGORITHM_VERSION,
+        algorithm_state=ALGORITHM_STATE,
+        advisory=ADVISORY_PROVISIONAL,
+    )

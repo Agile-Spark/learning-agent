@@ -479,6 +479,125 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/me/badges:
+    get:
+      tags:
+      - me
+      summary: Badges (earned + catalog)
+      description: T7.2 badge_award projection plus unlockable catalog (交互 5.0). Semantics
+        are stage/course completion only — never 「已掌握可跳过」.
+      operationId: get_me_badges_api_v1_me_badges_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BadgesResponse'
+        '401':
+          description: Unauthenticated (`UNAUTHENTICATED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden (`FORBIDDEN`) or CSRF validation failed (`CSRF_FAILED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Not found or not visible to subject (`NOT_FOUND`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Version conflict (`VERSION_CONFLICT`) or idempotency conflict
+            (`IDEMPOTENCY_CONFLICT`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: State transition denied (`STATE_TRANSITION_DENIED`) or learner
+            role missing (`ROLE_REQUIRED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Rate limited (`RATE_LIMITED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '501':
+          description: Contract stub not implemented (`NOT_IMPLEMENTED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/me/mastery:
+    get:
+      tags:
+      - me
+      summary: Capability map projection (frozen)
+      description: T5.3 read-only node_mastery projection (algorithm_state=frozen).
+        Authoritative mastered only via three-layer AND; score is display-only. skip_allowed
+        is always false. Display uses 「已达标（可复习）」 never 「已掌握可跳过」.
+      operationId: get_me_mastery_api_v1_me_mastery_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MasteryMapResponse'
+        '401':
+          description: Unauthenticated (`UNAUTHENTICATED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden (`FORBIDDEN`) or CSRF validation failed (`CSRF_FAILED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Not found or not visible to subject (`NOT_FOUND`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Version conflict (`VERSION_CONFLICT`) or idempotency conflict
+            (`IDEMPOTENCY_CONFLICT`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: State transition denied (`STATE_TRANSITION_DENIED`) or learner
+            role missing (`ROLE_REQUIRED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Rate limited (`RATE_LIMITED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '501':
+          description: Contract stub not implemented (`NOT_IMPLEMENTED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /api/v1/goals:
     get:
       tags:
@@ -1766,14 +1885,98 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/me/practices:
+    get:
+      tags:
+      - practices
+      - practices
+      - me
+      summary: List my practice sessions
+      description: Cursor-paginated practice records for the authenticated subject
+        (newest first). Cross-user isolation via owner filter.
+      operationId: list_my_practices_api_v1_me_practices_get
+      parameters:
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          default: 20
+          title: Limit
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Cursor
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PracticeListResponse'
+        '401':
+          description: Unauthenticated (`UNAUTHENTICATED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden (`FORBIDDEN`) or CSRF validation failed (`CSRF_FAILED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Not found or not visible to subject (`NOT_FOUND`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Idempotency conflict (`IDEMPOTENCY_CONFLICT`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: State transition denied (`STATE_TRANSITION_DENIED`) or learner
+            role missing (`ROLE_REQUIRED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Rate limited (`RATE_LIMITED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '501':
+          description: Contract stub not implemented (`NOT_IMPLEMENTED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '400':
+          description: Validation failed (`VALIDATION_ERROR`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /api/v1/practices:
     post:
       tags:
       - practices
       summary: Create practice session
       description: Creates a practice session optionally linked to goal/node/thread.
-        Requires Idempotency-Key and CSRF. Real sandbox isolation is T6; T5.1 records
-        mock rule/sandbox results via POST .../runs.
+        Requires Idempotency-Key and CSRF. Real sandbox isolation is T6.1; T6.2 uses
+        mock sandbox via POST .../runs (202).
       operationId: create_practice_api_v1_practices_post
       parameters:
       - name: Idempotency-Key
@@ -1918,17 +2121,104 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/practices/{practice_id}/code:
+    put:
+      tags:
+      - practices
+      summary: Save immutable code snapshot
+      description: Creates an immutable code_snapshot (object_key / checksum / language).
+        Content is held in-process for T6.2 (not real object storage). Requires Idempotency-Key
+        and CSRF.
+      operationId: put_practice_code_api_v1_practices__practice_id__code_put
+      parameters:
+      - name: practice_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Practice Id
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          description: UUID idempotency key required for write operations.
+          examples:
+          - 550e8400-e29b-41d4-a716-446655440000
+          title: Idempotency-Key
+        description: UUID idempotency key required for write operations.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PracticeCodePutRequest'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PracticeCodeSnapshotResponse'
+        '401':
+          description: Unauthenticated (`UNAUTHENTICATED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden (`FORBIDDEN`) or CSRF validation failed (`CSRF_FAILED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Not found or not visible to subject (`NOT_FOUND`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Idempotency conflict (`IDEMPOTENCY_CONFLICT`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: State transition denied (`STATE_TRANSITION_DENIED`) or learner
+            role missing (`ROLE_REQUIRED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Rate limited (`RATE_LIMITED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '501':
+          description: Contract stub not implemented (`NOT_IMPLEMENTED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '400':
+          description: Validation failed (`VALIDATION_ERROR`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /api/v1/practices/{practice_id}/runs:
     post:
       tags:
       - practices
-      summary: Record sandbox / rule result
-      description: 'Accepts mock sandbox test results (or expected_output / option_choice)
-        and runs the can_do rule engine. On pass: emits `practice.sandbox_result_recorded`
-        and a provisional can_do evidence candidate. On fail: `practice.failed_no_mastery`
-        with no can_do evidence and no mastery write. Model suggestions cannot override
-        rule failure (`RULE_PRIORITY_CAN_DO`). Requires Idempotency-Key + CSRF.'
-      operationId: record_practice_run_api_v1_practices__practice_id__runs_post
+      summary: Submit sandbox run
+      description: 'Accepts a run → **202** + ``run_id``. Mock sandbox advances queued→running→terminal
+        synchronously (T6.2; real worker → T6.1). On pass: ``practice.sandbox_result_recorded``
+        + provisional can_do candidate. On fail/timeout: ``practice.failed_no_mastery``.
+        Model cannot override rule failure. Requires Idempotency-Key + CSRF.'
+      operationId: submit_practice_run_api_v1_practices__practice_id__runs_post
       parameters:
       - name: practice_id
         in: path
@@ -1953,8 +2243,8 @@ paths:
             schema:
               $ref: '#/components/schemas/PracticeRunRequest'
       responses:
-        '200':
-          description: Successful Response
+        '202':
+          description: Run accepted; poll GET .../runs/{run_id}.
           content:
             application/json:
               schema:
@@ -2012,8 +2302,8 @@ paths:
     get:
       tags:
       - practices
-      summary: Get sandbox / rule run
-      description: Fetch a recorded run. Cross-user → 404.
+      summary: Get sandbox run
+      description: Poll run status / result. Cross-user → 404.
       operationId: get_practice_run_api_v1_practices__practice_id__runs__run_id__get
       parameters:
       - name: practice_id
@@ -2084,14 +2374,343 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/goals/{goal_id}/project:
+    get:
+      tags:
+      - project
+      summary: Get completion project stages
+      description: Returns the completion project bound to an active goal (locked
+        course_version). Stages come from the v0 template (draft delivery → acceptance).
+        Cross-user → 404.
+      operationId: get_goal_project_api_v1_goals__goal_id__project_get
+      parameters:
+      - name: goal_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Goal Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectResponse'
+        '401':
+          description: Unauthenticated (`UNAUTHENTICATED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden (`FORBIDDEN`) or CSRF validation failed (`CSRF_FAILED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Not found or not visible to subject (`NOT_FOUND`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Idempotency conflict (`IDEMPOTENCY_CONFLICT`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Goal not confirmed (`GOAL_NOT_CONFIRMED`) or stage not available
+            (`STATE_TRANSITION_DENIED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Rate limited (`RATE_LIMITED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '501':
+          description: Contract stub not implemented (`NOT_IMPLEMENTED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '400':
+          description: Validation / acceptance failed (`VALIDATION_ERROR`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/goals/{goal_id}/project/stages/{stage_id}/submit:
+    post:
+      tags:
+      - project
+      summary: Submit project stage acceptance
+      description: 'Submit artifact refs + checklist for stage acceptance. Deterministic
+        rules (no untrusted code). On pass: `project_stage.completed` then optional
+        `badge.awarded`. Requires CSRF + Idempotency-Key. Cross-user → 404.'
+      operationId: submit_project_stage_api_v1_goals__goal_id__project_stages__stage_id__submit_post
+      parameters:
+      - name: goal_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Goal Id
+      - name: stage_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Stage Id
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          description: UUID idempotency key required for write operations.
+          examples:
+          - 550e8400-e29b-41d4-a716-446655440000
+          title: Idempotency-Key
+        description: UUID idempotency key required for write operations.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProjectStageSubmitRequest'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectStageSubmitResponse'
+        '401':
+          description: Unauthenticated (`UNAUTHENTICATED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden (`FORBIDDEN`) or CSRF validation failed (`CSRF_FAILED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Not found or not visible to subject (`NOT_FOUND`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Idempotency conflict (`IDEMPOTENCY_CONFLICT`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Goal not confirmed (`GOAL_NOT_CONFIRMED`) or stage not available
+            (`STATE_TRANSITION_DENIED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Rate limited (`RATE_LIMITED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '501':
+          description: Contract stub not implemented (`NOT_IMPLEMENTED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '400':
+          description: Validation / acceptance failed (`VALIDATION_ERROR`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/me/export:
+    post:
+      tags:
+      - data_rights
+      summary: Request user data export
+      description: Creates an async export request (process-local simulation). Returns
+        202 with progress fields. Package omits secrets/session tokens. Requires CSRF
+        + Idempotency-Key. Download via authenticated GET /me/data-requests/{id}/download
+        (short TTL; no long-lived token in URL).
+      operationId: create_export_api_v1_me_export_post
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          description: UUID idempotency key required for write operations.
+          examples:
+          - 550e8400-e29b-41d4-a716-446655440000
+          title: Idempotency-Key
+        description: UUID idempotency key required for write operations.
+      responses:
+        '202':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DataRequestResponse'
+        '401':
+          description: Unauthenticated (`UNAUTHENTICATED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden (`FORBIDDEN`) or CSRF validation failed (`CSRF_FAILED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Not found or not visible to subject (`NOT_FOUND`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Idempotency conflict (`IDEMPOTENCY_CONFLICT`) or deletion freeze
+            (`DELETION_IN_PROGRESS`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: State transition denied (`STATE_TRANSITION_DENIED`) or learner
+            role missing (`ROLE_REQUIRED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Rate limited (`RATE_LIMITED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '501':
+          description: Contract stub not implemented (`NOT_IMPLEMENTED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '400':
+          description: Validation failed (`VALIDATION_ERROR`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/me/deletion:
+    post:
+      tags:
+      - data_rights
+      summary: Request account deletion
+      description: 'Secondary confirmation required (`confirm: DELETE`). Sets DELETION_IN_PROGRESS
+        and freezes learner write paths. Process-local purge of in-memory stores;
+        emits deletion.completed with minimal audit proof (no payload原文). Product
+        SLA: main system usually terminal within 72h; backups/vendor copies not instant.
+        Requires CSRF + Idempotency-Key.'
+      operationId: create_deletion_api_v1_me_deletion_post
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          description: UUID idempotency key required for write operations.
+          examples:
+          - 550e8400-e29b-41d4-a716-446655440000
+          title: Idempotency-Key
+        description: UUID idempotency key required for write operations.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeletionCreateRequest'
+      responses:
+        '202':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DataRequestResponse'
+        '401':
+          description: Unauthenticated (`UNAUTHENTICATED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden (`FORBIDDEN`) or CSRF validation failed (`CSRF_FAILED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Not found or not visible to subject (`NOT_FOUND`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Idempotency conflict (`IDEMPOTENCY_CONFLICT`) or deletion freeze
+            (`DELETION_IN_PROGRESS`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: State transition denied (`STATE_TRANSITION_DENIED`) or learner
+            role missing (`ROLE_REQUIRED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Rate limited (`RATE_LIMITED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '501':
+          description: Contract stub not implemented (`NOT_IMPLEMENTED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '400':
+          description: Validation failed (`VALIDATION_ERROR`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /api/v1/me/data-requests/{request_id}:
     get:
       tags:
       - data_rights
       summary: Get data-rights request status
-      description: 'Representative data-rights path. Deletion product copy: main system
-        usually reaches terminal state within 72h; backups/vendor copies not instant
-        (北辰决议).'
+      description: 'Owner-scoped progress for export or deletion. Cross-user → 404.
+        Deletion product copy: main system usually reaches terminal state within 72h;
+        backups/vendor copies not instant (北辰决议). MVP storage_mode=process_local_simulation.'
       operationId: get_data_request_api_v1_me_data_requests__request_id__get
       parameters:
       - name: request_id
@@ -2135,6 +2754,70 @@ paths:
         '422':
           description: State transition denied (`STATE_TRANSITION_DENIED`) or learner
             role missing (`ROLE_REQUIRED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Rate limited (`RATE_LIMITED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '501':
+          description: Contract stub not implemented (`NOT_IMPLEMENTED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/me/data-requests/{request_id}/download:
+    get:
+      tags:
+      - data_rights
+      summary: Download export package (authenticated)
+      description: Requires authenticated session cookie + owner match. Cross-user
+        → 404 (no existence leak). Short TTL (config ≤15m). Expired → 404. Must not
+        embed long-lived session tokens in the URL.
+      operationId: download_data_request_api_v1_me_data_requests__request_id__download_get
+      parameters:
+      - name: request_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Request Id
+      responses:
+        '200':
+          description: Export package bytes (application/json).
+          content:
+            application/json: {}
+        '401':
+          description: Unauthenticated (`UNAUTHENTICATED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden (`FORBIDDEN`) or CSRF validation failed (`CSRF_FAILED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Not found or not visible to subject (`NOT_FOUND`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Version conflict (`VERSION_CONFLICT`) or idempotency conflict
+            (`IDEMPOTENCY_CONFLICT`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Export not ready (`STATE_TRANSITION_DENIED`).
           content:
             application/json:
               schema:
@@ -2242,6 +2925,111 @@ components:
       - verdict
       - score
       title: AnswerResult
+    BadgeCatalogItem:
+      properties:
+        badge_code:
+          type: string
+          title: Badge Code
+        title:
+          type: string
+          title: Title
+        description:
+          type: string
+          title: Description
+        kind:
+          type: string
+          title: Kind
+        unlock_hint:
+          type: string
+          title: Unlock Hint
+        unlocked:
+          type: boolean
+          title: Unlocked
+          default: false
+      type: object
+      required:
+      - badge_code
+      - title
+      - description
+      - kind
+      - unlock_hint
+      title: BadgeCatalogItem
+      description: Catalog row for GET /me/badges (earned + pending unlock).
+    BadgeEarnedItem:
+      properties:
+        id:
+          type: string
+          title: Id
+        badge_code:
+          type: string
+          title: Badge Code
+        title:
+          type: string
+          title: Title
+        description:
+          type: string
+          title: Description
+          default: ''
+        kind:
+          type: string
+          title: Kind
+          description: stage_completed | course_completed
+        earned_at:
+          type: string
+          format: date-time
+          title: Earned At
+        goal_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Goal Id
+        stage_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Stage Id
+        course_version_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Course Version Id
+        theme:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Theme
+        source_event_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Source Event Id
+      type: object
+      required:
+      - id
+      - badge_code
+      - title
+      - kind
+      - earned_at
+      title: BadgeEarnedItem
+      description: One earned badge_award row.
+    BadgesResponse:
+      properties:
+        earned:
+          items:
+            $ref: '#/components/schemas/BadgeEarnedItem'
+          type: array
+          title: Earned
+        catalog:
+          items:
+            $ref: '#/components/schemas/BadgeCatalogItem'
+          type: array
+          title: Catalog
+      type: object
+      required:
+      - earned
+      - catalog
+      title: BadgesResponse
+      description: GET /me/badges — earned awards + unlockable catalog (交互 5.0).
     CapabilitySummary:
       properties:
         schema_version:
@@ -2743,6 +3531,12 @@ components:
       - published
       title: CourseVersionStatusLiteral
       description: course_version.status (architecture 02 §5.2).
+    DataRequestKind:
+      type: string
+      enum:
+      - export
+      - deletion
+      title: DataRequestKind
     DataRequestResponse:
       properties:
         id:
@@ -2751,11 +3545,8 @@ components:
           examples:
           - dr_01hxyz
         kind:
-          type: string
-          title: Kind
+          $ref: '#/components/schemas/DataRequestKind'
           description: export | deletion
-          examples:
-          - deletion
         status:
           $ref: '#/components/schemas/DataRequestStatus'
         created_at:
@@ -2775,23 +3566,61 @@ components:
           - type: string
           - type: 'null'
           title: Message
-          description: Product copy may note 72h main-system SLA for deletion.
+          description: Product copy may note 72h main-system SLA for deletion and
+            process-local storage simulation for MVP.
+        download_available:
+          type: boolean
+          title: Download Available
+          description: True when an export package is ready and within download TTL.
+          default: false
+        download_expires_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Download Expires At
+          description: Short TTL expiry for authenticated download (default ≤15m).
+        storage_mode:
+          type: string
+          title: Storage Mode
+          description: Honest MVP marker — not production object storage.
+          default: process_local_simulation
       type: object
       required:
       - id
       - kind
       - status
       title: DataRequestResponse
-      description: GET /me/data-requests/{id} — export / deletion progress.
+      description: 'GET /me/data-requests/{id} — export / deletion progress (T8.1).
+
+
+        Storage is process-local simulation until real PG/object storage lands.
+
+        Deletion product copy: main system usually reaches terminal state within 72h;
+
+        backups/vendor copies are not cleared instantly.'
     DataRequestStatus:
       type: string
       enum:
       - queued
       - processing
-      - ready
+      - completed
       - failed
       - cancelled
       title: DataRequestStatus
+    DeletionCreateRequest:
+      properties:
+        confirm:
+          type: string
+          title: Confirm
+          description: Must be exactly "DELETE".
+          examples:
+          - DELETE
+      type: object
+      required:
+      - confirm
+      title: DeletionCreateRequest
+      description: POST /me/deletion — secondary confirmation required.
     DevLoginRequest:
       properties:
         user_id:
@@ -3361,6 +4190,126 @@ components:
       - status
       title: LiveResponse
       description: 'Liveness probe — must match frontend Zod ``{ status: "ok" }``.'
+    MasteryDimensionFlags:
+      properties:
+        can_do:
+          type: boolean
+          title: Can Do
+          default: false
+        can_explain:
+          type: boolean
+          title: Can Explain
+          default: false
+        can_transfer:
+          type: boolean
+          title: Can Transfer
+          default: false
+      type: object
+      title: MasteryDimensionFlags
+      description: Per-layer evidence presence (AND gate input; not a skip gate).
+    MasteryMapResponse:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/MasteryNodeItem'
+          type: array
+          title: Items
+        algorithm_version:
+          type: string
+          title: Algorithm Version
+          default: evidence_weight_v0
+        algorithm_state:
+          type: string
+          title: Algorithm State
+          description: Algorithm freeze state consumed by projection.
+          default: frozen
+        advisory:
+          type: string
+          title: Advisory
+          description: Shown with capability map; never promises skip.
+          default: 进度基于练习与评测证据，完整标准校准前仅供参考。
+      type: object
+      required:
+      - items
+      title: MasteryMapResponse
+      description: GET /me/mastery — capability map projection (read-only, frozen
+        track).
+    MasteryNodeItem:
+      properties:
+        node_id:
+          type: string
+          title: Node Id
+          examples:
+          - node_llm_prompt_basics
+        status:
+          type: string
+          title: Status
+          description: 'Internal status: not_started | in_progress | provisional |
+            needs_review | mastered. mastered only via three-layer AND.'
+          examples:
+          - mastered
+        display_status:
+          type: string
+          title: Display Status
+          description: '北辰 §5 / T5.3 §5 label: 未开始 / 学习中 / 进展中（待巩固） / 待补强 / 已达标（可复习）.
+            Forbidden: 「已掌握可跳过」.'
+          examples:
+          - 已达标（可复习）
+        dimensions:
+          $ref: '#/components/schemas/MasteryDimensionFlags'
+        score:
+          type: number
+          title: Score
+          description: Σ W_eff for selected layers (display/sort only). Never used
+            as a mastery grant threshold.
+          examples:
+          - 1.0
+        algorithm_version:
+          type: string
+          title: Algorithm Version
+          description: Frozen algorithm id (evidence_weight_v0).
+          default: evidence_weight_v0
+        algorithm_state:
+          type: string
+          title: Algorithm State
+          description: 'Algorithm freeze state: frozen (engineering default v0).'
+          default: frozen
+        version:
+          type: integer
+          minimum: 1.0
+          title: Version
+          examples:
+          - 1
+        mastered:
+          type: boolean
+          title: Mastered
+          description: True only when three layers_met AND; never from weighted score.
+            Does not authorize path skip.
+          default: false
+        skip_allowed:
+          type: boolean
+          title: Skip Allowed
+          description: Always false (skip_mastered=OFF); mastered ≠ skip.
+          default: false
+        layers_met:
+          items:
+            type: string
+          type: array
+          title: Layers Met
+        advisory:
+          type: string
+          title: Advisory
+          default: 进度基于练习与评测证据，完整标准校准前仅供参考。
+      type: object
+      required:
+      - node_id
+      - status
+      - display_status
+      - dimensions
+      - score
+      - version
+      title: MasteryNodeItem
+      description: One node_mastery projection row for GET /me/mastery (T5.3 frozen).
     MeResponse:
       properties:
         user_id:
@@ -3712,6 +4661,65 @@ components:
       - remaining
       title: PointsResponse
       description: 'GET /me/points — read-only display (北辰: 纯展示, no ledger mutations).'
+    PracticeCodePutRequest:
+      properties:
+        content:
+          type: string
+          title: Content
+          description: Source text stored in-process (not real object storage).
+          examples:
+          - print(42)
+        language:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Language
+          description: Overrides session language when set.
+          examples:
+          - python
+      type: object
+      required:
+      - content
+      title: PracticeCodePutRequest
+      description: PUT /practices/{practice_id}/code — create immutable code_snapshot.
+    PracticeCodeSnapshotResponse:
+      properties:
+        id:
+          type: string
+          title: Id
+          examples:
+          - snap_01hxyz
+        practice_id:
+          type: string
+          title: Practice Id
+        object_key:
+          type: string
+          title: Object Key
+          examples:
+          - practices/prc_01hxyz/snapshots/snap_01hxyz
+        checksum:
+          type: string
+          title: Checksum
+          examples:
+          - sha256:abcdef0123456789
+        language:
+          type: string
+          title: Language
+        created_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Created At
+      type: object
+      required:
+      - id
+      - practice_id
+      - object_key
+      - checksum
+      - language
+      title: PracticeCodeSnapshotResponse
+      description: Immutable code_snapshot metadata (content not echoed by default).
     PracticeCreateRequest:
       properties:
         title:
@@ -3747,14 +4755,32 @@ components:
           - type: string
           - type: 'null'
           title: Language
-          description: Sandbox language when set; vendor TBD (T6).
+          description: Sandbox language when set; real vendor TBD (T6.1).
           examples:
           - python
       type: object
       required:
       - title
       title: PracticeCreateRequest
-      description: POST /practices — create a practice session (T5.1 minimal).
+      description: POST /practices — create a practice session (T6.2).
+    PracticeListResponse:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/PracticeResponse'
+          type: array
+          title: Items
+        next_cursor:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Next Cursor
+      type: object
+      required:
+      - items
+      title: PracticeListResponse
+      description: GET /me/practices — cursor-paginated practice sessions for the
+        subject.
     PracticeResponse:
       properties:
         id:
@@ -3783,7 +4809,25 @@ components:
           - type: string
           - type: 'null'
           title: Language
-          description: Sandbox language when set; vendor TBD.
+          description: Sandbox language when set; vendor TBD (T6.1).
+        latest_snapshot_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Latest Snapshot Id
+          description: Latest immutable code_snapshot id from PUT .../code.
+        created_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Created At
+        updated_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Updated At
       type: object
       required:
       - id
@@ -3794,11 +4838,14 @@ components:
     PracticeRunRequest:
       properties:
         rule_eval:
-          additionalProperties: true
-          type: object
+          anyOf:
+          - additionalProperties: true
+            type: object
+          - type: 'null'
           title: Rule Eval
           description: 'Can_do rule input: expected_output(s), option_choice(s), and/or
-            test_results[]. Any failed test → overall fail.'
+            test_results[]. Any failed test → overall fail. Optional when fixture
+            or a prior code snapshot is provided.'
           examples:
           - test_results:
             - passed: true
@@ -3806,6 +4853,27 @@ components:
             - message: assert 1==2
               passed: false
               test_id: t2
+        fixture:
+          anyOf:
+          - additionalProperties: true
+            type: object
+          - type: 'null'
+          title: Fixture
+          description: 'Mock sandbox fixture (T6.2): outcome=succeed|fail|timeout|unknown
+            and optional test_results. Does not execute user code.'
+          examples:
+          - outcome: succeed
+            test_results:
+            - passed: true
+              test_id: t1
+        snapshot_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Snapshot Id
+          description: Code snapshot to run; defaults to latest_snapshot_id.
+          examples:
+          - snap_01hxyz
         model_suggestion:
           anyOf:
           - additionalProperties: true
@@ -3814,11 +4882,8 @@ components:
           title: Model Suggestion
           description: Untrusted model suggestion; cannot override rule failure.
       type: object
-      required:
-      - rule_eval
       title: PracticeRunRequest
-      description: POST /practices/{practice_id}/runs — record mock sandbox + rule
-        result.
+      description: POST /practices/{practice_id}/runs — submit mock sandbox run (202).
     PracticeRunResponse:
       properties:
         id:
@@ -3832,14 +4897,18 @@ components:
         status:
           type: string
           title: Status
-          description: succeeded | failed
+          description: queued | running | succeeded | failed | timeout | unknown
         event_type:
-          type: string
+          anyOf:
+          - type: string
+          - type: 'null'
           title: Event Type
           description: practice.sandbox_result_recorded when rules pass; practice.failed_no_mastery
-            otherwise.
+            on fail/timeout; null while in-flight.
         verdict:
-          $ref: '#/components/schemas/RuleVerdictPayload'
+          anyOf:
+          - $ref: '#/components/schemas/RuleVerdictPayload'
+          - type: 'null'
         evidence_candidate_id:
           anyOf:
           - type: string
@@ -3851,6 +4920,16 @@ components:
             type: object
           - type: 'null'
           title: Evidence Candidate
+        snapshot_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Snapshot Id
+        quota_units:
+          type: integer
+          title: Quota Units
+          description: Quota placeholder (real enforcement → T6.1).
+          default: 1
         goal_id:
           anyOf:
           - type: string
@@ -3872,18 +4951,27 @@ components:
         mastery_updated:
           type: boolean
           title: Mastery Updated
-          description: Always false in T5.1 (projection is T5.3).
+          description: Always false for practice path (no auto authoritative mastery).
+          default: false
+        skip_allowed:
+          type: boolean
+          title: Skip Allowed
+          description: Always false — mastered skip remains OFF.
           default: false
       type: object
       required:
       - id
       - practice_id
       - status
-      - event_type
-      - verdict
       - request_id
       title: PracticeRunResponse
-      description: Sandbox/rule run result (T5.1). Mastery never updated here.
+      description: 'Sandbox/rule run result (T6.2). POST returns 202; poll GET for
+        status.
+
+
+        Status machine: queued → running → succeeded|failed|timeout|unknown.
+
+        Mastery never auto-updated here; skip_allowed always false.'
     ProfileChatModelMeta:
       properties:
         gateway_role:
@@ -4056,6 +5144,305 @@ components:
       - preset
       title: ProfileRolePutRequest
       description: PUT /me/profile/role body.
+    ProjectProgress:
+      properties:
+        stages_total:
+          type: integer
+          minimum: 0.0
+          title: Stages Total
+        stages_completed:
+          type: integer
+          minimum: 0.0
+          title: Stages Completed
+        percent:
+          type: integer
+          maximum: 100.0
+          minimum: 0.0
+          title: Percent
+      type: object
+      required:
+      - stages_total
+      - stages_completed
+      - percent
+      title: ProjectProgress
+      description: Stage progress summary for GET /goals/{goal_id}/project.
+    ProjectResponse:
+      properties:
+        project_id:
+          type: string
+          title: Project Id
+        goal_id:
+          type: string
+          title: Goal Id
+        course_version_id:
+          type: string
+          title: Course Version Id
+        theme:
+          type: string
+          title: Theme
+          description: C1 | C2 | C3
+        title:
+          type: string
+          title: Title
+        completion_project:
+          type: string
+          title: Completion Project
+        status:
+          type: string
+          title: Status
+          description: not_started | in_progress | completed
+          examples:
+          - in_progress
+        progress:
+          $ref: '#/components/schemas/ProjectProgress'
+        stages:
+          items:
+            $ref: '#/components/schemas/ProjectStageItem'
+          type: array
+          title: Stages
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+        updated_at:
+          type: string
+          format: date-time
+          title: Updated At
+        completed_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Completed At
+      type: object
+      required:
+      - project_id
+      - goal_id
+      - course_version_id
+      - theme
+      - title
+      - completion_project
+      - status
+      - progress
+      - stages
+      - created_at
+      - updated_at
+      title: ProjectResponse
+      description: GET /goals/{goal_id}/project — stages + progress.
+    ProjectStageItem:
+      properties:
+        id:
+          type: string
+          title: Id
+          examples:
+          - pstg_goal_xxx_draft_delivery
+        stage_code:
+          type: string
+          title: Stage Code
+          examples:
+          - draft_delivery
+        order:
+          type: integer
+          minimum: 1.0
+          title: Order
+        title:
+          type: string
+          title: Title
+        rubric_ref:
+          type: string
+          title: Rubric Ref
+        description:
+          type: string
+          title: Description
+          default: ''
+        status:
+          type: string
+          title: Status
+          description: locked | available | passed
+          examples:
+          - available
+        required_checklist:
+          items:
+            type: string
+          type: array
+          title: Required Checklist
+        min_artifact_refs:
+          type: integer
+          minimum: 0.0
+          title: Min Artifact Refs
+          default: 1
+        min_summary_chars:
+          type: integer
+          minimum: 0.0
+          title: Min Summary Chars
+          default: 0
+        artifact_refs:
+          items:
+            type: string
+          type: array
+          title: Artifact Refs
+        checklist:
+          additionalProperties:
+            type: boolean
+          type: object
+          title: Checklist
+        summary:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Summary
+        last_reason_codes:
+          items:
+            type: string
+          type: array
+          title: Last Reason Codes
+        submitted_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Submitted At
+        completed_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Completed At
+      type: object
+      required:
+      - id
+      - stage_code
+      - order
+      - title
+      - rubric_ref
+      - status
+      title: ProjectStageItem
+      description: One project_stage row in project snapshot.
+    ProjectStageSubmitRequest:
+      properties:
+        artifact_refs:
+          items:
+            type: string
+          type: array
+          title: Artifact Refs
+          description: Placeholder URIs / links; no untrusted code execution.
+          examples:
+          - - placeholder://repo/README.md
+        checklist:
+          additionalProperties:
+            type: boolean
+          type: object
+          title: Checklist
+          description: Self-check map; must cover stage.required_checklist keys.
+          examples:
+          - has_artifact_link: true
+            self_checked: true
+        summary:
+          anyOf:
+          - type: string
+            maxLength: 4000
+          - type: 'null'
+          title: Summary
+          description: Optional text summary; required length depends on stage.
+        use_fake_judge:
+          type: boolean
+          title: Use Fake Judge
+          description: Optional Fake Judge placeholder; never overrides rule failure.
+          default: false
+      type: object
+      title: ProjectStageSubmitRequest
+      description: POST .../project/stages/{stage_id}/submit body.
+    ProjectStageSubmitResponse:
+      properties:
+        project_id:
+          type: string
+          title: Project Id
+        goal_id:
+          type: string
+          title: Goal Id
+        course_version_id:
+          type: string
+          title: Course Version Id
+        theme:
+          type: string
+          title: Theme
+          description: C1 | C2 | C3
+        title:
+          type: string
+          title: Title
+        completion_project:
+          type: string
+          title: Completion Project
+        status:
+          type: string
+          title: Status
+          description: not_started | in_progress | completed
+          examples:
+          - in_progress
+        progress:
+          $ref: '#/components/schemas/ProjectProgress'
+        stages:
+          items:
+            $ref: '#/components/schemas/ProjectStageItem'
+          type: array
+          title: Stages
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+        updated_at:
+          type: string
+          format: date-time
+          title: Updated At
+        completed_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Completed At
+        acceptance:
+          $ref: '#/components/schemas/StageAcceptanceInfo'
+        badges_awarded:
+          items:
+            $ref: '#/components/schemas/BadgeEarnedItem'
+          type: array
+          title: Badges Awarded
+        events:
+          anyOf:
+          - $ref: '#/components/schemas/ProjectSubmitEvents'
+          - type: 'null'
+      type: object
+      required:
+      - project_id
+      - goal_id
+      - course_version_id
+      - theme
+      - title
+      - completion_project
+      - status
+      - progress
+      - stages
+      - created_at
+      - updated_at
+      - acceptance
+      title: ProjectStageSubmitResponse
+      description: POST stage submit result — project snapshot + acceptance + new
+        badges.
+    ProjectSubmitEvents:
+      properties:
+        project_stage_completed_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Project Stage Completed Id
+        badge_awarded_ids:
+          items:
+            type: string
+          type: array
+          title: Badge Awarded Ids
+      type: object
+      title: ProjectSubmitEvents
+      description: Outbox event ids from the submit transaction.
     ReadyResponse:
       properties:
         status:
@@ -4147,6 +5534,30 @@ components:
       - rubric_id
       title: SkillNodeResponse
       description: Skill node embedded in course version detail.
+    StageAcceptanceInfo:
+      properties:
+        passed:
+          type: boolean
+          title: Passed
+        reason_codes:
+          items:
+            type: string
+          type: array
+          title: Reason Codes
+        fake_judge_used:
+          type: boolean
+          title: Fake Judge Used
+          default: false
+        fake_judge_passed:
+          anyOf:
+          - type: boolean
+          - type: 'null'
+          title: Fake Judge Passed
+      type: object
+      required:
+      - passed
+      title: StageAcceptanceInfo
+      description: Acceptance outcome attached to submit response.
     ErrorCode:
       type: string
       description: Machine-readable error codes (architecture 02 §4 + T1.1/T1.2).
@@ -4188,9 +5599,13 @@ tags:
   description: Session login/logout. Development login is only mounted for local/development/dev/test;
     production IdP is out of T1.1 scope.
 - name: me
-  description: Authenticated user, profile, and read-only points.
+  description: Authenticated user, profile, read-only points, badges (T7.2), and mastery
+    map (T5.3 frozen; never promises skip).
 - name: goals
   description: Learning goals, diagnosis, and plan confirmation.
+- name: project
+  description: Completion project stages for active goals (T7.1). Deterministic acceptance;
+    no untrusted code execution.
 - name: courses
   description: Published curriculum versions (T3.1). Content may be skeleton stubs
     until T3.2; import via `python -m app.cli import-course`.
@@ -4198,6 +5613,7 @@ tags:
   description: Socratic classroom threads and SSE. Voice is out of P0; explicit help
     follows hard Dial→讲解 rule.
 - name: practices
-  description: Practice sessions and sandbox runs.
+  description: Practice sessions, code snapshots, and sandbox runs (T6.2 mock / T6.1
+    Job+E2B). POST .../runs returns 202.
 - name: data_rights
-  description: Export and deletion request status.
+  description: Export and deletion (T8.1 process-local MVP).

@@ -80,6 +80,15 @@ class MemorySessionStore:
             self._sessions[session_id] = session
             return session
 
+    def revoke_for_user(self, user_id: str) -> int:
+        with self._lock:
+            count = 0
+            for session in self._sessions.values():
+                if session.user_id == user_id and not session.revoked:
+                    session.revoked = True
+                    count += 1
+            return count
+
     def clear(self) -> None:
         """Test helper."""
         with self._lock:

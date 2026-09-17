@@ -1,1 +1,1 @@
-"""Practice domain — session / sandbox run DTOs live in core.practice for T5.1."""
+"""Practice domain — session / snapshot / sandbox DTOs live in core.practice (T6.2)."""

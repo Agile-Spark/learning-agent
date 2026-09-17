@@ -28,6 +28,7 @@ export {
   submitDiagnosticAnswer,
 } from './goals';
 export {
+  getBadges,
   getMe,
   getPoints,
   getProfile,
@@ -37,3 +38,13 @@ export {
   postProfileRegenerate,
   putProfileRole,
 } from './me';
+export {
+  createPractice,
+  getPractice,
+  getPracticeRun,
+  listMyPractices,
+  pollPracticeRunUntilTerminal,
+  putPracticeCode,
+  submitPracticeRun,
+} from './practices';
+export { getGoalProject, submitProjectStage } from './project';

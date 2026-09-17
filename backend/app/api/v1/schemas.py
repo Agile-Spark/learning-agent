@@ -162,6 +162,81 @@ class PointsResponse(BaseModel):
     currency: str = Field(default="points", description="Display unit only.")
 
 
+class MasteryDimensionFlags(BaseModel):
+    """Per-layer evidence presence (AND gate input; not a skip gate)."""
+
+    can_do: bool = False
+    can_explain: bool = False
+    can_transfer: bool = False
+
+
+class MasteryNodeItem(BaseModel):
+    """One node_mastery projection row for GET /me/mastery (T5.3 frozen)."""
+
+    node_id: str = Field(examples=["node_llm_prompt_basics"])
+    status: str = Field(
+        description=(
+            "Internal status: not_started | in_progress | provisional | "
+            "needs_review | mastered. mastered only via three-layer AND."
+        ),
+        examples=["mastered"],
+    )
+    display_status: str = Field(
+        description=(
+            "北辰 §5 / T5.3 §5 label: 未开始 / 学习中 / 进展中（待巩固） / "
+            "待补强 / 已达标（可复习）. Forbidden: 「已掌握可跳过」."
+        ),
+        examples=["已达标（可复习）"],
+    )
+    dimensions: MasteryDimensionFlags
+    score: float = Field(
+        description=(
+            "Σ W_eff for selected layers (display/sort only). "
+            "Never used as a mastery grant threshold."
+        ),
+        examples=[1.0],
+    )
+    algorithm_version: str = Field(
+        default="evidence_weight_v0",
+        description="Frozen algorithm id (evidence_weight_v0).",
+    )
+    algorithm_state: str = Field(
+        default="frozen",
+        description="Algorithm freeze state: frozen (engineering default v0).",
+    )
+    version: int = Field(ge=1, examples=[1])
+    mastered: bool = Field(
+        default=False,
+        description=(
+            "True only when three layers_met AND; never from weighted score. "
+            "Does not authorize path skip."
+        ),
+    )
+    skip_allowed: bool = Field(
+        default=False,
+        description="Always false (skip_mastered=OFF); mastered ≠ skip.",
+    )
+    layers_met: list[str] = Field(default_factory=list)
+    advisory: str = Field(
+        default="进度基于练习与评测证据，完整标准校准前仅供参考。",
+    )
+
+
+class MasteryMapResponse(BaseModel):
+    """GET /me/mastery — capability map projection (read-only, frozen track)."""
+
+    items: list[MasteryNodeItem]
+    algorithm_version: str = Field(default="evidence_weight_v0")
+    algorithm_state: str = Field(
+        default="frozen",
+        description="Algorithm freeze state consumed by projection.",
+    )
+    advisory: str = Field(
+        default="进度基于练习与评测证据，完整标准校准前仅供参考。",
+        description="Shown with capability map; never promises skip.",
+    )
+
+
 class GoalCreateRequest(BaseModel):
     """POST /goals body."""
 
@@ -631,7 +706,7 @@ class ClassroomTurnResponse(BaseModel):
 
 
 class PracticeCreateRequest(BaseModel):
-    """POST /practices — create a practice session (T5.1 minimal)."""
+    """POST /practices — create a practice session (T6.2)."""
 
     title: str = Field(
         min_length=1,
@@ -643,7 +718,7 @@ class PracticeCreateRequest(BaseModel):
     thread_id: str | None = Field(default=None, examples=["thr_01hxyz"])
     language: str | None = Field(
         default=None,
-        description="Sandbox language when set; vendor TBD (T6).",
+        description="Sandbox language when set; real vendor TBD (T6.1).",
         examples=["python"],
     )
 
@@ -658,17 +733,59 @@ class PracticeResponse(BaseModel):
     title: str
     language: str | None = Field(
         default=None,
-        description="Sandbox language when set; vendor TBD.",
+        description="Sandbox language when set; vendor TBD (T6.1).",
+    )
+    latest_snapshot_id: str | None = Field(
+        default=None,
+        description="Latest immutable code_snapshot id from PUT .../code.",
+    )
+    created_at: datetime | None = None
+    updated_at: datetime | None = None
+
+
+class PracticeListResponse(BaseModel):
+    """GET /me/practices — cursor-paginated practice sessions for the subject."""
+
+    items: list[PracticeResponse]
+    next_cursor: str | None = None
+
+
+class PracticeCodePutRequest(BaseModel):
+    """PUT /practices/{practice_id}/code — create immutable code_snapshot."""
+
+    content: str = Field(
+        description="Source text stored in-process (not real object storage).",
+        examples=["print(42)"],
+    )
+    language: str | None = Field(
+        default=None,
+        description="Overrides session language when set.",
+        examples=["python"],
     )
 
 
-class PracticeRunRequest(BaseModel):
-    """POST /practices/{practice_id}/runs — record mock sandbox + rule result."""
+class PracticeCodeSnapshotResponse(BaseModel):
+    """Immutable code_snapshot metadata (content not echoed by default)."""
 
-    rule_eval: dict[str, Any] = Field(
+    id: str = Field(examples=["snap_01hxyz"])
+    practice_id: str
+    object_key: str = Field(
+        examples=["practices/prc_01hxyz/snapshots/snap_01hxyz"],
+    )
+    checksum: str = Field(examples=["sha256:abcdef0123456789"])
+    language: str
+    created_at: datetime | None = None
+
+
+class PracticeRunRequest(BaseModel):
+    """POST /practices/{practice_id}/runs — submit mock sandbox run (202)."""
+
+    rule_eval: dict[str, Any] | None = Field(
+        default=None,
         description=(
             "Can_do rule input: expected_output(s), option_choice(s), and/or "
-            "test_results[]. Any failed test → overall fail."
+            "test_results[]. Any failed test → overall fail. Optional when "
+            "fixture or a prior code snapshot is provided."
         ),
         examples=[
             {
@@ -678,6 +795,19 @@ class PracticeRunRequest(BaseModel):
                 ]
             }
         ],
+    )
+    fixture: dict[str, Any] | None = Field(
+        default=None,
+        description=(
+            "Mock sandbox fixture (T6.2): outcome=succeed|fail|timeout|unknown "
+            "and optional test_results. Does not execute user code."
+        ),
+        examples=[{"outcome": "succeed", "test_results": [{"test_id": "t1", "passed": True}]}],
+    )
+    snapshot_id: str | None = Field(
+        default=None,
+        description="Code snapshot to run; defaults to latest_snapshot_id.",
+        examples=["snap_01hxyz"],
     )
     model_suggestion: dict[str, Any] | None = Field(
         default=None,
@@ -695,49 +825,99 @@ class RuleVerdictPayload(BaseModel):
 
 
 class PracticeRunResponse(BaseModel):
-    """Sandbox/rule run result (T5.1). Mastery never updated here."""
+    """Sandbox/rule run result (T6.2). POST returns 202; poll GET for status.
+
+    Status machine: queued → running → succeeded|failed|timeout|unknown.
+    Mastery never auto-updated here; skip_allowed always false.
+    """
 
     id: str = Field(examples=["srun_01hxyz"])
     practice_id: str
-    status: str = Field(description="succeeded | failed")
-    event_type: str = Field(
+    status: str = Field(
+        description="queued | running | succeeded | failed | timeout | unknown",
+    )
+    event_type: str | None = Field(
+        default=None,
         description=(
             "practice.sandbox_result_recorded when rules pass; "
-            "practice.failed_no_mastery otherwise."
+            "practice.failed_no_mastery on fail/timeout; null while in-flight."
         ),
     )
-    verdict: RuleVerdictPayload
+    verdict: RuleVerdictPayload | None = None
     evidence_candidate_id: str | None = None
     evidence_candidate: dict[str, Any] | None = None
+    snapshot_id: str | None = None
+    quota_units: int = Field(
+        default=1,
+        description="Quota placeholder (real enforcement → T6.1).",
+    )
     goal_id: str | None = None
     node_id: str | None = None
     thread_id: str | None = None
     request_id: str
     mastery_updated: bool = Field(
         default=False,
-        description="Always false in T5.1 (projection is T5.3).",
+        description="Always false for practice path (no auto authoritative mastery).",
+    )
+    skip_allowed: bool = Field(
+        default=False,
+        description="Always false — mastered skip remains OFF.",
     )
 
 
 class DataRequestStatus(StrEnum):
     queued = "queued"
     processing = "processing"
-    ready = "ready"
+    completed = "completed"
     failed = "failed"
     cancelled = "cancelled"
 
 
+class DataRequestKind(StrEnum):
+    export = "export"
+    deletion = "deletion"
+
+
 class DataRequestResponse(BaseModel):
-    """GET /me/data-requests/{id} — export / deletion progress."""
+    """GET /me/data-requests/{id} — export / deletion progress (T8.1).
+
+    Storage is process-local simulation until real PG/object storage lands.
+    Deletion product copy: main system usually reaches terminal state within 72h;
+    backups/vendor copies are not cleared instantly.
+    """
 
     id: str = Field(examples=["dr_01hxyz"])
-    kind: str = Field(description="export | deletion", examples=["deletion"])
+    kind: DataRequestKind = Field(description="export | deletion")
     status: DataRequestStatus
     created_at: datetime | None = None
     updated_at: datetime | None = None
     message: str | None = Field(
         default=None,
-        description="Product copy may note 72h main-system SLA for deletion.",
+        description=(
+            "Product copy may note 72h main-system SLA for deletion and "
+            "process-local storage simulation for MVP."
+        ),
+    )
+    download_available: bool = Field(
+        default=False,
+        description="True when an export package is ready and within download TTL.",
+    )
+    download_expires_at: datetime | None = Field(
+        default=None,
+        description="Short TTL expiry for authenticated download (default ≤15m).",
+    )
+    storage_mode: str = Field(
+        default="process_local_simulation",
+        description="Honest MVP marker — not production object storage.",
+    )
+
+
+class DeletionCreateRequest(BaseModel):
+    """POST /me/deletion — secondary confirmation required."""
+
+    confirm: str = Field(
+        description='Must be exactly "DELETE".',
+        examples=["DELETE"],
     )
 
 
@@ -815,3 +995,140 @@ class CourseVersionDetailResponse(BaseModel):
     nodes: list[SkillNodeResponse]
     scripts: dict[str, Any] = Field(default_factory=dict)
     rubrics: dict[str, Any] = Field(default_factory=dict)
+
+
+# --- T7.1 Project / T7.2 Badges ---
+
+
+class ProjectProgress(BaseModel):
+    """Stage progress summary for GET /goals/{goal_id}/project."""
+
+    stages_total: int = Field(ge=0)
+    stages_completed: int = Field(ge=0)
+    percent: int = Field(ge=0, le=100)
+
+
+class ProjectStageItem(BaseModel):
+    """One project_stage row in project snapshot."""
+
+    id: str = Field(examples=["pstg_goal_xxx_draft_delivery"])
+    stage_code: str = Field(examples=["draft_delivery"])
+    order: int = Field(ge=1)
+    title: str
+    rubric_ref: str
+    description: str = ""
+    status: str = Field(
+        description="locked | available | passed",
+        examples=["available"],
+    )
+    required_checklist: list[str] = Field(default_factory=list)
+    min_artifact_refs: int = Field(default=1, ge=0)
+    min_summary_chars: int = Field(default=0, ge=0)
+    artifact_refs: list[str] = Field(default_factory=list)
+    checklist: dict[str, bool] = Field(default_factory=dict)
+    summary: str | None = None
+    last_reason_codes: list[str] = Field(default_factory=list)
+    submitted_at: datetime | None = None
+    completed_at: datetime | None = None
+
+
+class ProjectResponse(BaseModel):
+    """GET /goals/{goal_id}/project — stages + progress."""
+
+    project_id: str
+    goal_id: str
+    course_version_id: str
+    theme: str = Field(description="C1 | C2 | C3")
+    title: str
+    completion_project: str
+    status: str = Field(
+        description="not_started | in_progress | completed",
+        examples=["in_progress"],
+    )
+    progress: ProjectProgress
+    stages: list[ProjectStageItem]
+    created_at: datetime
+    updated_at: datetime
+    completed_at: datetime | None = None
+
+
+class ProjectStageSubmitRequest(BaseModel):
+    """POST .../project/stages/{stage_id}/submit body."""
+
+    artifact_refs: list[str] = Field(
+        default_factory=list,
+        description="Placeholder URIs / links; no untrusted code execution.",
+        examples=[["placeholder://repo/README.md"]],
+    )
+    checklist: dict[str, bool] = Field(
+        default_factory=dict,
+        description="Self-check map; must cover stage.required_checklist keys.",
+        examples=[{"has_artifact_link": True, "self_checked": True}],
+    )
+    summary: str | None = Field(
+        default=None,
+        max_length=4000,
+        description="Optional text summary; required length depends on stage.",
+    )
+    use_fake_judge: bool = Field(
+        default=False,
+        description="Optional Fake Judge placeholder; never overrides rule failure.",
+    )
+
+
+class StageAcceptanceInfo(BaseModel):
+    """Acceptance outcome attached to submit response."""
+
+    passed: bool
+    reason_codes: list[str] = Field(default_factory=list)
+    fake_judge_used: bool = False
+    fake_judge_passed: bool | None = None
+
+
+class ProjectSubmitEvents(BaseModel):
+    """Outbox event ids from the submit transaction."""
+
+    project_stage_completed_id: str | None = None
+    badge_awarded_ids: list[str] = Field(default_factory=list)
+
+
+class BadgeEarnedItem(BaseModel):
+    """One earned badge_award row."""
+
+    id: str
+    badge_code: str
+    title: str
+    description: str = ""
+    kind: str = Field(description="stage_completed | course_completed")
+    earned_at: datetime
+    goal_id: str | None = None
+    stage_id: str | None = None
+    course_version_id: str | None = None
+    theme: str | None = None
+    source_event_id: str | None = None
+
+
+class ProjectStageSubmitResponse(ProjectResponse):
+    """POST stage submit result — project snapshot + acceptance + new badges."""
+
+    acceptance: StageAcceptanceInfo
+    badges_awarded: list[BadgeEarnedItem] = Field(default_factory=list)
+    events: ProjectSubmitEvents | None = None
+
+
+class BadgeCatalogItem(BaseModel):
+    """Catalog row for GET /me/badges (earned + pending unlock)."""
+
+    badge_code: str
+    title: str
+    description: str
+    kind: str
+    unlock_hint: str
+    unlocked: bool = False
+
+
+class BadgesResponse(BaseModel):
+    """GET /me/badges — earned awards + unlockable catalog (交互 5.0)."""
+
+    earned: list[BadgeEarnedItem]
+    catalog: list[BadgeCatalogItem]

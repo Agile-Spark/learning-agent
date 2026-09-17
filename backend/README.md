@@ -154,17 +154,53 @@ curl -s -b /tmp/la_cookies -X POST http://127.0.0.1:3001/api/v1/goals/<goal_id>/
   -d '{"course_version_id":"cv_mock_c3_agent_v0"}'
 ```
 
+## 数据权利（T8.1 · 进程内模拟）
+
+诚实边界：**非**生产删除闭环；无真 PG / 对象存储 / 备份清除。产品口径：主系统终态目标约 72h；**不**承诺即时清备份/供应商副本。
+
+```bash
+# 导出（202；CSRF + Idempotency-Key）
+curl -s -b /tmp/la_cookies -c /tmp/la_cookies -X POST http://127.0.0.1:3001/api/v1/me/export \
+  -H "X-CSRF-Token: $CSRF" \
+  -H "Idempotency-Key: $(uuidgen)"
+
+# 鉴权下载（短 TTL；跨用户 404；URL 不含长期 token）
+curl -s -b /tmp/la_cookies "http://127.0.0.1:3001/api/v1/me/data-requests/<id>/download" -o export.json
+
+# 删除（二次确认 confirm=DELETE；冻结写入 DELETION_IN_PROGRESS）
+curl -s -b /tmp/la_cookies -X POST http://127.0.0.1:3001/api/v1/me/deletion \
+  -H 'Content-Type: application/json' \
+  -H "X-CSRF-Token: $CSRF" \
+  -H "Idempotency-Key: $(uuidgen)" \
+  -d '{"confirm":"DELETE"}'
+```
+
+配置：`DATA_EXPORT_DOWNLOAD_TTL_SECONDS`（默认 900，≤15m）、`DATA_RIGHTS_INLINE_PROCESS`（本地/测试默认真）。
+
 交互文档与同源 OpenAPI：
 
 - Swagger UI：`http://127.0.0.1:3001/docs`
 - OpenAPI JSON：`http://127.0.0.1:3001/openapi.json`
 - 仓库冻结副本：`openapi/openapi.yaml`
 
-Worker 占位（不连沙箱 / 队列）：
+Worker（沙箱 Job，T6.1）:
 
 ```bash
+# 默认 SANDBOX_BACKEND=mock：API 进程内 inline drain（与 T6.2 同步 202 兼容）
+# staging E2B：SANDBOX_BACKEND=e2b + E2B_API_KEY（仅 Worker 持有）+ SANDBOX_INLINE_WORKER=false
 uv run python -m app.workers.runner
 ```
+
+## 沙箱后端切换（T6.1）
+
+| 模式 | 配置 | 行为 |
+| --- | --- | --- |
+| local / dogfood | `SANDBOX_BACKEND=mock`（默认） | `MockSandboxAdapter`；不执行用户代码；入队后 inline Worker 推进到终态 |
+| staging E2B | `SANDBOX_BACKEND=e2b` + `E2B_API_KEY` | 真供应商；API 只入队 202/`queued`；独立 Worker 领取租约并调用 E2B（强制禁网、销毁、stdout 不可信） |
+| 无密钥 E2B | `SANDBOX_BACKEND=e2b` 且 `E2B_API_KEY` 空 | **fail-closed** → `503 SANDBOX_UNAVAILABLE`；**不**降级 Docker/mock |
+| 关新任务 | `SANDBOX_NEW_JOBS_ENABLED=false` | 拒绝入队 `SANDBOX_UNAVAILABLE` |
+
+弱隔离本机 Docker **永久否决**，不得配置为生产/staging 后端。
 
 ## 导出 OpenAPI
 
@@ -216,6 +252,14 @@ bash .cursor/hooks/backend-quality.sh
 | `OTEL_EXPORTER` | `none` / `console` / `otlp` | `none` |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | OTLP HTTP traces URL | 空 |
 | `OTEL_SERVICE_NAME` | OTel `service.name` | `learningagent-api` |
+| `SANDBOX_BACKEND` | `mock` / `e2b` | `mock` |
+| `SANDBOX_PROVIDER` | 同上别名 | 未设置 |
+| `E2B_API_KEY` | E2B Token（空则 e2b 不可用） | 空 |
+| `SANDBOX_NEW_JOBS_ENABLED` | 是否允许新入队 | `true` |
+| `SANDBOX_INLINE_WORKER` | API 内同步 drain | mock 默认 true |
+| `SANDBOX_QUOTA_USER_RUNS_PER_DAY` | 每用户日配额 | `50` |
+| `SANDBOX_QUOTA_GLOBAL_RUNS_PER_DAY` | 全局日配额 | `500` |
+| `SANDBOX_QUOTA_USER_CONCURRENT` | 每用户并发 | `2` |
 | `OTEL_TRACES_SAMPLER_ARG` | 采样率 0–1 | `1.0` |
 
 运维说明：[T0.3-可观测性骨架](../docs/产品文档/运维/T0.3-可观测性骨架.md)。

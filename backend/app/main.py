@@ -30,8 +30,21 @@ OPENAPI_TAGS: list[dict[str, str]] = [
             "local/development/dev/test; production IdP is out of T1.1 scope."
         ),
     },
-    {"name": "me", "description": "Authenticated user, profile, and read-only points."},
+    {
+        "name": "me",
+        "description": (
+            "Authenticated user, profile, read-only points, badges (T7.2), "
+            "and mastery map (T5.3 frozen; never promises skip)."
+        ),
+    },
     {"name": "goals", "description": "Learning goals, diagnosis, and plan confirmation."},
+    {
+        "name": "project",
+        "description": (
+            "Completion project stages for active goals (T7.1). "
+            "Deterministic acceptance; no untrusted code execution."
+        ),
+    },
     {
         "name": "courses",
         "description": (
@@ -46,8 +59,14 @@ OPENAPI_TAGS: list[dict[str, str]] = [
             "explicit help follows hard Dial→讲解 rule."
         ),
     },
-    {"name": "practices", "description": "Practice sessions and sandbox runs."},
-    {"name": "data_rights", "description": "Export and deletion request status."},
+    {
+        "name": "practices",
+        "description": (
+            "Practice sessions, code snapshots, and sandbox runs (T6.2 mock / "
+            "T6.1 Job+E2B). POST .../runs returns 202."
+        ),
+    },
+    {"name": "data_rights", "description": "Export and deletion (T8.1 process-local MVP)."},
 ]
 
 API_VERSION = "0.1.0"

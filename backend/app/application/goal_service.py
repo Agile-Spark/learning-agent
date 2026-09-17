@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from app.core.auth import Principal, ensure_owner
+from app.core.data_rights import assert_user_writes_allowed
 from app.core.errors import AppError
 from app.core.goals import (
     GoalStore,
@@ -166,6 +167,7 @@ class GoalService:
         idempotency_key: str,
     ) -> tuple[GoalEntity, int]:
         """Create a draft goal. Returns ``(goal, http_status)`` (201 or 200 replay)."""
+        assert_user_writes_allowed(principal.user_id)
         key = idempotency_key.strip()
         if not key:
             raise AppError(

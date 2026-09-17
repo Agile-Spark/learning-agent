@@ -1,0 +1,111 @@
+"""Resolve SandboxPort from settings — never silently fall back to weak isolation."""
+
+from __future__ import annotations
+
+from typing import Literal
+
+from app.adapters.sandbox.e2b_sandbox import E2BSandboxAdapter, E2BTransport
+from app.adapters.sandbox.mock_sandbox import get_mock_sandbox
+from app.core.config import Settings, get_settings
+from app.core.errors import AppError
+from app.ports.sandbox import SandboxPort
+
+SandboxBackend = Literal["mock", "e2b"]
+
+# Permanently rejected backends (镇岳: 弱隔离自建生产否决).
+_REJECTED_BACKENDS = frozenset(
+    {
+        "docker",
+        "local_docker",
+        "sidecar",
+        "gvisor",
+        "kata",
+        "weak",
+        "self_hosted_docker",
+    }
+)
+
+
+def normalize_sandbox_backend(raw: str) -> str:
+    return raw.strip().lower().replace("-", "_")
+
+
+def resolve_sandbox_backend(settings: Settings | None = None) -> str:
+    cfg = settings or get_settings()
+    # Prefer SANDBOX_BACKEND; fall back to legacy SANDBOX_PROVIDER alias.
+    raw = cfg.sandbox_backend or cfg.sandbox_provider or "mock"
+    return normalize_sandbox_backend(raw)
+
+
+def assert_backend_allowed(backend: str) -> None:
+    if backend in _REJECTED_BACKENDS:
+        raise AppError(
+            code="SANDBOX_UNAVAILABLE",
+            message=(
+                "Weak-isolation sandbox backends are permanently rejected "
+                "(not production-safe). Use mock (local) or e2b (staging)."
+            ),
+            status_code=503,
+            details={"sandbox_backend": backend, "rejected": True},
+        )
+    if backend not in {"mock", "e2b"}:
+        raise AppError(
+            code="SANDBOX_UNAVAILABLE",
+            message=f"Unknown sandbox backend: {backend}",
+            status_code=503,
+            details={"sandbox_backend": backend, "allowed": ["mock", "e2b"]},
+        )
+
+
+def build_sandbox_adapter(
+    settings: Settings | None = None,
+    *,
+    e2b_transport: E2BTransport | None = None,
+) -> SandboxPort:
+    """Construct the configured adapter. E2B without key → fail-closed (no mock downgrade)."""
+    cfg = settings or get_settings()
+    backend = resolve_sandbox_backend(cfg)
+    assert_backend_allowed(backend)
+    if backend == "mock":
+        return get_mock_sandbox()
+    # e2b
+    key = (cfg.e2b_api_key or "").strip()
+    if not key and e2b_transport is None:
+        raise AppError(
+            code="SANDBOX_UNAVAILABLE",
+            message=(
+                "E2B sandbox backend requires E2B_API_KEY; refusing to start "
+                "or silently degrade to weak isolation / mock"
+            ),
+            status_code=503,
+            details={"sandbox_backend": "e2b", "missing": "E2B_API_KEY"},
+        )
+    return E2BSandboxAdapter(
+        api_key=key or "test-injected",
+        api_base_url=cfg.e2b_api_base_url,
+        template_id=cfg.e2b_template_id,
+        timeout_seconds=cfg.sandbox_timeout_seconds,
+        output_max_chars=cfg.sandbox_output_max_chars,
+        transport=e2b_transport,
+    )
+
+
+_sandbox: SandboxPort | None = None
+
+
+def get_sandbox_adapter() -> SandboxPort:
+    global _sandbox
+    if _sandbox is None:
+        _sandbox = build_sandbox_adapter()
+    return _sandbox
+
+
+def reset_sandbox_adapter_for_tests(adapter: SandboxPort | None = None) -> SandboxPort:
+    global _sandbox
+    _sandbox = adapter if adapter is not None else build_sandbox_adapter()
+    return _sandbox
+
+
+def clear_sandbox_adapter_cache() -> None:
+    global _sandbox
+    _sandbox = None

@@ -25,6 +25,7 @@ FROZEN_OPERATIONS: list[tuple[str, str]] = [
     ("post", "/api/v1/me/profile/chat/turns"),
     ("post", "/api/v1/me/profile/regenerate"),
     ("get", "/api/v1/me/points"),
+    ("get", "/api/v1/me/mastery"),
     ("post", "/api/v1/goals"),
     ("get", "/api/v1/goals"),
     ("get", "/api/v1/goals/{goal_id}"),
@@ -43,8 +44,13 @@ FROZEN_OPERATIONS: list[tuple[str, str]] = [
     ("get", "/api/v1/classroom/threads/{thread_id}/events"),
     ("post", "/api/v1/practices"),
     ("get", "/api/v1/practices/{practice_id}"),
+    ("put", "/api/v1/practices/{practice_id}/code"),
     ("post", "/api/v1/practices/{practice_id}/runs"),
     ("get", "/api/v1/practices/{practice_id}/runs/{run_id}"),
+    ("get", "/api/v1/me/practices"),
+    ("get", "/api/v1/goals/{goal_id}/project"),
+    ("post", "/api/v1/goals/{goal_id}/project/stages/{stage_id}/submit"),
+    ("get", "/api/v1/me/badges"),
 ]
 
 # Landed in T0.1 router — hard-assert against any OpenAPI source.

@@ -16,12 +16,15 @@ describe('queryKeys', () => {
   it('me 相关 key 共享前缀便于失效', () => {
     expect(queryKeys.profile[0]).toBe('me');
     expect(queryKeys.points[0]).toBe('me');
+    expect(queryKeys.badges[0]).toBe('me');
+    expect(queryKeys.badges).toEqual(['me', 'badges']);
   });
 
   it('goal 相关 key 按 goalId 隔离', () => {
     expect(queryKeys.goal('goal_1')).toEqual(['goals', 'goal_1']);
     expect(queryKeys.diagnostic('goal_1')[2]).toBe('diagnostic');
     expect(queryKeys.plan('goal_1')[2]).toBe('plan');
+    expect(queryKeys.project('goal_1')).toEqual(['goals', 'goal_1', 'project']);
     expect(queryKeys.classroomBootstrap('goal_1')).toEqual([
       'classroom',
       'bootstrap',
@@ -31,6 +34,17 @@ describe('queryKeys', () => {
       'classroom',
       'thread',
       'thr_1',
+    ]);
+  });
+
+  it('practice 相关 key 按 practiceId 隔离', () => {
+    expect(queryKeys.practices).toEqual(['practices']);
+    expect(queryKeys.practice('prc_1')).toEqual(['practices', 'prc_1']);
+    expect(queryKeys.practiceRun('prc_1', 'srun_1')).toEqual([
+      'practices',
+      'prc_1',
+      'runs',
+      'srun_1',
     ]);
   });
 });

@@ -1,6 +1,8 @@
 import { createClassroomThread, getClassroomThread } from '@/lib/api/classroom';
 import { getDiagnostic, getGoal, getPlan, listGoals } from '@/lib/api/goals';
-import { getMe, getPoints, getProfile } from '@/lib/api/me';
+import { getBadges, getMe, getPoints, getProfile } from '@/lib/api/me';
+import { getPractice, listMyPractices } from '@/lib/api/practices';
+import { getGoalProject } from '@/lib/api/project';
 import { checkHealth } from '@/lib/health';
 import { queryKeys } from '@/lib/query/keys';
 import { shouldRetryQuery } from '@/lib/query/retry';
@@ -66,6 +68,14 @@ export function pointsQueryOptions({ cookie }: CookieOpts = {}) {
   });
 }
 
+export function badgesQueryOptions({ cookie }: CookieOpts = {}) {
+  return queryOptions({
+    queryKey: queryKeys.badges,
+    queryFn: ({ signal }) => getBadges({ signal, cookie }),
+    retry: shouldRetryQuery,
+  });
+}
+
 export function goalsListQueryOptions({ cookie }: CookieOpts = {}) {
   return queryOptions({
     queryKey: queryKeys.goals,
@@ -99,6 +109,37 @@ export function planQueryOptions(goalId: string, { cookie }: CookieOpts = {}) {
   return queryOptions({
     queryKey: queryKeys.plan(goalId),
     queryFn: ({ signal }) => getPlan(goalId, { signal, cookie }),
+    retry: shouldRetryQuery,
+  });
+}
+
+/** Enable only for confirmed (active) goals — else backend returns 422. */
+export function projectQueryOptions(
+  goalId: string,
+  { cookie }: CookieOpts = {}
+) {
+  return queryOptions({
+    queryKey: queryKeys.project(goalId),
+    queryFn: ({ signal }) => getGoalProject(goalId, { signal, cookie }),
+    retry: shouldRetryQuery,
+  });
+}
+
+export function practicesListQueryOptions({ cookie }: CookieOpts = {}) {
+  return queryOptions({
+    queryKey: queryKeys.practices,
+    queryFn: ({ signal }) => listMyPractices({ limit: 50 }, { signal, cookie }),
+    retry: shouldRetryQuery,
+  });
+}
+
+export function practiceQueryOptions(
+  practiceId: string,
+  { cookie }: CookieOpts = {}
+) {
+  return queryOptions({
+    queryKey: queryKeys.practice(practiceId),
+    queryFn: ({ signal }) => getPractice(practiceId, { signal, cookie }),
     retry: shouldRetryQuery,
   });
 }

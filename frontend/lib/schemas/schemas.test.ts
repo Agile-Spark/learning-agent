@@ -10,10 +10,13 @@ import {
   goalResponseSchema,
   goalUiPhase,
   isPrimaryClassroomPhase,
+  isTerminalRunStatus,
   meSchema,
   normalizeIntensity,
   planPreviewResponseSchema,
   pointsSchema,
+  practiceListResponseSchema,
+  practiceRunResponseSchema,
   profileChatTurnResponseSchema,
   profileRolePutSchema,
   profileSchema,
@@ -235,5 +238,27 @@ describe('classroom schemas', () => {
       data: { text: 'hello' },
     });
     expect(parsed.type).toBe('assistant_message');
+  });
+});
+
+describe('practice schemas', () => {
+  it('解析练习列表与 run 终态', () => {
+    const list = practiceListResponseSchema.parse({
+      items: [{ id: 'prc_1', user_id: 'usr_1', title: '练习 A' }],
+    });
+    expect(list.items[0]?.title).toBe('练习 A');
+
+    const run = practiceRunResponseSchema.parse({
+      id: 'srun_1',
+      practice_id: 'prc_1',
+      status: 'failed',
+      request_id: 'req_1',
+      verdict: { passed: false, reason_codes: ['TEST_FAILED'] },
+      event_type: 'practice.failed_no_mastery',
+    });
+    expect(isTerminalRunStatus(run.status)).toBe(true);
+    expect(run.verdict?.passed).toBe(false);
+    expect(run.mastery_updated).toBe(false);
+    expect(run.skip_allowed).toBe(false);
   });
 });

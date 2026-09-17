@@ -1,4 +1,8 @@
-"""In-memory provisional EvidenceStore (T5.1/T5.2 candidates; no mastery)."""
+"""In-memory provisional EvidenceStore (T5.1/T5.2 candidates).
+
+Does not write ``node_mastery``; call ``MasteryService.project_mastery_from_evidence``
+(T5.3) explicitly when projecting. ``mastered`` on candidates is always false.
+"""
 
 from __future__ import annotations
 
@@ -49,6 +53,16 @@ class EvidenceStore:
                 if c.user_id == user_id
             ]
 
+    def list_for_user_node(
+        self, user_id: str, node_id: str
+    ) -> list[EvidenceCandidate]:
+        with self._lock:
+            return [
+                replace(c)
+                for c in self._by_id.values()
+                if c.user_id == user_id and c.node_id == node_id
+            ]
+
     def list_by_layer(
         self,
         layer: str,
@@ -75,6 +89,21 @@ class EvidenceStore:
         goal_id: str | None = None,
     ) -> list[EvidenceCandidate]:
         return self.list_by_layer("can_do", user_id=user_id, goal_id=goal_id)
+
+    def delete_for_user(self, user_id: str) -> int:
+        with self._lock:
+            to_remove = [
+                eid for eid, c in self._by_id.items() if c.user_id == user_id
+            ]
+            remove_set = set(to_remove)
+            run_keys = [
+                rid for rid, eid in self._by_run.items() if eid in remove_set
+            ]
+            for eid in to_remove:
+                del self._by_id[eid]
+            for rid in run_keys:
+                del self._by_run[rid]
+            return len(to_remove)
 
     def clear(self) -> None:
         with self._lock:

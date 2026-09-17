@@ -27,6 +27,7 @@ from app.core.classroom import (
     get_thread_store,
 )
 from app.core.curriculum import CurriculumStore, get_curriculum_store
+from app.core.data_rights import assert_user_writes_allowed
 from app.core.errors import AppError
 from app.core.evidence import EvidenceStore, get_evidence_store
 from app.core.goals import GoalStore, get_goal_store, hash_request_body
@@ -156,6 +157,7 @@ class ClassroomService:
         idempotency_key: str,
         request_id: str,
     ) -> tuple[ThreadSnapshot, int]:
+        assert_user_writes_allowed(principal.user_id)
         key = idempotency_key.strip()
         if not key:
             raise AppError(
@@ -423,6 +425,7 @@ class ClassroomService:
         rule_eval: dict[str, Any] | None = None,
         model_suggestion: dict[str, Any] | None = None,
     ) -> tuple[TurnResult, int]:
+        assert_user_writes_allowed(principal.user_id)
         key = idempotency_key.strip()
         if not key:
             raise AppError(

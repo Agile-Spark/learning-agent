@@ -16,11 +16,19 @@ import {
   putProfileRole,
 } from '@/lib/api/me';
 import {
+  createPractice,
+  pollPracticeRunUntilTerminal,
+  putPracticeCode,
+  submitPracticeRun,
+} from '@/lib/api/practices';
+import { submitProjectStage } from '@/lib/api/project';
+import {
   learningAgentDevtools,
   type LearningAgentEventMap,
 } from '@/lib/devtools/event-client';
 import { queryKeys } from '@/lib/query/keys';
 import {
+  badgesQueryOptions,
   classroomBootstrapQueryOptions,
   classroomThreadQueryOptions,
   diagnosticQueryOptions,
@@ -29,7 +37,10 @@ import {
   meQueryOptions,
   planQueryOptions,
   pointsQueryOptions,
+  practiceQueryOptions,
+  practicesListQueryOptions,
   profileQueryOptions,
+  projectQueryOptions,
 } from '@/lib/query/options';
 import type { ClassroomTurnRequest } from '@/lib/schemas/classroom';
 import type {
@@ -40,7 +51,13 @@ import type {
   PlanReviseRequest,
 } from '@/lib/schemas/goals';
 import type { DevLoginRequest } from '@/lib/schemas/me';
+import type {
+  PracticeCodePutRequest,
+  PracticeCreateRequest,
+  PracticeRunRequest,
+} from '@/lib/schemas/practices';
 import type { ProfileRolePut } from '@/lib/schemas/profile';
+import type { ProjectStageSubmitRequest } from '@/lib/schemas/project';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 function emitRuntimeAction(
@@ -89,6 +106,13 @@ export function usePointsQuery(enabled: boolean) {
   });
 }
 
+export function useBadgesQuery(enabled: boolean) {
+  return useQuery({
+    ...badgesQueryOptions(),
+    enabled,
+  });
+}
+
 export function useGoalsListQuery(enabled: boolean) {
   return useQuery({
     ...goalsListQueryOptions(),
@@ -113,6 +137,13 @@ export function useDiagnosticQuery(goalId: string, enabled: boolean) {
 export function usePlanQuery(goalId: string, enabled: boolean) {
   return useQuery({
     ...planQueryOptions(goalId),
+    enabled: enabled && Boolean(goalId),
+  });
+}
+
+export function useProjectQuery(goalId: string, enabled: boolean) {
+  return useQuery({
+    ...projectQueryOptions(goalId),
     enabled: enabled && Boolean(goalId),
   });
 }
@@ -326,6 +357,123 @@ export function useClassroomHelpMutation(threadId: string) {
       await queryClient.invalidateQueries({
         queryKey: queryKeys.classroomThread(res.thread_id),
       });
+    },
+  });
+}
+
+export function usePracticesListQuery(enabled: boolean) {
+  return useQuery({
+    ...practicesListQueryOptions(),
+    enabled,
+  });
+}
+
+export function usePracticeQuery(practiceId: string, enabled = true) {
+  return useQuery({
+    ...practiceQueryOptions(practiceId),
+    enabled: enabled && Boolean(practiceId),
+  });
+}
+
+export function useCreatePracticeMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: PracticeCreateRequest) => createPractice(body),
+    onSuccess: async (practice) => {
+      emitRuntimeAction('practice-create');
+      queryClient.setQueryData(queryKeys.practice(practice.id), practice);
+      await queryClient.invalidateQueries({ queryKey: queryKeys.practices });
+    },
+  });
+}
+
+export function usePutPracticeCodeMutation(practiceId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: PracticeCodePutRequest) =>
+      putPracticeCode(practiceId, body),
+    onSuccess: async (snapshot) => {
+      emitRuntimeAction('practice-save-code');
+      queryClient.setQueryData(queryKeys.practice(practiceId), (prev) => {
+        if (!prev || typeof prev !== 'object') {
+          return prev;
+        }
+        return {
+          ...prev,
+          latest_snapshot_id: snapshot.id,
+          language: snapshot.language,
+        };
+      });
+      await queryClient.invalidateQueries({
+        queryKey: queryKeys.practice(practiceId),
+      });
+      await queryClient.invalidateQueries({ queryKey: queryKeys.practices });
+    },
+  });
+}
+
+export type SubmitAndPollRunInput = {
+  body?: PracticeRunRequest;
+  signal?: AbortSignal;
+};
+
+/**
+ * POST .../runs (202) then poll GET until terminal status.
+ */
+export function useSubmitPracticeRunMutation(practiceId: string) {
+  return useMutation({
+    mutationFn: async ({ body = {}, signal }: SubmitAndPollRunInput = {}) => {
+      const accepted = await submitPracticeRun(practiceId, body, { signal });
+      if (
+        accepted.status === 'succeeded' ||
+        accepted.status === 'failed' ||
+        accepted.status === 'timeout' ||
+        accepted.status === 'unknown'
+      ) {
+        return accepted;
+      }
+      return pollPracticeRunUntilTerminal(practiceId, accepted.id, {
+        signal,
+        intervalMs: 400,
+        maxAttempts: 40,
+      });
+    },
+    onSuccess: () => {
+      emitRuntimeAction('practice-run');
+    },
+  });
+}
+
+export type SubmitProjectStageInput = {
+  stageId: string;
+  body: ProjectStageSubmitRequest;
+};
+
+export function useSubmitProjectStageMutation(goalId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ stageId, body }: SubmitProjectStageInput) =>
+      submitProjectStage(goalId, stageId, body),
+    onSuccess: async (res) => {
+      emitRuntimeAction('project-stage-submit');
+      queryClient.setQueryData(queryKeys.project(goalId), {
+        project_id: res.project_id,
+        goal_id: res.goal_id,
+        course_version_id: res.course_version_id,
+        theme: res.theme,
+        title: res.title,
+        completion_project: res.completion_project,
+        status: res.status,
+        progress: res.progress,
+        stages: res.stages,
+        created_at: res.created_at,
+        updated_at: res.updated_at,
+        completed_at: res.completed_at,
+      });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.project(goalId) }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.badges }),
+      ]);
     },
   });
 }

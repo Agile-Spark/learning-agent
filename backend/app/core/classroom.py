@@ -78,6 +78,33 @@ class ThreadStore:
                 return None
             return copy_thread(thread)
 
+    def list_for_owner(self, owner_user_id: str) -> list[ClassroomThread]:
+        with self._lock:
+            return [
+                copy_thread(t)
+                for t in self._threads.values()
+                if t.owner_user_id == owner_user_id
+            ]
+
+    def delete_for_user(self, owner_user_id: str) -> int:
+        with self._lock:
+            thread_ids = [
+                tid
+                for tid, t in self._threads.items()
+                if t.owner_user_id == owner_user_id
+            ]
+            for tid in thread_ids:
+                thread = self._threads.pop(tid)
+                self._by_goal.pop(thread.goal_id, None)
+                self._in_flight.discard(tid)
+                self._subscribers.pop(tid, None)
+                for eid in thread.event_ids:
+                    self._events.pop(eid, None)
+            idem_keys = [k for k in self._idempotency if k[0] == owner_user_id]
+            for k in idem_keys:
+                del self._idempotency[k]
+            return len(thread_ids)
+
     def append_event(self, event: LearningEvent) -> LearningEvent:
         """Persist event, then notify SSE subscribers (post-commit equivalent)."""
         with self._lock:
@@ -265,6 +292,17 @@ class MemoryCheckpointStore:
             if record is None:
                 return None
             return copy_checkpoint(record)
+
+    def delete_for_thread_ids(self, thread_ids: set[str]) -> int:
+        with self._lock:
+            to_remove = [
+                cid
+                for cid, rec in self._items.items()
+                if rec.thread_id in thread_ids
+            ]
+            for cid in to_remove:
+                del self._items[cid]
+            return len(to_remove)
 
     def clear(self) -> None:
         with self._lock:

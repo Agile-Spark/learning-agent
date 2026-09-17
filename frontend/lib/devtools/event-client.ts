@@ -24,7 +24,11 @@ export type LearningAgentEventMap = {
       | 'goal-plan-revise'
       | 'classroom-bootstrap'
       | 'classroom-turn'
-      | 'classroom-help';
+      | 'classroom-help'
+      | 'practice-create'
+      | 'practice-save-code'
+      | 'practice-run'
+      | 'project-stage-submit';
     at: string;
   };
 };

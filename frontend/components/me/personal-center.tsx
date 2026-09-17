@@ -3,6 +3,7 @@
 import { useCallback, useState } from 'react';
 import Link from 'next/link';
 import { HealthStatus } from '@/components/health-status';
+import { BadgesPanel } from '@/components/me/badges-panel';
 import { ProfileSetupPanel } from '@/components/profile/profile-setup-panel';
 import { userMessageFromApiError } from '@/lib/api/format-error';
 import { copy } from '@/lib/i18n';
@@ -290,6 +291,8 @@ export function PersonalCenter() {
               {copy.me.recharge}
             </button>
           </div>
+
+          <BadgesPanel enabled={authenticated} />
 
           <div className="rounded-3xl bg-white px-7 py-5 shadow-sm">
             <HealthStatus />

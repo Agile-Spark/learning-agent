@@ -50,6 +50,23 @@ class UserStore:
         with self._lock:
             return self._users.get(user_id)
 
+    def delete(self, user_id: str) -> bool:
+        with self._lock:
+            return self._users.pop(user_id, None) is not None
+
+    def anonymize(self, user_id: str) -> UserRecord | None:
+        """Strip PII while retaining a tombstone row (T8.1)."""
+        with self._lock:
+            if user_id not in self._users:
+                return None
+            record = UserRecord(
+                user_id=user_id,
+                display_name=None,
+                email=None,
+            )
+            self._users[user_id] = record
+            return record
+
     def clear(self) -> None:
         with self._lock:
             self._users.clear()

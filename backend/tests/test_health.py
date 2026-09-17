@@ -67,13 +67,25 @@ def test_openapi_contains_p0_paths_and_error_schema() -> None:
         "/api/v1/practices/{practice_id}",
         "/api/v1/practices/{practice_id}/runs/{run_id}",
         "/api/v1/me/data-requests/{request_id}",
+        "/api/v1/me/data-requests/{request_id}/download",
+        "/api/v1/me/export",
+        "/api/v1/me/deletion",
     ]
     for path in expected:
         assert path in paths, f"missing OpenAPI path: {path}"
+    assert "post" in paths["/api/v1/me/export"]
+    assert paths["/api/v1/me/export"]["post"]["responses"].get("202") is not None
+    assert "post" in paths["/api/v1/me/deletion"]
+    assert "get" in paths["/api/v1/me/data-requests/{request_id}/download"]
     assert "/api/v1/practices" in paths
     assert "post" in paths["/api/v1/practices"]
+    assert "put" in paths["/api/v1/practices/{practice_id}/code"]
     assert "post" in paths["/api/v1/practices/{practice_id}/runs"]
-
+    assert "get" in paths["/api/v1/me/practices"]
+    assert (
+        paths["/api/v1/practices/{practice_id}/runs"]["post"]["responses"].get("202")
+        is not None
+    )
     events = paths["/api/v1/classroom/threads/{thread_id}/events"]["get"]
     assert "text/event-stream" in events["responses"]["200"]["content"]
 
@@ -82,6 +94,9 @@ def test_openapi_contains_p0_paths_and_error_schema() -> None:
     assert "ErrorCode" in components
     assert "NOT_IMPLEMENTED" in components["ErrorCode"]["enum"]
     assert "CSRF_FAILED" in components["ErrorCode"]["enum"]
+    assert "DELETION_IN_PROGRESS" in components["ErrorCode"]["enum"]
+    assert "completed" in components["DataRequestStatus"]["enum"]
+    assert "DataRequestKind" in components
     assert "ROLE_REQUIRED" in components["ErrorCode"]["enum"]
     assert "/api/v1/auth/logout" in paths
     assert "/api/v1/auth/dev/login" in paths

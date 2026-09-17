@@ -1,5 +1,9 @@
 import { z } from 'zod';
 import { apiFetch, type ApiFetchOptions } from '@/lib/api/client';
+import {
+  type BadgesResponse,
+  badgesResponseSchema,
+} from '@/lib/schemas/badges';
 import { type DevLoginRequest, type Me, meSchema } from '@/lib/schemas/me';
 import { type Points, pointsSchema } from '@/lib/schemas/points';
 import {
@@ -31,6 +35,12 @@ export async function getPoints(
   options: ApiFetchOptions = {}
 ): Promise<Points> {
   return apiFetch(`${BASE}/me/points`, pointsSchema, options);
+}
+
+export async function getBadges(
+  options: ApiFetchOptions = {}
+): Promise<BadgesResponse> {
+  return apiFetch(`${BASE}/me/badges`, badgesResponseSchema, options);
 }
 
 export async function putProfileRole(

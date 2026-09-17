@@ -138,6 +138,23 @@ class GoalStore:
                 created_at=stored.created_at,
             )
 
+    def delete_for_user(self, owner_user_id: str) -> int:
+        """Remove goals + idempotency rows for a user (T8.1 deletion)."""
+        with self._lock:
+            goal_ids = [
+                gid
+                for gid, g in self._goals.items()
+                if g.owner_user_id == owner_user_id
+            ]
+            for gid in goal_ids:
+                del self._goals[gid]
+            idem_keys = [
+                k for k in self._idempotency if k[0] == owner_user_id
+            ]
+            for k in idem_keys:
+                del self._idempotency[k]
+            return len(goal_ids)
+
     def clear(self) -> None:
         with self._lock:
             self._goals.clear()

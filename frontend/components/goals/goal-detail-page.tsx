@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { ClarifyPanel } from '@/components/goals/clarify-panel';
 import { DiagnosticPanel } from '@/components/goals/diagnostic-panel';
 import { PlanPanel } from '@/components/goals/plan-panel';
+import { ProjectPanel } from '@/components/goals/project-panel';
 import { userMessageFromApiError } from '@/lib/api/format-error';
 import { copy } from '@/lib/i18n';
 import {
@@ -232,22 +233,28 @@ export function GoalDetailPage({ goalId }: Props) {
         ) : null}
 
         {showActive ? (
-          <div className="rounded-3xl bg-white p-6 shadow-sm">
-            <h2 className="text-2xl">{copy.goals.phaseActive}</h2>
-            <p className="mt-3 text-[var(--muted)]">
-              {copy.goals.planConfirmed}
-            </p>
-            <p className="mt-2 text-sm text-[var(--muted)]">
-              {copy.goals.classroomHint}
-            </p>
-            {canEnterClassroom(goal.status) ? (
-              <Link
-                href={`/goals/${goal.id}/classroom`}
-                className="mt-6 inline-block rounded-full bg-[var(--accent)] px-5 py-3 text-white"
-              >
-                {copy.goals.enterClassroom}
-              </Link>
-            ) : null}
+          <div className="grid gap-0">
+            <div className="rounded-3xl bg-white p-6 shadow-sm">
+              <h2 className="text-2xl">{copy.goals.phaseActive}</h2>
+              <p className="mt-3 text-[var(--muted)]">
+                {copy.goals.planConfirmed}
+              </p>
+              <p className="mt-2 text-sm text-[var(--muted)]">
+                {copy.goals.classroomHint}
+              </p>
+              {canEnterClassroom(goal.status) ? (
+                <Link
+                  href={`/goals/${goal.id}/classroom`}
+                  className="mt-6 inline-block rounded-full bg-[var(--accent)] px-5 py-3 text-white"
+                >
+                  {copy.goals.enterClassroom}
+                </Link>
+              ) : null}
+            </div>
+            <ProjectPanel
+              goalId={goal.id}
+              enabled={canEnterClassroom(goal.status)}
+            />
           </div>
         ) : null}
 
