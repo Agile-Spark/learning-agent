@@ -512,13 +512,16 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '409':
-          description: Idempotency key reused with a different body (`IDEMPOTENCY_CONFLICT`).
+          description: Idempotency key reused with a different body (`IDEMPOTENCY_CONFLICT`)
+            or confirm version mismatch (`VERSION_CONFLICT`).
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '422':
-          description: Illegal goal state transition (`STATE_TRANSITION_DENIED`).
+          description: Illegal goal state transition (`STATE_TRANSITION_DENIED`),
+            goal not confirmed for classroom (`GOAL_NOT_CONFIRMED`), or missing curriculum
+            script (`CURRICULUM_SCRIPT_MISSING`).
           content:
             application/json:
               schema:
@@ -593,13 +596,16 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '409':
-          description: Idempotency key reused with a different body (`IDEMPOTENCY_CONFLICT`).
+          description: Idempotency key reused with a different body (`IDEMPOTENCY_CONFLICT`)
+            or confirm version mismatch (`VERSION_CONFLICT`).
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '422':
-          description: Illegal goal state transition (`STATE_TRANSITION_DENIED`).
+          description: Illegal goal state transition (`STATE_TRANSITION_DENIED`),
+            goal not confirmed for classroom (`GOAL_NOT_CONFIRMED`), or missing curriculum
+            script (`CURRICULUM_SCRIPT_MISSING`).
           content:
             application/json:
               schema:
@@ -662,13 +668,16 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '409':
-          description: Idempotency key reused with a different body (`IDEMPOTENCY_CONFLICT`).
+          description: Idempotency key reused with a different body (`IDEMPOTENCY_CONFLICT`)
+            or confirm version mismatch (`VERSION_CONFLICT`).
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '422':
-          description: Illegal goal state transition (`STATE_TRANSITION_DENIED`).
+          description: Illegal goal state transition (`STATE_TRANSITION_DENIED`),
+            goal not confirmed for classroom (`GOAL_NOT_CONFIRMED`), or missing curriculum
+            script (`CURRICULUM_SCRIPT_MISSING`).
           content:
             application/json:
               schema:
@@ -749,13 +758,16 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '409':
-          description: Idempotency key reused with a different body (`IDEMPOTENCY_CONFLICT`).
+          description: Idempotency key reused with a different body (`IDEMPOTENCY_CONFLICT`)
+            or confirm version mismatch (`VERSION_CONFLICT`).
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '422':
-          description: Illegal goal state transition (`STATE_TRANSITION_DENIED`).
+          description: Illegal goal state transition (`STATE_TRANSITION_DENIED`),
+            goal not confirmed for classroom (`GOAL_NOT_CONFIRMED`), or missing curriculum
+            script (`CURRICULUM_SCRIPT_MISSING`).
           content:
             application/json:
               schema:
@@ -821,13 +833,16 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '409':
-          description: Idempotency key reused with a different body (`IDEMPOTENCY_CONFLICT`).
+          description: Idempotency key reused with a different body (`IDEMPOTENCY_CONFLICT`)
+            or confirm version mismatch (`VERSION_CONFLICT`).
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '422':
-          description: Illegal goal state transition (`STATE_TRANSITION_DENIED`).
+          description: Illegal goal state transition (`STATE_TRANSITION_DENIED`),
+            goal not confirmed for classroom (`GOAL_NOT_CONFIRMED`), or missing curriculum
+            script (`CURRICULUM_SCRIPT_MISSING`).
           content:
             application/json:
               schema:
@@ -909,13 +924,16 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '409':
-          description: Idempotency key reused with a different body (`IDEMPOTENCY_CONFLICT`).
+          description: Idempotency key reused with a different body (`IDEMPOTENCY_CONFLICT`)
+            or confirm version mismatch (`VERSION_CONFLICT`).
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '422':
-          description: Illegal goal state transition (`STATE_TRANSITION_DENIED`).
+          description: Illegal goal state transition (`STATE_TRANSITION_DENIED`),
+            goal not confirmed for classroom (`GOAL_NOT_CONFIRMED`), or missing curriculum
+            script (`CURRICULUM_SCRIPT_MISSING`).
           content:
             application/json:
               schema:
@@ -938,21 +956,290 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
-  /api/v1/classroom/threads/{thread_id}:
+  /api/v1/goals/{goal_id}/plan:
     get:
       tags:
-      - classroom
-      summary: Classroom thread snapshot
-      description: REST snapshot of phase, current node, and recent events. Voice
-        turns are out of P0 (北辰); text + explicit help only.
-      operationId: get_classroom_thread_api_v1_classroom_threads__thread_id__get
+      - goals
+      summary: Preview learning plan
+      description: Reads store `diagnostic_json` (not GET /diagnostic) and generates
+        a full-path plan from `course_catalog_v0_mock`. First call from `plan_ready`
+        sidecars to `awaiting_confirmation`. `awaiting_confirmation` / `active` are
+        read-only. Never skips nodes from diagnostic scores. Cross-user → 404.
+      operationId: get_plan_api_v1_goals__goal_id__plan_get
       parameters:
-      - name: thread_id
+      - name: goal_id
         in: path
         required: true
         schema:
           type: string
-          title: Thread Id
+          title: Goal Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlanPreviewResponse'
+        '401':
+          description: Unauthenticated (`UNAUTHENTICATED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden (`FORBIDDEN`) or CSRF validation failed (`CSRF_FAILED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Not found or not visible to subject (`NOT_FOUND`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Idempotency key reused with a different body (`IDEMPOTENCY_CONFLICT`)
+            or confirm version mismatch (`VERSION_CONFLICT`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Illegal goal state transition (`STATE_TRANSITION_DENIED`),
+            goal not confirmed for classroom (`GOAL_NOT_CONFIRMED`), or missing curriculum
+            script (`CURRICULUM_SCRIPT_MISSING`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Rate limited (`RATE_LIMITED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '501':
+          description: Contract stub not implemented (`NOT_IMPLEMENTED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '400':
+          description: Validation failed (`VALIDATION_ERROR`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/goals/{goal_id}/plan/confirm:
+    post:
+      tags:
+      - goals
+      summary: Confirm plan and lock course version
+      description: 'Only from `awaiting_confirmation`: locks `course_version_id` on
+        the Goal, marks `plan_json.locked=true`, migrates to `active`. Does **not**
+        create classroom_thread (T4). Requires Idempotency-Key and CSRF. Body.course_version_id
+        must match the previewed plan (mismatch → 409 VERSION_CONFLICT).'
+      operationId: confirm_plan_api_v1_goals__goal_id__plan_confirm_post
+      parameters:
+      - name: goal_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Goal Id
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          description: UUID idempotency key required for create/write operations.
+          examples:
+          - 550e8400-e29b-41d4-a716-446655440000
+          title: Idempotency-Key
+        description: UUID idempotency key required for create/write operations.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PlanConfirmRequest'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlanConfirmResponse'
+        '401':
+          description: Unauthenticated (`UNAUTHENTICATED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden (`FORBIDDEN`) or CSRF validation failed (`CSRF_FAILED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Not found or not visible to subject (`NOT_FOUND`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Idempotency key reused with a different body (`IDEMPOTENCY_CONFLICT`)
+            or confirm version mismatch (`VERSION_CONFLICT`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Illegal goal state transition (`STATE_TRANSITION_DENIED`),
+            goal not confirmed for classroom (`GOAL_NOT_CONFIRMED`), or missing curriculum
+            script (`CURRICULUM_SCRIPT_MISSING`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Rate limited (`RATE_LIMITED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '501':
+          description: Contract stub not implemented (`NOT_IMPLEMENTED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '400':
+          description: Validation failed (`VALIDATION_ERROR`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/goals/{goal_id}/plan/revise:
+    post:
+      tags:
+      - goals
+      summary: Request plan revision
+      description: 'User asks to modify the plan: `awaiting_confirmation`→`plan_ready`,
+        marks `plan_json.revision_status=stale`. Next GET /plan regenerates. Does
+        not re-run diagnostic. Requires Idempotency-Key and CSRF.'
+      operationId: revise_plan_api_v1_goals__goal_id__plan_revise_post
+      parameters:
+      - name: goal_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Goal Id
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          description: UUID idempotency key required for create/write operations.
+          examples:
+          - 550e8400-e29b-41d4-a716-446655440000
+          title: Idempotency-Key
+        description: UUID idempotency key required for create/write operations.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PlanReviseRequest'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlanReviseResponse'
+        '401':
+          description: Unauthenticated (`UNAUTHENTICATED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden (`FORBIDDEN`) or CSRF validation failed (`CSRF_FAILED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Not found or not visible to subject (`NOT_FOUND`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Idempotency key reused with a different body (`IDEMPOTENCY_CONFLICT`)
+            or confirm version mismatch (`VERSION_CONFLICT`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Illegal goal state transition (`STATE_TRANSITION_DENIED`),
+            goal not confirmed for classroom (`GOAL_NOT_CONFIRMED`), or missing curriculum
+            script (`CURRICULUM_SCRIPT_MISSING`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Rate limited (`RATE_LIMITED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '501':
+          description: Contract stub not implemented (`NOT_IMPLEMENTED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '400':
+          description: Validation failed (`VALIDATION_ERROR`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/goals/{goal_id}/classroom/thread:
+    post:
+      tags:
+      - goals
+      summary: Create classroom thread for an active goal
+      description: Only when `goal.status=active` with locked `course_version_id`.
+        Creates at most one formal thread per goal (repeat POST is idempotent). Writes
+        initial checkpoint (`phase=TEACHING`, script_level=L0) and optional opening
+        assistant_message from node L0. Requires Idempotency-Key and CSRF. Cross-user
+        → 404.
+      operationId: create_classroom_thread_api_v1_goals__goal_id__classroom_thread_post
+      parameters:
+      - name: goal_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Goal Id
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          description: UUID idempotency key required for create/write operations.
+          examples:
+          - 550e8400-e29b-41d4-a716-446655440000
+          title: Idempotency-Key
+        description: UUID idempotency key required for create/write operations.
       responses:
         '200':
           description: Successful Response
@@ -960,6 +1247,73 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ClassroomThreadResponse'
+        '401':
+          description: Unauthenticated (`UNAUTHENTICATED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden (`FORBIDDEN`) or CSRF validation failed (`CSRF_FAILED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Not found or not visible to subject (`NOT_FOUND`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Idempotency key reused with a different body (`IDEMPOTENCY_CONFLICT`)
+            or confirm version mismatch (`VERSION_CONFLICT`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Illegal goal state transition (`STATE_TRANSITION_DENIED`),
+            goal not confirmed for classroom (`GOAL_NOT_CONFIRMED`), or missing curriculum
+            script (`CURRICULUM_SCRIPT_MISSING`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Rate limited (`RATE_LIMITED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '501':
+          description: Contract stub not implemented (`NOT_IMPLEMENTED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '400':
+          description: Validation failed (`VALIDATION_ERROR`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/courses:
+    get:
+      tags:
+      - courses
+      summary: List published course versions
+      description: Returns curriculum versions with status=published from CurriculumStore.
+        Authenticated users may read all published courses (not owner-scoped). Content
+        may be t32_accepted after T3.2 sign-off; not alone a public-gray gate.
+      operationId: list_courses_api_v1_courses_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CourseVersionListResponse'
         '401':
           description: Unauthenticated (`UNAUTHENTICATED`).
           content:
@@ -1004,12 +1358,328 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/courses/{course_version_id}:
+    get:
+      tags:
+      - courses
+      summary: Get a published course version
+      description: Returns nodes, scripts, and rubrics for a published course_version_id.
+        Draft or missing versions return 404.
+      operationId: get_course_api_v1_courses__course_version_id__get
+      parameters:
+      - name: course_version_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Course Version Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CourseVersionDetailResponse'
+        '401':
+          description: Unauthenticated (`UNAUTHENTICATED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden (`FORBIDDEN`) or CSRF validation failed (`CSRF_FAILED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Not found or not visible to subject (`NOT_FOUND`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Version conflict (`VERSION_CONFLICT`) or idempotency conflict
+            (`IDEMPOTENCY_CONFLICT`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: State transition denied (`STATE_TRANSITION_DENIED`) or learner
+            role missing (`ROLE_REQUIRED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Rate limited (`RATE_LIMITED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '501':
+          description: Contract stub not implemented (`NOT_IMPLEMENTED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/classroom/threads/{thread_id}:
+    get:
+      tags:
+      - classroom
+      summary: Classroom thread snapshot
+      description: REST snapshot of phase, current node, checkpoint_ref, and recent
+        events. Voice turns are out of P0 (北辰); text + explicit help only. Cross-user
+        → 404.
+      operationId: get_classroom_thread_api_v1_classroom_threads__thread_id__get
+      parameters:
+      - name: thread_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Thread Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClassroomThreadResponse'
+        '401':
+          description: Unauthenticated (`UNAUTHENTICATED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden (`FORBIDDEN`) or CSRF validation failed (`CSRF_FAILED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Not found or not visible to subject (`NOT_FOUND`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Idempotency conflict (`IDEMPOTENCY_CONFLICT`) or concurrent
+            turn (`RUN_IN_FLIGHT`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Illegal phase transition (`STATE_TRANSITION_DENIED`), goal
+            not confirmed (`GOAL_NOT_CONFIRMED`), or missing script (`CURRICULUM_SCRIPT_MISSING`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Rate limited (`RATE_LIMITED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '501':
+          description: Contract stub not implemented (`NOT_IMPLEMENTED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '400':
+          description: Validation failed (`VALIDATION_ERROR`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/classroom/threads/{thread_id}/turns:
+    post:
+      tags:
+      - classroom
+      summary: Submit a classroom turn (Fake model)
+      description: Runs Fake decide → can_do rule check (optional `rule_eval`) → application
+        phase apply → Fake reply for one turn. When `rule_eval` is present, deterministic
+        rules grade the submission and model suggestions cannot override failure (`RULE_PRIORITY_CAN_DO`).
+        Without `rule_eval`, Dial fixture `__CHECK_PASS__` remains for tests. Durable
+        events are written to ThreadStore then published to SSE subscribers (ADR-008).
+        Requires Idempotency-Key and CSRF. Empty message → 400. Mastery projection
+        is not written (T5.3).
+      operationId: submit_classroom_turn_api_v1_classroom_threads__thread_id__turns_post
+      parameters:
+      - name: thread_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Thread Id
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          description: UUID idempotency key required for write operations.
+          examples:
+          - 550e8400-e29b-41d4-a716-446655440000
+          title: Idempotency-Key
+        description: UUID idempotency key required for write operations.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ClassroomTurnRequest'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClassroomTurnResponse'
+        '401':
+          description: Unauthenticated (`UNAUTHENTICATED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden (`FORBIDDEN`) or CSRF validation failed (`CSRF_FAILED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Not found or not visible to subject (`NOT_FOUND`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Idempotency conflict (`IDEMPOTENCY_CONFLICT`) or concurrent
+            turn (`RUN_IN_FLIGHT`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Illegal phase transition (`STATE_TRANSITION_DENIED`), goal
+            not confirmed (`GOAL_NOT_CONFIRMED`), or missing script (`CURRICULUM_SCRIPT_MISSING`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Rate limited (`RATE_LIMITED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '501':
+          description: Contract stub not implemented (`NOT_IMPLEMENTED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '400':
+          description: Validation failed (`VALIDATION_ERROR`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/classroom/threads/{thread_id}/actions/help:
+    post:
+      tags:
+      - classroom
+      summary: Explicit help (DIAL-HELP)
+      description: Forces intensity=explain, dial=0.0, help_pending_retest=true within
+        one turn. Model cannot override via teaching_decision/reply. Requires Idempotency-Key
+        and CSRF.
+      operationId: request_classroom_help_api_v1_classroom_threads__thread_id__actions_help_post
+      parameters:
+      - name: thread_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Thread Id
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          description: UUID idempotency key required for write operations.
+          examples:
+          - 550e8400-e29b-41d4-a716-446655440000
+          title: Idempotency-Key
+        description: UUID idempotency key required for write operations.
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClassroomHelpResponse'
+        '401':
+          description: Unauthenticated (`UNAUTHENTICATED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden (`FORBIDDEN`) or CSRF validation failed (`CSRF_FAILED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Not found or not visible to subject (`NOT_FOUND`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Idempotency conflict (`IDEMPOTENCY_CONFLICT`) or concurrent
+            turn (`RUN_IN_FLIGHT`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Illegal phase transition (`STATE_TRANSITION_DENIED`), goal
+            not confirmed (`GOAL_NOT_CONFIRMED`), or missing script (`CURRICULUM_SCRIPT_MISSING`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Rate limited (`RATE_LIMITED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '501':
+          description: Contract stub not implemented (`NOT_IMPLEMENTED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '400':
+          description: Validation failed (`VALIDATION_ERROR`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /api/v1/classroom/threads/{thread_id}/events:
     get:
       tags:
       - classroom
       summary: Subscribe to classroom SSE events
-      description: OpenAPI documents text/event-stream; runtime is a 501 stub in T0.2.
+      description: SSE over Cookie session auth. Resume with Last-Event-ID header
+        or query. Durable payloads only after persist; in-process fan-out (not Redis).
       operationId: subscribe_classroom_events_api_v1_classroom_threads__thread_id__events_get
       parameters:
       - name: thread_id
@@ -1040,18 +1710,21 @@ paths:
         description: SSE resume cursor (monotonic event_id string).
       responses:
         '200':
-          description: 'Server-Sent Events stream (`text/event-stream`). Event types:
-            snapshot_hint, token_delta, assistant_message, phase_changed, mastery_updated,
-            sandbox_run_updated, error. Same auth subject as REST; do not use long-lived
-            query tokens. Help (求助) is a hard product rule: next teaching action must
-            be 讲解档 after explicit help.'
+          description: 'Server-Sent Events stream (`text/event-stream`). On connect:
+            optional `snapshot_hint`, then durable events after `Last-Event-ID` (Query
+            or Header; valid cursor preferred). Live events are published only after
+            ThreadStore append (ADR-008 事务后发). Heartbeat comments (`: ping`) keep
+            proxies alive. Same Cookie session as REST (`require_user`); no long-lived
+            query token. Cross-user → 404. Process-local pub/sub only (not multi-instance).
+            `token_delta` / mastery_updated / sandbox_run_updated are not emitted
+            in this iteration unless persisted by a later task.'
           content:
             text/event-stream:
               schema:
                 type: string
                 example: 'event: assistant_message
 
-                  data: {"event_id":"1","thread_id":"thr_1","type":"assistant_message","data":{}}
+                  data: {"event_id":"evt_1","thread_id":"thr_1","occurred_at":"2026-09-16T00:00:00Z","type":"assistant_message","data":{"text":"..."}}
 
 
                   '
@@ -1093,8 +1766,84 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/practices:
+    post:
+      tags:
+      - practices
+      summary: Create practice session
+      description: Creates a practice session optionally linked to goal/node/thread.
+        Requires Idempotency-Key and CSRF. Real sandbox isolation is T6; T5.1 records
+        mock rule/sandbox results via POST .../runs.
+      operationId: create_practice_api_v1_practices_post
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          description: UUID idempotency key required for write operations.
+          examples:
+          - 550e8400-e29b-41d4-a716-446655440000
+          title: Idempotency-Key
+        description: UUID idempotency key required for write operations.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PracticeCreateRequest'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PracticeResponse'
+        '401':
+          description: Unauthenticated (`UNAUTHENTICATED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden (`FORBIDDEN`) or CSRF validation failed (`CSRF_FAILED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Not found or not visible to subject (`NOT_FOUND`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Idempotency conflict (`IDEMPOTENCY_CONFLICT`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: State transition denied (`STATE_TRANSITION_DENIED`) or learner
+            role missing (`ROLE_REQUIRED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Rate limited (`RATE_LIMITED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '501':
           description: Contract stub not implemented (`NOT_IMPLEMENTED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '400':
+          description: Validation failed (`VALIDATION_ERROR`).
           content:
             application/json:
               schema:
@@ -1104,8 +1853,7 @@ paths:
       tags:
       - practices
       summary: Get practice session
-      description: Representative practice path for OpenAPI freeze (full CRUD in later
-        tasks).
+      description: Practice session snapshot. Cross-user → 404.
       operationId: get_practice_api_v1_practices__practice_id__get
       parameters:
       - name: practice_id
@@ -1140,8 +1888,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '409':
-          description: Version conflict (`VERSION_CONFLICT`) or idempotency conflict
-            (`IDEMPOTENCY_CONFLICT`).
+          description: Idempotency conflict (`IDEMPOTENCY_CONFLICT`).
           content:
             application/json:
               schema:
@@ -1161,6 +1908,178 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
         '501':
           description: Contract stub not implemented (`NOT_IMPLEMENTED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '400':
+          description: Validation failed (`VALIDATION_ERROR`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/practices/{practice_id}/runs:
+    post:
+      tags:
+      - practices
+      summary: Record sandbox / rule result
+      description: 'Accepts mock sandbox test results (or expected_output / option_choice)
+        and runs the can_do rule engine. On pass: emits `practice.sandbox_result_recorded`
+        and a provisional can_do evidence candidate. On fail: `practice.failed_no_mastery`
+        with no can_do evidence and no mastery write. Model suggestions cannot override
+        rule failure (`RULE_PRIORITY_CAN_DO`). Requires Idempotency-Key + CSRF.'
+      operationId: record_practice_run_api_v1_practices__practice_id__runs_post
+      parameters:
+      - name: practice_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Practice Id
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          description: UUID idempotency key required for write operations.
+          examples:
+          - 550e8400-e29b-41d4-a716-446655440000
+          title: Idempotency-Key
+        description: UUID idempotency key required for write operations.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PracticeRunRequest'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PracticeRunResponse'
+        '401':
+          description: Unauthenticated (`UNAUTHENTICATED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden (`FORBIDDEN`) or CSRF validation failed (`CSRF_FAILED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Not found or not visible to subject (`NOT_FOUND`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Idempotency conflict (`IDEMPOTENCY_CONFLICT`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: State transition denied (`STATE_TRANSITION_DENIED`) or learner
+            role missing (`ROLE_REQUIRED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Rate limited (`RATE_LIMITED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '501':
+          description: Contract stub not implemented (`NOT_IMPLEMENTED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '400':
+          description: Validation failed (`VALIDATION_ERROR`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/practices/{practice_id}/runs/{run_id}:
+    get:
+      tags:
+      - practices
+      summary: Get sandbox / rule run
+      description: Fetch a recorded run. Cross-user → 404.
+      operationId: get_practice_run_api_v1_practices__practice_id__runs__run_id__get
+      parameters:
+      - name: practice_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Practice Id
+      - name: run_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Run Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PracticeRunResponse'
+        '401':
+          description: Unauthenticated (`UNAUTHENTICATED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden (`FORBIDDEN`) or CSRF validation failed (`CSRF_FAILED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Not found or not visible to subject (`NOT_FOUND`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Idempotency conflict (`IDEMPOTENCY_CONFLICT`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: State transition denied (`STATE_TRANSITION_DENIED`) or learner
+            role missing (`ROLE_REQUIRED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Rate limited (`RATE_LIMITED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '501':
+          description: Contract stub not implemented (`NOT_IMPLEMENTED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '400':
+          description: Validation failed (`VALIDATION_ERROR`).
           content:
             application/json:
               schema:
@@ -1361,18 +2280,130 @@ components:
       - disclaimer
       title: CapabilitySummary
       description: Advisory capability summary — not authoritative mastery.
+    ClassroomDecisionPayload:
+      properties:
+        decision_id:
+          type: string
+          title: Decision Id
+        action:
+          type: string
+          title: Action
+        script_level:
+          type: string
+          title: Script Level
+        intensity:
+          type: string
+          title: Intensity
+        dial:
+          type: number
+          title: Dial
+        reason_codes:
+          items:
+            type: string
+          type: array
+          title: Reason Codes
+        proposed_transition:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Proposed Transition
+        assessment_needed:
+          type: boolean
+          title: Assessment Needed
+          default: false
+        prompt_ref:
+          anyOf:
+          - additionalProperties:
+              type: string
+            type: object
+          - type: 'null'
+          title: Prompt Ref
+        usage:
+          anyOf:
+          - additionalProperties:
+              type: integer
+            type: object
+          - type: 'null'
+          title: Usage
+        raw_model_ref:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Raw Model Ref
+      type: object
+      required:
+      - decision_id
+      - action
+      - script_level
+      - intensity
+      - dial
+      title: ClassroomDecisionPayload
+      description: Structured decide result (no chain-of-thought).
+    ClassroomHelpResponse:
+      properties:
+        thread_id:
+          type: string
+          title: Thread Id
+        intensity:
+          type: string
+          title: Intensity
+          examples:
+          - explain
+        dial:
+          type: number
+          title: Dial
+          examples:
+          - 0.0
+        script_level:
+          type: string
+          title: Script Level
+          examples:
+          - L4
+        help_pending_retest:
+          type: boolean
+          title: Help Pending Retest
+          default: true
+        reason_codes:
+          items:
+            type: string
+          type: array
+          title: Reason Codes
+        checkpoint_ref:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Checkpoint Ref
+        phase:
+          $ref: '#/components/schemas/ClassroomPhase'
+        request_id:
+          type: string
+          title: Request Id
+        force_action:
+          type: string
+          title: Force Action
+          description: Next teaching action must be explain within one turn.
+          default: explain
+      type: object
+      required:
+      - thread_id
+      - intensity
+      - dial
+      - script_level
+      - phase
+      - request_id
+      title: ClassroomHelpResponse
+      description: POST /classroom/threads/{thread_id}/actions/help (DIAL-HELP).
     ClassroomPhase:
       type: string
       enum:
-      - INTAKE
-      - TEACH
-      - PRACTICE
-      - ASSESS
-      - REFLECT
+      - TEACHING
+      - CHECKING
+      - REMEDIATING
       - PAUSED
       - COMPLETED
+      - INTAKE
       title: ClassroomPhase
-      description: Classroom thread phase whitelist (architecture 01 / 02 §5.4).
+      description: Classroom thread phase whitelist (architecture 01 / 灵枢 T4.1 Q4).
     ClassroomThreadResponse:
       properties:
         id:
@@ -1400,13 +2431,318 @@ components:
             type: string
           type: array
           title: Recent Event Ids
+        course_version_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Course Version Id
+          description: Locked course version mirrored from Goal (T4.1).
+          examples:
+          - cv_mock_c1_llm_v0
+        intensity:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Intensity
+          description: Dial intensity projection (Policy-owned; T4.2).
+          examples:
+          - hint
+        dial:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Dial
+          description: Internal dial ∈ {0.0, 0.5, 1.0} (Policy-owned).
+          examples:
+          - 0.5
+        script_level:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Script Level
+          description: Active script level L0–L4.
+          examples:
+          - L0
+        same_level_attempt_count:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Same Level Attempt Count
+          description: Same script_level miss counter (DIAL-SAME-L2).
+          examples:
+          - 0
+        help_pending_retest:
+          anyOf:
+          - type: boolean
+          - type: 'null'
+          title: Help Pending Retest
+          description: True after explicit help until low-difficulty retest passes.
+          examples:
+          - false
+        schema_version:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Schema Version
+          description: Graph State schema_version mirrored on the thread.
+          examples:
+          - 1
+        opening_message:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Opening Message
+          description: Optional L0 opening assistant text (create-thread).
       type: object
       required:
       - id
       - goal_id
       - phase
       title: ClassroomThreadResponse
-      description: GET /classroom/threads/{thread_id} snapshot.
+      description: GET /classroom/threads/{thread_id} snapshot (also create-thread
+        response).
+    ClassroomTurnRequest:
+      properties:
+        message:
+          type: string
+          minLength: 1
+          title: Message
+          description: User turn text; blank messages are rejected.
+          examples:
+          - 我觉得要先设超时再重试。
+        rule_eval:
+          anyOf:
+          - additionalProperties: true
+            type: object
+          - type: 'null'
+          title: Rule Eval
+          description: Optional can_do rule evaluation input (T5.1). When present,
+            the deterministic rule engine grades the submission; Fake/model pass cannot
+            override rule failure. Supports expected_output / option_choice / test_results.
+        model_suggestion:
+          anyOf:
+          - additionalProperties: true
+            type: object
+          - type: 'null'
+          title: Model Suggestion
+          description: Untrusted model/Judge suggestion (e.g. passed=true). Used only
+            to prove RULE_PRIORITY_CAN_DO hard gate; never grants mastery.
+      type: object
+      required:
+      - message
+      title: ClassroomTurnRequest
+      description: POST /classroom/threads/{thread_id}/turns body.
+    ClassroomTurnResponse:
+      properties:
+        assistant_message:
+          type: string
+          title: Assistant Message
+        phase:
+          $ref: '#/components/schemas/ClassroomPhase'
+        decision:
+          $ref: '#/components/schemas/ClassroomDecisionPayload'
+        checkpoint_ref:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Checkpoint Ref
+        request_id:
+          type: string
+          title: Request Id
+        turn_id:
+          type: string
+          title: Turn Id
+        thread_id:
+          type: string
+          title: Thread Id
+        current_node_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Current Node Id
+        course_version_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Course Version Id
+      type: object
+      required:
+      - assistant_message
+      - phase
+      - decision
+      - request_id
+      - turn_id
+      - thread_id
+      title: ClassroomTurnResponse
+      description: POST /classroom/threads/{thread_id}/turns — Fake decide+reply (no
+        SSE).
+    CourseContentStatusLiteral:
+      type: string
+      enum:
+      - skeleton
+      - draft
+      - reviewed
+      - t32_accepted
+      title: CourseContentStatusLiteral
+      description: Editorial completeness marker (北辰决议 §3.4).
+    CourseVersionDetailResponse:
+      properties:
+        id:
+          type: string
+          title: Id
+        course_id:
+          type: string
+          title: Course Id
+        slug:
+          type: string
+          title: Slug
+        title:
+          type: string
+          title: Title
+        theme:
+          type: string
+          title: Theme
+        semver:
+          type: string
+          title: Semver
+        status:
+          $ref: '#/components/schemas/CourseVersionStatusLiteral'
+        content_status:
+          $ref: '#/components/schemas/CourseContentStatusLiteral'
+          default: skeleton
+        completion_project:
+          type: string
+          title: Completion Project
+          default: ''
+        published_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Published At
+        catalog_ref:
+          type: string
+          title: Catalog Ref
+          default: course_catalog_v0_mock
+        node_count:
+          type: integer
+          minimum: 0.0
+          title: Node Count
+        nodes:
+          items:
+            $ref: '#/components/schemas/SkillNodeResponse'
+          type: array
+          title: Nodes
+        scripts:
+          additionalProperties: true
+          type: object
+          title: Scripts
+        rubrics:
+          additionalProperties: true
+          type: object
+          title: Rubrics
+      type: object
+      required:
+      - id
+      - course_id
+      - slug
+      - title
+      - theme
+      - semver
+      - status
+      - node_count
+      - nodes
+      title: CourseVersionDetailResponse
+      description: GET /courses/{course_version_id} — nodes + scripts + rubrics.
+    CourseVersionListItem:
+      properties:
+        id:
+          type: string
+          title: Id
+          examples:
+          - cv_mock_c1_llm_v0
+        course_id:
+          type: string
+          title: Course Id
+          examples:
+          - course_c1_llm
+        slug:
+          type: string
+          title: Slug
+          examples:
+          - mock-c1-llm-intro
+        title:
+          type: string
+          title: Title
+        theme:
+          type: string
+          title: Theme
+          description: C1 | C2 | C3
+          examples:
+          - C1
+        semver:
+          type: string
+          title: Semver
+          examples:
+          - 0.1.0
+        status:
+          $ref: '#/components/schemas/CourseVersionStatusLiteral'
+          default: published
+        content_status:
+          $ref: '#/components/schemas/CourseContentStatusLiteral'
+          default: skeleton
+        completion_project:
+          type: string
+          title: Completion Project
+          default: ''
+        published_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Published At
+        node_count:
+          type: integer
+          minimum: 0.0
+          title: Node Count
+        catalog_ref:
+          type: string
+          title: Catalog Ref
+          default: course_catalog_v0_mock
+      type: object
+      required:
+      - id
+      - course_id
+      - slug
+      - title
+      - theme
+      - semver
+      - node_count
+      title: CourseVersionListItem
+      description: GET /courses list item — published versions only.
+    CourseVersionListResponse:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/CourseVersionListItem'
+          type: array
+          title: Items
+        total:
+          type: integer
+          title: Total
+      type: object
+      required:
+      - items
+      - total
+      title: CourseVersionListResponse
+      description: GET /courses.
+    CourseVersionStatusLiteral:
+      type: string
+      enum:
+      - draft
+      - published
+      title: CourseVersionStatusLiteral
+      description: course_version.status (architecture 02 §5.2).
     DataRequestResponse:
       properties:
         id:
@@ -1483,6 +2819,37 @@ components:
       type: object
       title: DevLoginRequest
       description: Development-only login body (not available in production/staging).
+    DiagnosticAdvisory:
+      properties:
+        source:
+          type: string
+          title: Source
+          default: diagnostic_json
+        bank_ref:
+          type: string
+          title: Bank Ref
+          default: diagnostic_bank_v0_mock
+        capability_summary:
+          anyOf:
+          - additionalProperties: true
+            type: object
+          - $ref: '#/components/schemas/CapabilitySummary'
+          - type: 'null'
+          title: Capability Summary
+        misconceptions_candidates:
+          items:
+            $ref: '#/components/schemas/MisconceptionCandidate'
+          type: array
+          title: Misconceptions Candidates
+        used_for_routing:
+          type: boolean
+          title: Used For Routing
+          description: Always false; routing uses tech_topic + catalog only.
+          default: false
+      type: object
+      title: DiagnosticAdvisory
+      description: Display-only projection from store diagnostic_json — not a skip
+        list.
     DiagnosticAnswerPayload:
       properties:
         kind:
@@ -2048,6 +3415,278 @@ components:
       - theme
       - source_question_id
       title: MisconceptionCandidate
+    PlanConfirmRequest:
+      properties:
+        course_version_id:
+          type: string
+          minLength: 1
+          title: Course Version Id
+          description: Must equal plan_json.course_version_id from preview.
+          examples:
+          - cv_mock_c1_llm_v0
+        client_confirm_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Client Confirm Id
+      type: object
+      required:
+      - course_version_id
+      title: PlanConfirmRequest
+      description: POST /goals/{goal_id}/plan/confirm body (course_version_id required).
+    PlanConfirmResponse:
+      properties:
+        goal_id:
+          type: string
+          title: Goal Id
+        goal_status:
+          $ref: '#/components/schemas/GoalStatus'
+          description: Always active after success.
+        course_version_id:
+          type: string
+          minLength: 1
+          title: Course Version Id
+        plan:
+          $ref: '#/components/schemas/PlanDocument'
+        classroom_thread_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Classroom Thread Id
+          description: 'T2.3: always null (thread creation is T4).'
+        request_id:
+          type: string
+          title: Request Id
+      type: object
+      required:
+      - goal_id
+      - goal_status
+      - course_version_id
+      - plan
+      - request_id
+      title: PlanConfirmResponse
+      description: POST /goals/{goal_id}/plan/confirm result.
+    PlanDocument:
+      properties:
+        schema_version:
+          type: integer
+          title: Schema Version
+          default: 1
+        catalog_ref:
+          type: string
+          title: Catalog Ref
+          default: course_catalog_v0_mock
+        catalog_version:
+          type: string
+          title: Catalog Version
+          default: 0.1.0
+        course_version_id:
+          type: string
+          minLength: 1
+          title: Course Version Id
+        course_slug:
+          type: string
+          title: Course Slug
+        course_title:
+          type: string
+          title: Course Title
+        locked:
+          type: boolean
+          title: Locked
+          default: false
+        revision_status:
+          type: string
+          title: Revision Status
+          description: current | stale | locked
+          default: current
+        path:
+          $ref: '#/components/schemas/PlanPath'
+        explanation:
+          type: string
+          title: Explanation
+        disclaimer:
+          type: string
+          title: Disclaimer
+        diagnostic_advisory:
+          $ref: '#/components/schemas/DiagnosticAdvisory'
+        schedule_hint:
+          type: string
+          title: Schedule Hint
+          default: ''
+        model:
+          $ref: '#/components/schemas/PlanModelMeta'
+        generated_at:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Generated At
+      type: object
+      required:
+      - course_version_id
+      - course_slug
+      - course_title
+      - path
+      - explanation
+      - disclaimer
+      - diagnostic_advisory
+      title: PlanDocument
+      description: Persisted under Goal.plan_json (schema_version=1).
+    PlanModelMeta:
+      properties:
+        gateway_role:
+          type: string
+          title: Gateway Role
+          default: plan
+        prompt_ref:
+          $ref: '#/components/schemas/PlanPromptRef'
+        model_policy_ref:
+          type: string
+          title: Model Policy Ref
+          default: course_catalog_v0_mock
+        response_schema:
+          type: string
+          title: Response Schema
+          default: PlanDocumentV1
+        risk_tier:
+          type: string
+          title: Risk Tier
+          default: low
+      type: object
+      title: PlanModelMeta
+    PlanNode:
+      properties:
+        node_id:
+          type: string
+          title: Node Id
+        order:
+          type: integer
+          minimum: 1.0
+          title: Order
+        title:
+          type: string
+          title: Title
+        prereqs:
+          items:
+            type: string
+          type: array
+          title: Prereqs
+        skipped:
+          type: boolean
+          title: Skipped
+          description: 'T2.3: always false'
+          default: false
+        skip_reason:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Skip Reason
+      type: object
+      required:
+      - node_id
+      - order
+      - title
+      title: PlanNode
+    PlanPath:
+      properties:
+        node_count:
+          type: integer
+          minimum: 1.0
+          title: Node Count
+        nodes:
+          items:
+            $ref: '#/components/schemas/PlanNode'
+          type: array
+          minItems: 1
+          title: Nodes
+      type: object
+      required:
+      - node_count
+      - nodes
+      title: PlanPath
+    PlanPreviewResponse:
+      properties:
+        goal_id:
+          type: string
+          title: Goal Id
+        goal_status:
+          $ref: '#/components/schemas/GoalStatus'
+        course_version_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Course Version Id
+          description: Goal column value; null until confirm. Preview id is in plan.
+        plan:
+          $ref: '#/components/schemas/PlanDocument'
+        can_confirm:
+          type: boolean
+          title: Can Confirm
+        request_id:
+          type: string
+          title: Request Id
+      type: object
+      required:
+      - goal_id
+      - goal_status
+      - plan
+      - can_confirm
+      - request_id
+      title: PlanPreviewResponse
+      description: GET /goals/{goal_id}/plan.
+    PlanPromptRef:
+      properties:
+        id:
+          type: string
+          title: Id
+          default: plan_rule
+        version:
+          type: string
+          title: Version
+          default: 0.1.0
+      type: object
+      title: PlanPromptRef
+    PlanReviseRequest:
+      properties:
+        reason:
+          anyOf:
+          - type: string
+            maxLength: 200
+          - type: 'null'
+          title: Reason
+          description: Audit-only; does not affect regeneration.
+      type: object
+      title: PlanReviseRequest
+      description: POST /goals/{goal_id}/plan/revise body.
+    PlanReviseResponse:
+      properties:
+        goal_id:
+          type: string
+          title: Goal Id
+        goal_status:
+          $ref: '#/components/schemas/GoalStatus'
+          description: plan_ready after revise.
+        course_version_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Course Version Id
+        plan:
+          $ref: '#/components/schemas/PlanDocument'
+        can_confirm:
+          type: boolean
+          title: Can Confirm
+          default: false
+        request_id:
+          type: string
+          title: Request Id
+      type: object
+      required:
+      - goal_id
+      - goal_status
+      - plan
+      - request_id
+      title: PlanReviseResponse
+      description: POST /goals/{goal_id}/plan/revise result.
     PointsResponse:
       properties:
         earned:
@@ -2073,6 +3712,49 @@ components:
       - remaining
       title: PointsResponse
       description: 'GET /me/points — read-only display (北辰: 纯展示, no ledger mutations).'
+    PracticeCreateRequest:
+      properties:
+        title:
+          type: string
+          minLength: 1
+          title: Title
+          description: Practice session title.
+          examples:
+          - API call smoke run
+        goal_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Goal Id
+          examples:
+          - goal_01hxyz
+        node_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Node Id
+          examples:
+          - sk_c1_01_api_call
+        thread_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Thread Id
+          examples:
+          - thr_01hxyz
+        language:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Language
+          description: Sandbox language when set; vendor TBD (T6).
+          examples:
+          - python
+      type: object
+      required:
+      - title
+      title: PracticeCreateRequest
+      description: POST /practices — create a practice session (T5.1 minimal).
     PracticeResponse:
       properties:
         id:
@@ -2108,7 +3790,100 @@ components:
       - user_id
       - title
       title: PracticeResponse
-      description: GET /practices/{practice_id} (representative practice path).
+      description: GET/POST /practices — practice session.
+    PracticeRunRequest:
+      properties:
+        rule_eval:
+          additionalProperties: true
+          type: object
+          title: Rule Eval
+          description: 'Can_do rule input: expected_output(s), option_choice(s), and/or
+            test_results[]. Any failed test → overall fail.'
+          examples:
+          - test_results:
+            - passed: true
+              test_id: t1
+            - message: assert 1==2
+              passed: false
+              test_id: t2
+        model_suggestion:
+          anyOf:
+          - additionalProperties: true
+            type: object
+          - type: 'null'
+          title: Model Suggestion
+          description: Untrusted model suggestion; cannot override rule failure.
+      type: object
+      required:
+      - rule_eval
+      title: PracticeRunRequest
+      description: POST /practices/{practice_id}/runs — record mock sandbox + rule
+        result.
+    PracticeRunResponse:
+      properties:
+        id:
+          type: string
+          title: Id
+          examples:
+          - srun_01hxyz
+        practice_id:
+          type: string
+          title: Practice Id
+        status:
+          type: string
+          title: Status
+          description: succeeded | failed
+        event_type:
+          type: string
+          title: Event Type
+          description: practice.sandbox_result_recorded when rules pass; practice.failed_no_mastery
+            otherwise.
+        verdict:
+          $ref: '#/components/schemas/RuleVerdictPayload'
+        evidence_candidate_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Evidence Candidate Id
+        evidence_candidate:
+          anyOf:
+          - additionalProperties: true
+            type: object
+          - type: 'null'
+          title: Evidence Candidate
+        goal_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Goal Id
+        node_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Node Id
+        thread_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Thread Id
+        request_id:
+          type: string
+          title: Request Id
+        mastery_updated:
+          type: boolean
+          title: Mastery Updated
+          description: Always false in T5.1 (projection is T5.3).
+          default: false
+      type: object
+      required:
+      - id
+      - practice_id
+      - status
+      - event_type
+      - verdict
+      - request_id
+      title: PracticeRunResponse
+      description: Sandbox/rule run result (T5.1). Mastery never updated here.
     ProfileChatModelMeta:
       properties:
         gateway_role:
@@ -2297,6 +4072,81 @@ components:
       - checks
       title: ReadyResponse
       description: Readiness probe with dependency check map.
+    RuleVerdictPayload:
+      properties:
+        passed:
+          type: boolean
+          title: Passed
+        failed_checks:
+          items:
+            additionalProperties: true
+            type: object
+          type: array
+          title: Failed Checks
+        layer:
+          type: string
+          title: Layer
+          default: can_do
+        reason_codes:
+          items:
+            type: string
+          type: array
+          title: Reason Codes
+      type: object
+      required:
+      - passed
+      title: RuleVerdictPayload
+      description: Deterministic can_do RuleVerdict (not model-overridable).
+    SkillNodeResponse:
+      properties:
+        id:
+          type: string
+          title: Id
+        course_version_id:
+          type: string
+          title: Course Version Id
+        title:
+          type: string
+          title: Title
+        order:
+          type: integer
+          title: Order
+        prereqs:
+          items:
+            type: string
+          type: array
+          title: Prereqs
+        difficulty:
+          type: string
+          title: Difficulty
+          default: beginner
+        bloom_target:
+          type: string
+          title: Bloom Target
+          default: apply
+        script_id:
+          type: string
+          title: Script Id
+        rubric_id:
+          type: string
+          title: Rubric Id
+        objectives:
+          additionalProperties: true
+          type: object
+          title: Objectives
+        content_status:
+          $ref: '#/components/schemas/CourseContentStatusLiteral'
+          default: skeleton
+      type: object
+      required:
+      - id
+      - course_version_id
+      - title
+      - order
+      - script_id
+      - rubric_id
+      title: SkillNodeResponse
+      description: Skill node embedded in course version detail.
     ErrorCode:
       type: string
       description: Machine-readable error codes (architecture 02 §4 + T1.1/T1.2).
@@ -2316,6 +4166,8 @@ components:
       - UPSTREAM_TIMEOUT
       - GOAL_NOT_CONFIRMED
       - COURSE_VERSION_FROZEN
+      - CURRICULUM_SCRIPT_MISSING
+      - RUN_IN_FLIGHT
       - MASTERY_LOW_CONFIDENCE
       - QUOTA_EXCEEDED
       - DELETION_IN_PROGRESS
@@ -2339,6 +4191,9 @@ tags:
   description: Authenticated user, profile, and read-only points.
 - name: goals
   description: Learning goals, diagnosis, and plan confirmation.
+- name: courses
+  description: Published curriculum versions (T3.1). Content may be skeleton stubs
+    until T3.2; import via `python -m app.cli import-course`.
 - name: classroom
   description: Socratic classroom threads and SSE. Voice is out of P0; explicit help
     follows hard Dial→讲解 rule.

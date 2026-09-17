@@ -1,4 +1,4 @@
-"""In-memory learning goal + idempotency store (T2.1/T2.2; Postgres later).
+"""In-memory learning goal + idempotency store (T2.1–T2.3; Postgres later).
 
 Not durable across process restarts — same lifecycle as ProfileStore / UserStore.
 Isolation key: ``owner_user_id``. Idempotency records are scoped by
@@ -6,6 +6,11 @@ Isolation key: ``owner_user_id``. Idempotency records are scoped by
 
 Diagnostic session state lives on ``GoalEntity.diagnostic_json`` (pinned
 ``bank_ref=diagnostic_bank_v0_mock`` for T2.2).
+
+Plan preview / lock state lives on ``GoalEntity.plan_json`` (pinned
+``catalog_ref=course_catalog_v0_mock`` for T2.3). ``course_version_id`` on the
+Goal column is written only on confirm (not on GET preview). This store does
+**not** create ``classroom_thread`` records (T4).
 """
 
 from __future__ import annotations

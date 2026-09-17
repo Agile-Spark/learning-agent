@@ -1,4 +1,4 @@
-"""Learning goal routes (T2.1 clarify + T2.2 diagnostic)."""
+"""Learning goal routes (T2.1 clarify + T2.2 diagnostic + T2.3 plan)."""
 
 from __future__ import annotations
 
@@ -7,6 +7,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, Header, Request, Response
 
 from app.api.v1.schemas import (
+    ClassroomThreadResponse,
     DiagnosticAnswerRequest,
     DiagnosticAnswerResponse,
     DiagnosticSessionResponse,
@@ -15,6 +16,16 @@ from app.api.v1.schemas import (
     GoalCreateRequest,
     GoalListResponse,
     GoalResponse,
+    PlanConfirmRequest,
+    PlanConfirmResponse,
+    PlanPreviewResponse,
+    PlanReviseRequest,
+    PlanReviseResponse,
+)
+from app.application.classroom_service import (
+    ClassroomService,
+    get_classroom_service,
+    thread_to_response,
 )
 from app.application.goal_service import (
     GoalService,
@@ -22,6 +33,9 @@ from app.application.goal_service import (
     diagnostic_session_to_response,
     get_goal_service,
     goal_entity_to_response,
+    plan_confirm_to_response,
+    plan_preview_to_response,
+    plan_revise_to_response,
 )
 from app.core.auth import Principal, require_user
 from app.core.errors import OPENAPI_ERROR_RESPONSES, ErrorResponse, get_request_id
@@ -46,13 +60,16 @@ GOAL_ERROR_RESPONSES: dict[int | str, dict[str, Any]] = {
     409: {
         "model": ErrorResponse,
         "description": (
-            "Idempotency key reused with a different body (`IDEMPOTENCY_CONFLICT`)."
+            "Idempotency key reused with a different body (`IDEMPOTENCY_CONFLICT`) "
+            "or confirm version mismatch (`VERSION_CONFLICT`)."
         ),
     },
     422: {
         "model": ErrorResponse,
         "description": (
-            "Illegal goal state transition (`STATE_TRANSITION_DENIED`)."
+            "Illegal goal state transition (`STATE_TRANSITION_DENIED`), "
+            "goal not confirmed for classroom (`GOAL_NOT_CONFIRMED`), or "
+            "missing curriculum script (`CURRICULUM_SCRIPT_MISSING`)."
         ),
     },
 }
@@ -227,3 +244,127 @@ def submit_diagnostic_answer(
         view, request_id=get_request_id(request)
     )
     return DiagnosticAnswerResponse.model_validate(payload)
+
+
+@router.get(
+    "/goals/{goal_id}/plan",
+    response_model=PlanPreviewResponse,
+    responses=GOAL_ERROR_RESPONSES,
+    summary="Preview learning plan",
+    description=(
+        "Reads store `diagnostic_json` (not GET /diagnostic) and generates a "
+        "full-path plan from `course_catalog_v0_mock`. First call from "
+        "`plan_ready` sidecars to `awaiting_confirmation`. "
+        "`awaiting_confirmation` / `active` are read-only. "
+        "Never skips nodes from diagnostic scores. Cross-user → 404."
+    ),
+)
+def get_plan(
+    goal_id: str,
+    request: Request,
+    principal: Principal = Depends(require_user),
+    service: GoalService = Depends(get_goal_service),
+) -> PlanPreviewResponse:
+    view = service.get_or_preview_plan(principal, goal_id)
+    payload = plan_preview_to_response(view, request_id=get_request_id(request))
+    return PlanPreviewResponse.model_validate(payload)
+
+
+@router.post(
+    "/goals/{goal_id}/plan/confirm",
+    response_model=PlanConfirmResponse,
+    responses=GOAL_ERROR_RESPONSES,
+    summary="Confirm plan and lock course version",
+    description=(
+        "Only from `awaiting_confirmation`: locks `course_version_id` on the "
+        "Goal, marks `plan_json.locked=true`, migrates to `active`. "
+        "Does **not** create classroom_thread (T4). "
+        "Requires Idempotency-Key and CSRF. Body.course_version_id must match "
+        "the previewed plan (mismatch → 409 VERSION_CONFLICT)."
+    ),
+)
+def confirm_plan(
+    goal_id: str,
+    body: PlanConfirmRequest,
+    response: Response,
+    request: Request,
+    idempotency_key: IdempotencyKeyHeader,
+    principal: Principal = Depends(require_user),
+    service: GoalService = Depends(get_goal_service),
+) -> PlanConfirmResponse:
+    view, status = service.confirm_plan(
+        principal,
+        goal_id,
+        course_version_id=body.course_version_id,
+        client_confirm_id=body.client_confirm_id,
+        idempotency_key=idempotency_key,
+    )
+    response.status_code = status
+    payload = plan_confirm_to_response(view, request_id=get_request_id(request))
+    return PlanConfirmResponse.model_validate(payload)
+
+
+@router.post(
+    "/goals/{goal_id}/plan/revise",
+    response_model=PlanReviseResponse,
+    responses=GOAL_ERROR_RESPONSES,
+    summary="Request plan revision",
+    description=(
+        "User asks to modify the plan: `awaiting_confirmation`→`plan_ready`, "
+        "marks `plan_json.revision_status=stale`. Next GET /plan regenerates. "
+        "Does not re-run diagnostic. Requires Idempotency-Key and CSRF."
+    ),
+)
+def revise_plan(
+    goal_id: str,
+    body: PlanReviseRequest,
+    response: Response,
+    request: Request,
+    idempotency_key: IdempotencyKeyHeader,
+    principal: Principal = Depends(require_user),
+    service: GoalService = Depends(get_goal_service),
+) -> PlanReviseResponse:
+    view, status = service.revise_plan(
+        principal,
+        goal_id,
+        reason=body.reason,
+        idempotency_key=idempotency_key,
+    )
+    response.status_code = status
+    payload = plan_revise_to_response(view, request_id=get_request_id(request))
+    return PlanReviseResponse.model_validate(payload)
+
+
+@router.post(
+    "/goals/{goal_id}/classroom/thread",
+    response_model=ClassroomThreadResponse,
+    responses=GOAL_ERROR_RESPONSES,
+    summary="Create classroom thread for an active goal",
+    description=(
+        "Only when `goal.status=active` with locked `course_version_id`. "
+        "Creates at most one formal thread per goal (repeat POST is idempotent). "
+        "Writes initial checkpoint (`phase=TEACHING`, script_level=L0) and optional "
+        "opening assistant_message from node L0. Requires Idempotency-Key and CSRF. "
+        "Cross-user → 404."
+    ),
+)
+def create_classroom_thread(
+    goal_id: str,
+    response: Response,
+    request: Request,
+    idempotency_key: IdempotencyKeyHeader,
+    principal: Principal = Depends(require_user),
+    service: ClassroomService = Depends(get_classroom_service),
+) -> ClassroomThreadResponse:
+    snapshot, status = service.create_thread(
+        principal,
+        goal_id,
+        idempotency_key=idempotency_key,
+        request_id=get_request_id(request),
+    )
+    response.status_code = status
+    payload = thread_to_response(
+        snapshot.thread,
+        opening_message=snapshot.opening_message,
+    )
+    return ClassroomThreadResponse.model_validate(payload)

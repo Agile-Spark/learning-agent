@@ -1,0 +1,245 @@
+# T3.2 内容验收包 — 北辰代理签字；节点 ID 与 catalog_v0_mock 冻结对齐。
+# content_status=t32_accepted 表示课纲人工验收通过，不等于公开灰度已放行。
+schema_version: 1
+catalog_ref: course_catalog_v0_mock
+course:
+  id: course_c1_llm
+  slug: mock-c1-llm-intro
+  title: C1 LLM 应用开发入门
+  theme: C1
+  completion_project: 完成一个带结构化输出与最小评测脚本的命令行/API「技术问答助手」
+version:
+  id: cv_mock_c1_llm_v0
+  semver: 0.1.0
+  content_status: t32_accepted
+nodes:
+- id: sk_c1_01_api_call
+  order: 1
+  title: 调用聊天模型 API
+  difficulty: beginner
+  bloom_target: apply
+  prereqs: []
+  content_status: t32_accepted
+  objectives:
+    prerequisites: >-
+      具备 Python 基础（能写脚本、读环境变量）；已申请任一 OpenAI 兼容 API Key；
+      无需前置本课节点。建议本地能运行 `pip`/`uv` 与 HTTP 请求库。
+    question_chain:
+    - 你要调用的「聊天补全」接口，最小请求体里必须有哪些字段？哪些是可选但会影响结果？
+    - 若返回 401 / 429 / 超时，你如何区分「密钥问题」「配额问题」和「网络/超时问题」，并分别给出下一步？
+    - 同一条用户问题，把 system 与 user 消息拆开写 vs 全塞进 user，对可维护性与失败排查有何差异？
+    - 若厂商 SDK 与裸 HTTP 都能用，你会在什么情况下坚持用裸 HTTP 先跑通？
+    practice: >-
+      用 Python 写一个最小脚本：从环境变量读取 API Key 与 base_url，向聊天补全接口发送一条
+      「用一句话解释 REST 与 RPC 区别」的 user 消息，打印 `content` 与 `finish_reason`。
+      要求：超时可配置；密钥不得硬编码进仓库。
+    transfer: >-
+      把同一调用改成「流式输出」或换成另一 OpenAI 兼容供应商：说明你改了哪些参数，
+      以及如何验证流式结束条件与非流式一致。
+  script:
+    id: scr_sk_c1_01_api_call
+    levels:
+      L0: 今天目标是：用最少代码打通一次聊天模型调用，并看懂响应里和失败相关的字段。
+      L1: 先写出请求的 messages 列表与 model 名；确认 Key 来自环境变量。卡住了就对照官方「最小 curl」。
+      L2: 追问：finish_reason 是 length 还是 stop？状态码与错误 JSON 里哪一段告诉你该换 Key 还是降速？
+      L3: 挑战：给客户端加超时与一次有限重试（仅对明确可重试错误）；解释为何不应对 401 盲目重试。
+      L4: 迁移：换成流式或另一兼容端点时，你如何保证「同一问题」结果可比？
+    misconceptions:
+    - 以为「只要 Key 对就一定成功」——忽略配额、区域、模型名拼写与组织权限。
+    - 把 API 错误当模型「答错了」——未先区分传输层/鉴权层与生成层。
+  rubric:
+    id: rub_sk_c1_01_api_call
+    criteria:
+    - id: can_do
+      description: 能运行脚本拿到非空助手回复，且密钥仅来自环境变量。
+      weight: 1
+    - id: can_explain
+      description: 能口头说明至少两类失败（如 401 与超时）的排查顺序与依据字段。
+      weight: 1
+    - id: can_transfer
+      description: 能描述切换流式或兼容供应商时改动的参数点与验证方法。
+      weight: 1
+
+- id: sk_c1_02_prompt_structure
+  order: 2
+  title: 提示结构与角色分工
+  difficulty: beginner
+  bloom_target: apply
+  prereqs:
+  - sk_c1_01_api_call
+  content_status: t32_accepted
+  objectives:
+    prerequisites: >-
+      已完成 sk_c1_01_api_call：能稳定发起一次聊天调用并读取响应。
+      理解 messages 中 role 字段的基本含义。
+    question_chain:
+    - system / user / assistant 三类角色各自适合放什么？把约束写进 user 会带来什么风险？
+    - 若要把「只回答技术问题、拒绝闲聊」写成规则，你会放在哪一层，并如何用反例自测？
+    - 多轮对话中，历史 assistant 回复是否应原样回灌？什么情况下需要摘要或截断？
+    practice: >-
+      为「技术问答助手」写一组 prompts：system 规定回答风格、拒答范围与引用格式；
+      user 模板含「问题」与「可选上下文」。用同一模型对比「有/无 system」在拒答闲聊上的差异，记录 3 组样例。
+    transfer: >-
+      把同一套角色分工改成「代码评审助手」：说明 system 中哪些条款必须改、哪些可复用，
+      并给出一条会暴露角色冲突的对抗提问。
+  script:
+    id: scr_sk_c1_02_prompt_structure
+    levels:
+      L0: 引入：提示不是「一句话咒语」，而是可维护的角色与约束分层。
+      L1: 先写一版最短 system（≤5 条规则），再挂上 user 模板；跑通一次成功调用。
+      L2: 追问：哪条规则在闲聊测试里失效了？是措辞模糊还是位置放错？
+      L3: 挑战：加入一条「不确定时说明不确定」规则，并设计能测到「胡说自信」的用例。
+      L4: 迁移：换成代码评审场景时，如何避免 system 过长导致关键约束被淹没？
+    misconceptions:
+    - 认为「提示越长越好」——冗长规则互相冲突，模型更易忽略关键约束。
+    - 把示例答案塞进 system 当「唯一真理」——导致过拟合示例、迁移差。
+  rubric:
+    id: rub_sk_c1_02_prompt_structure
+    criteria:
+    - id: can_do
+      description: 能提交可运行的 system+user 模板，并对闲聊样例表现出与无 system 的可观察差异。
+      weight: 1
+    - id: can_explain
+      description: 能解释至少一条规则放在 system 而非 user 的理由，以及失败时如何改措辞。
+      weight: 1
+    - id: can_transfer
+      description: 能给出迁移到相近助手时必须改动的约束清单（≥2 条）。
+      weight: 1
+
+- id: sk_c1_03_structured_output
+  order: 3
+  title: 结构化输出与 schema 校验
+  difficulty: beginner
+  bloom_target: apply
+  prereqs:
+  - sk_c1_02_prompt_structure
+  content_status: t32_accepted
+  objectives:
+    prerequisites: >-
+      已完成 sk_c1_02_prompt_structure：能用角色分工稳定引导回答风格。
+      了解 JSON 基本语法；建议会用 pydantic 或 jsonschema。
+    question_chain:
+    - 为什么技术问答助手要强制结构化输出，而不是「自由文本里偶尔带 JSON」？
+    - schema 校验失败时，你会重试、修复还是降级为可读错误？各自的产品代价是什么？
+    - 若模型返回「看起来像 JSON 的 Markdown 代码块」，解析流水线缺哪一步会直接炸？
+    practice: >-
+      定义 pydantic 模型（如 answer / confidence / citations:list[str]），用提示或工具参数要求模型输出 JSON；
+      写校验函数：失败时打印字段路径与原始片段。用 5 条问题跑通「合法 JSON + 通过校验」路径。
+    transfer: >-
+      把 schema 从「问答」换成「故障单」字段（severity/severity/impact/next_step）：
+      说明哪些字段是必填、哪些允许空，以及你如何用一份 fixture 做回归。
+  script:
+    id: scr_sk_c1_03_structured_output
+    levels:
+      L0: 引入：结构化输出是下游程序可消费的契约，不是「好看」。
+      L1: 先定 schema，再写「只输出 JSON、不要 Markdown」的约束；跑一次成功解析。
+      L2: 追问：校验报错时，你展示给用户的是原始模型输出还是友好错误？为什么？
+      L3: 挑战：对非法输出做一次有限修复重试（例如剥离代码围栏），并记录仍失败时的退出策略。
+      L4: 迁移：换 schema 时，如何保证旧评测样例不会「碰巧仍通过」？
+    misconceptions:
+    - 以为「模型说自己输出了 JSON」就等于可解析——未做机器校验。
+    - 用正则硬抠 JSON 却不校验类型/必填，导致静默脏数据进入评测。
+  rubric:
+    id: rub_sk_c1_03_structured_output
+    criteria:
+    - id: can_do
+      description: 能对 ≥5 条样例产出通过 schema 校验的结构化对象。
+      weight: 1
+    - id: can_explain
+      description: 能说明校验失败时的处理策略及为何不无限重试。
+      weight: 1
+    - id: can_transfer
+      description: 能改写 schema 并说明必填字段与回归 fixture 的最小集合。
+      weight: 1
+
+- id: sk_c1_04_failure_modes
+  order: 4
+  title: 温度、截断与失败解释
+  difficulty: beginner
+  bloom_target: apply
+  prereqs:
+  - sk_c1_01_api_call
+  content_status: t32_accepted
+  objectives:
+    prerequisites: >-
+      已完成 sk_c1_01_api_call：能读 finish_reason 与用量字段。
+      建议并行进度：已接触 prompts（sk_c1_02）更佳，但本节点不强依赖结构化输出。
+    question_chain:
+    - temperature 从 0 调到 1，对「技术事实问答」与「头脑风暴」各自意味着什么？你会默认选哪档？
+    - finish_reason=length 时，问题出在 max_tokens、输入过长，还是模型啰嗦？如何用一次对照实验分辨？
+    - 用户说「模型胡说」，你如何用参数与提示证据区分「随机性过高」「上下文缺失」和「任务定义不清」？
+    practice: >-
+      固定同一提示与 seed（若供应商支持），分别用 temperature=0 与 0.8 各跑 3 次技术事实题；
+      记录答案分歧；再故意把 max_tokens 调很低制造截断，解释 finish_reason 与可见症状。
+    transfer: >-
+      产品要求「稳定可复现演示」：你会锁定哪些参数，并向非技术同事用一句话解释为何不能现场乱调温度。
+  script:
+    id: scr_sk_c1_04_failure_modes
+    levels:
+      L0: 引入：很多「模型不行」其实是参数与截断问题，要先会解释再谈换模型。
+      L1: 画出你关心的参数表（temperature、max_tokens、top_p 若使用）；跑一组对照。
+      L2: 追问：截断发生时，用户侧应看到「未完成」还是被当成完整答案？如何检测？
+      L3: 挑战：写一段失败解释模板（面向开发者），覆盖 401、超时、length、空 content。
+      L4: 迁移：在评测脚本里如何固定参数，避免「今天测过、明天发散」？
+    misconceptions:
+    - 认为 temperature=0 就「永远同一答案」——仍可能受供应商侧非确定性与提示漂移影响。
+    - 把截断答案当完整结论继续下游结构化解析。
+  rubric:
+    id: rub_sk_c1_04_failure_modes
+    criteria:
+    - id: can_do
+      description: 能演示高温/低温对照与人为截断，并打印 finish_reason。
+      weight: 1
+    - id: can_explain
+      description: 能向同伴解释至少两种失败模式的成因与排查顺序。
+      weight: 1
+    - id: can_transfer
+      description: 能为「可复现演示」给出参数锁定清单。
+      weight: 1
+
+- id: sk_c1_05_mini_eval
+  order: 5
+  title: 最小评测脚本（技术问答助手）
+  difficulty: beginner
+  bloom_target: apply
+  prereqs:
+  - sk_c1_03_structured_output
+  - sk_c1_04_failure_modes
+  content_status: t32_accepted
+  objectives:
+    prerequisites: >-
+      已完成结构化输出（sk_c1_03）与失败模式解释（sk_c1_04）；
+      能将助手输出校验为固定 schema，并能说明温度/截断对结果的影响。
+    question_chain:
+    - 最小评测集应覆盖哪些题型（事实、拒答、格式、截断边界）？各至少一例的理由是什么？
+    - 「通过」是指字符串全等、字段存在，还是人工抽检？MVP 阶段你选哪种，代价是什么？
+    - 若评测偶发失败，你如何区分 flaky（模型抖动）与真实回归（提示/schema 改坏）？
+    practice: >-
+      实现 `eval_assistant.py`：读取 ≥8 条 YAML/JSON 用例（含期望字段或关键词）；
+      调用助手、做 schema 校验，输出通过率与失败用例 id。固定 temperature=0（或文档说明不可固定时的抽检策略）。
+      将脚本与用例纳入完成项目交付物。
+    transfer: >-
+      产品要新增「只回答 Python 相关」约束：你如何扩展评测集而不重写整个助手？给出 2 条新增用例设计。
+  script:
+    id: scr_sk_c1_05_mini_eval
+    levels:
+      L0: 引入：没有最小评测，技术问答助手只是「看起来能聊」。
+      L1: 先手写 3 条用例跑通流水线，再扩到 ≥8 条。
+      L2: 追问：失败用例是 schema 挂了还是内容错了？报告里能否一眼看出？
+      L3: 挑战：加入一条「应拒答」用例与一条「易截断」用例，并解释判定标准。
+      L4: 迁移：换任务 schema 时，评测框架哪些部分可不动？
+    misconceptions:
+    - 用单次人工肉眼看一眼就当「评测完成」——无法回归。
+    - 追求完美 LLM-as-judge 而拖延最小规则评测——阻塞完成项目。
+  rubric:
+    id: rub_sk_c1_05_mini_eval
+    criteria:
+    - id: can_do
+      description: 能交付可运行评测脚本 + ≥8 用例，并打印通过率与失败 id。
+      weight: 1
+    - id: can_explain
+      description: 能说明用例覆盖意图及偶发失败时的归因思路（非宣称已校准掌握权重）。
+      weight: 1
+    - id: can_transfer
+      description: 能设计扩展约束下的新增用例而不推翻整架评测。
+      weight: 1

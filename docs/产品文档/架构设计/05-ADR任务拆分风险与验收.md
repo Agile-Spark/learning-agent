@@ -2,10 +2,10 @@
 
 | 项目 | 内容 |
 | --- | --- |
-| 文档版本 | 0.2.1 |
-| 文档状态 | 联评合入（有条件）/ 北辰产品项已拍板（见决议） |
-| 作者 | 穹顶（合入灵枢/镇岳/云舟联评）；北辰决议状态回写 |
-| 日期 | 2026-09-16 |
+| 文档版本 | 0.2.9 |
+| 文档状态 | 联评合入（有条件）/ 北辰产品项已拍板（见决议）；T4 有条件收口；T5.1/T5.2 明镜通过 |
+| 作者 | 穹顶（合入灵枢/镇岳/云舟联评）；北辰决议状态回写；明镜 T5.1/T5.2 验收回写 |
+| 日期 | 2026-09-17 |
 | 关联文档 | 架构套件 00–07；[合入纪要](./联评合入纪要-穹顶.md)；[北辰决议](../需求设计/北辰-产品待确认项决议-2026-09-16.md)；三份联评原文 |
 
 ## 1. 架构决策记录（ADR）
@@ -96,7 +96,7 @@
 - **状态**：**接受**
 - **决策**：MVP 仅 3 门人工课程版本；自动拆解为 P2。
 - **镇岳**：接受（降低内容投毒面）。
-- **产品确认**：3 门课主题方向已确认（LLM 应用 / RAG / Agent·LangGraph）；完整课纲 **T3.2 前冻结**（[北辰决议 §3](../需求设计/北辰-产品待确认项决议-2026-09-16.md)）。
+- **产品确认**：3 门课主题方向已确认（LLM 应用 / RAG / Agent·LangGraph）；完整课纲 **T3.2 有条件签字**（[北辰-T3.2-课纲验收签字](./北辰-T3.2-课纲验收签字.md)；决议 §3）。
 
 ### ADR-010 前后端技术栈
 
@@ -149,31 +149,31 @@
 | --- | --- | --- | --- | --- | --- | --- |
 | T2.1 | Goal 状态机与澄清 API | 玄武 | T1.1 | 02 | goals API | ✅ 幂等 + 歧义不臆造（进程内 GoalStore；澄清后保持 clarifying，诊断入 T2.2） |
 | T2.2 | 诊断题库与提交 | 玄武 + 灵枢 | T2.1、课程内容 | 01/02 | diagnostic | ✅ mock 题库 4 题 + GET/POST；满题 → `plan_ready`；不写 mastery；明镜通过 |
-| T2.3 | 计划预览与确认锁版本 | 玄武 | T2.2、课程导入 | 02 | confirm | 确认前无课堂线程 |
-| T2.4 | 目标页 UI | 织梦 | T2.1–T2.3 | 06 | `/goals` | 与原型流程一致 |
+| T2.3 | 计划预览与确认锁版本 | 玄武 | T2.2、课程导入 | 02 | confirm | ✅ GET/POST plan + revise；confirm 锁 `course_version_id`；确认前无课堂线程；明镜通过 |
+| T2.4 | 目标页 UI | 织梦 | T2.1–T2.3 | 06 | `/goals` | ✅ `/goals`+详情全流程；仅 active 进课堂占位；明镜有条件通过（DEF-T24-01 已修） |
 
 ### T3 课程内容
 
 | ID | 任务 | 负责人 | 依赖 | 输入 | 输出 | 验收 |
 | --- | --- | --- | --- | --- | --- | --- |
-| T3.1 | 课程/节点/脚本/Rubric 数据模型与导入 | 玄武 | T0.1 | 产品课纲 | 导入工具 | 3 门可 published |
-| T3.2 | 课纲与问题链人工验收 | 北辰 + 教研（待确认） | — | 产品 2.0 | 验收签字 | 每节点含前置/链/练习/迁移 |
+| T3.1 | 课程/节点/脚本/Rubric 数据模型与导入 | 玄武 | T0.1 | 产品课纲 | 导入工具 | ✅ 3 门可 published（skeleton stub）；CLI+GET；与 catalog_v0_mock 同 ID；明镜有条件通过 |
+| T3.2 | 课纲与问题链人工验收 | 北辰 + 教研（代理=北辰） | — | 产品 2.0 / 决议 §3 / catalog_v0_mock | 验收签字 | ✅ **有条件通过**（2026-09-16）：每节点前置/链/练习/迁移/脚本/Rubric；`t32_accepted`；5 节点/门冻结；见 [签字](./北辰-T3.2-课纲验收签字.md)；**明镜结构抽检同意维持有条件通过**（无阻断；未代替产品/教研文案签字） |
 
 ### T4 课堂 Agent
 
 | ID | 任务 | 负责人 | 依赖 | 输入 | 输出 | 验收 |
 | --- | --- | --- | --- | --- | --- | --- |
-| T4.1 | LangGraph 主图 + checkpoint | 灵枢 + 玄武 | T2.3、T3.1 | 01 | graph 服务 | 状态建议不直写 DB |
-| T4.2 | Dial / 求助 / 同层两轮硬规则 | 灵枢 | T4.1、**01 §7A** | 01 + 联评-灵枢 | 策略 | 回归含求助 1 轮内讲解与同层最多两轮 |
-| T4.3 | SSE 事件流 | 玄武 | T4.1 | 02 | events API | 事务后发；`Last-Event-ID`；同主体鉴权 |
-| T4.4 | 课堂页 UI | 织梦 | T4.3 | 06 | classroom | 无顶栏直达；可返回目标 |
+| T4.1 | LangGraph 主图 + checkpoint | 灵枢 + 玄武 | T2.3、T3.1 | 01 | graph 服务 | ✅ 编排壳+Checkpoint；建线程/快照/Fake turns；建议不直写 DB；明镜通过 |
+| T4.2 | Dial / 求助 / 同层两轮硬规则 | 灵枢 | T4.1、**01 §7A** | 01 + 联评-灵枢 | 策略 | ✅ 明镜通过：DIAL-HELP/SAME-L2/GATE；求助 1 轮 + 同层两轮；可进 T4.3 |
+| T4.3 | SSE 事件流 | 玄武 | T4.1 | 02 | events API | ✅ 明镜通过：`GET .../events` StreamingResponse；事务后发 + 进程内 pub/sub；`Last-Event-ID` Header/Query；401/跨用户 404；Cookie 同主体、拒 query token；可进 T4.4 |
+| T4.4 | 课堂页 UI | 织梦 | T4.3 | 06 | classroom | ✅ 明镜**有条件通过**（2026-09-16）：对齐 [06 §8.1](./06-前端架构.md)；无顶栏直达；仅 `active` 建线程；快照+SSE/`Last-Event-ID`；求助/turn；语音禁用；返回目标；**T4 可有条件收口**（E2E/组件交互测仍待） |
 
 ### T5 评测与掌握
 
 | ID | 任务 | 负责人 | 依赖 | 输入 | 输出 | 验收 |
 | --- | --- | --- | --- | --- | --- | --- |
-| T5.1 | 规则引擎（能做） | 玄武 | T3.1 | 01/02 | rule judge | 失败测试不可被模型覆盖 |
-| T5.2 | 解释/迁移 Judge | 灵枢 | T5.1 | 01 | judge | 低置信不授予掌握 |
+| T5.1 | 规则引擎（能做） | 玄武 | T3.1 | 01/02 | rule judge | ✅ 明镜通过（2026-09-17）：规则失败不可被模型覆盖；多测例一失败即 fail；通过才写 can_do 候选；失败无 mastery；可进 T5.2 |
+| T5.2 | 解释/迁移 Judge | 灵枢 | T5.1 | 01 + [灵枢-T5.2](./灵枢-T5.2-Judge规格.md) | judge | ✅ 明镜通过（2026-09-17）：低置信/证据缺失/规则冲突不授掌握；transfer 须独立证据；高置信仅 provisional；T5.1 规则优先仍成立；**可进 T5.3 设计/脚手架，权威投影须等权重冻结** |
 | T5.3 | 证据与掌握投影事务 | 玄武 | T5.1/T5.2、**权重冻结** | 02、01 §7.3 | mastery | 可重放；未冻结仅 provisional |
 
 ### T6 练习场与沙箱
@@ -230,7 +230,7 @@
 
 | # | 项 | 推荐默认 / 决议 | 责任人 | 状态 |
 | --- | --- | --- | --- | --- |
-| 1 | 3 门课程主题、课纲责任人与发布流程 | 主题：C1 LLM / C2 RAG / C3 Agent·LangGraph；流程见北辰决议 §3 | 北辰 / 教研 | **主题已确认**；完整课纲 T3.2 前；教研待招 |
+| 1 | 3 门课程主题、课纲责任人与发布流程 | 主题：C1 LLM / C2 RAG / C3 Agent·LangGraph；流程见北辰决议 §3 | 北辰 / 教研 | **主题已确认**；**T3.2 有条件签字**（代理=北辰）；**明镜结构抽检同意维持**；教研到岗后复核 |
 | 2 | IdP 品牌与 Cookie 域名、寿命数值 | OIDC+PKCE + BFF Cookie 基线已定 | 镇岳 + 北辰 | 待确认 |
 | 3 | 沙箱供应商、语言、依赖白名单 | 禁弱隔离生产 | 镇岳 / 云舟 | 待确认 |
 | 4 | 主/备模型、区域、训练/删除、成本上限 | 无 DPA 不上真实用户 | 灵枢 / 镇岳 / 法务 | 待确认 |
@@ -260,7 +260,8 @@
 
 ### 5.2 跨角色评审清单
 
-- [x] 北辰：范围与产品待确认项拍板（[决议 2026-09-16](../需求设计/北辰-产品待确认项决议-2026-09-16.md)）；课纲细化与法务年龄仍开放；
+- [x] 北辰：范围与产品待确认项拍板（[决议 2026-09-16](../需求设计/北辰-产品待确认项决议-2026-09-16.md)）；法务年龄仍开放；
+- [x] 北辰（内容代理）：T3.2 课纲验收 **有条件通过**（[北辰-T3.2-课纲验收签字](./北辰-T3.2-课纲验收签字.md)；三门 `t32_accepted`；5 节点冻结；教研到岗后复核仍开放）；
 - [x] 灵枢：Agent 联评有条件通过（2026-09-16）；正文缺口已合入，细则仍由灵枢起草；
 - [x] 镇岳：安全联评有条件接受；正文已收敛基线；沙箱/DPA 仍跟踪；
 - [x] 云舟：部署联评有条件通过；T0.1 可开工；
@@ -274,6 +275,19 @@
 - [x] 明镜：T2.1 **有条件通过**（Hook 59 passed；可进 T2.2；非阻断：OpenAPI 幂等重放 200 声明、clarify CSRF 自动化用例）。
 - [x] 灵枢+玄武：T2.2 诊断题库与提交（[灵枢-T2.2-诊断规格](./灵枢-T2.2-诊断规格.md)；`diagnostic_bank_v0_mock`；`GET/POST .../diagnostic`；满 4 题 → `plan_ready`；摘要建议、禁止掌握/跳过）。
 - [x] 明镜：T2.2 **通过**（Hook 73 passed；DIG-01～11；可进 T2.3）。
+- [x] 灵枢+玄武：T2.3 计划预览与确认锁版本（[灵枢-T2.3-计划规格](./灵枢-T2.3-计划规格.md)；`course_catalog_v0_mock` 全量节点不 skip；`GET/POST .../plan` + `revise`；confirm → `active` 锁版本；无线程）。
+- [x] 明镜：T2.3 **通过**（Hook 93 passed；PLAN-01～14；可进 T2.4；不可进 T4 建线程）。
+- [x] 织梦：T2.4 目标页 UI（`/goals`、`/goals/[goalId]`；澄清/诊断/计划/确认；仅 `active` 进课堂占位；未调用 `classroom/thread`）。
+- [x] 明镜：T2.4 **有条件通过**（frontend-quality 通过；DEF-T24-01 诊断完成竞态已修；E2E 仍待）。
+- [x] 玄武：T3.1 课程导入壳（Curriculum 模型 + YAML CLI + `GET /courses`；C1/C2/C3 skeleton 与 `catalog_v0_mock` 同 ID；plan 优先 Store 回退 mock）。
+- [x] 明镜：T3.1 **有条件通过**（Hook 104 passed；**内容非 T3.2 P0**；可进 T3.2 / 可并行 T4.1 但课堂内容弱）。
+- [x] 明镜：T3.2 课纲结构/可测性抽检 **有条件通过**（2026-09-16）：`backend-quality` 104 passed / 4 skipped；三门 CLI 导入成功；签字 §5 检查表结构项全 PASS；无「（stub）」；ID 对齐 `catalog_v0_mock`；**同意维持北辰有条件通过**（不代替产品文案质量与教研复核；E2E/公开灰度/IDOR skip 仍待）。
+- [x] 明镜：T4.1 LangGraph 主图 + Checkpoint **通过**（2026-09-16）：`backend-quality` **117 passed / 4 skipped**；`tests/test_classroom_graph.py` GRAPH-01～12 全绿；ADR-003（无 Session / 仅 `proposed_transition` / application 迁移 / 不写 mastery）成立；SSE `/events` 仍 501（归 T4.3）；Dial 完整归 T4.2；**可进 T4.2**。非阻断：进程内 Store、`RUN_IN_FLIGHT` 缺专测、GRAPH-12 reply 失败不回滚缺负向用例、契约 IDOR skip 仍待。
+- [x] 明镜：T4.2 Dial / 求助 / 同层两轮硬规则 **通过**（2026-09-16）：`backend-quality` **127 passed / 4 skipped**；`test_dial_policy` DIAL-01～09 映射全绿；`test_dial_http` help→explain、同层两轮→REMEDIATING、GATE 拒升档；Judge 未达标 → `on_check_result` 已挂；引用 [01 §7A](./01-Agent与学习状态架构.md) + [灵枢-T4.2](./灵枢-T4.2-Dial策略规格.md)；**可进 T4.3**。非阻断：DIAL-10 缺画像偏置专测（Policy 路径本就不读 profile）、DIAL-09 help→pass HTTP 未断言 `help_pending` 清除、DIAL-UP/DOWN 半实现（规格已声明）、IDOR skip 仍待。
+- [x] 明镜：T4.3 SSE 事件流 **通过**（2026-09-16）：`backend-quality` **134 passed / 4 skipped**；`tests/test_classroom_sse.py` 覆盖 401、跨用户 404、历史重放、`Last-Event-ID` Header/Query 续传、turn 后可见新 durable 事件、`append` 后 pub/sub；对齐 [02 §7](./02-API事件与数据架构.md) / [01 §7.4](./01-Agent与学习状态架构.md)；Cookie `require_user` 同主体，明镜抽检 query token（含会话 id 入 query）→ 401；**可进 T4.4**。非阻断：HTTP「订阅中并发 turn→live」弱于「turn 后重订」（进程内 pub/sub 单测已覆盖事务后发）；`/events` 缺专用 query-token 自动化用例（行为已由 `require_user` + 抽检成立）；进程内 fan-out 非多实例（Redis 协调归后续/ADR-002）；心跳/代理超时（R6）归云舟；`token_delta`/mastery/sandbox SSE 未发（规格声明后置）；IDOR skip 仍待。
+- [x] 明镜：T4.4 课堂页 UI **有条件通过**（2026-09-16）：`frontend-quality` lint/typecheck/test(**32 passed**)/build 全绿；静态对齐 [06 §8.1](./06-前端架构.md)：顶栏无课堂直达（`shell` 仅个人中心/目标/练习）；`canEnterClassroom` 仅 `active` 才 `POST .../classroom/thread`；非 active 门禁引导确认、不 bootstrap；首屏线程快照 + SSE（`Last-Event-ID` query 续传）+ 30s REST 校准；求助/turn；语音按钮禁用「即将开放」；返回 `/goals/[goalId]`。**T4（T4.1–T4.4）可有条件收口**，可进 T5 设计/实现。非阻断：无课堂路径 E2E、无 Composer/门禁组件交互测（仅 schema/SSE helper）；老师拖动未做（规格要求「若拖动则纯 UI」，缺省不阻断）；IDOR skip / 发布门槛仍待。
+- [x] 明镜：T5.1 规则引擎（能做）**通过**（2026-09-17）：对齐 [01 §7.1](./01-Agent与学习状态架构.md)；`backend-quality` **144 passed / 4 skipped**；`tests/test_can_do_rules.py` 6 项全绿；硬门禁：规则失败 + 模型 pass → 仍 fail（`RULE_PRIORITY_CAN_DO`）；多测例一失败即 overall fail；通过才写 provisional `can_do` EvidenceStore 候选（`mastered=false`）；失败 → `practice.failed_no_mastery`、无候选、无 mastery；**可进 T5.2**。非阻断：课堂 turn `rule_eval` 路径缺专用 HTTP 自动化（application 已挂 `resolve_check_passed`）；EvidenceStore 进程内；真沙箱隔离归 T6；契约 IDOR skip 仍待。
+- [x] 明镜：T5.2 解释/迁移 Judge **通过**（2026-09-17）：对齐 [01 §7.1/§7.2](./01-Agent与学习状态架构.md) + [灵枢-T5.2-Judge规格](./灵枢-T5.2-Judge规格.md)；`backend-quality` **153 passed / 4 skipped**；`tests/test_judge.py` JUDGE-01～08 + Fake `role=judge` 全绿；硬门禁：低置信/`null`/无效 → 不写 explain|transfer 候选、`MASTERY_LOW_CONFIDENCE`、`mastery_granted=false`；高置信达标 → 仅 `status=provisional` + `evidence_weight_v0` + `mastered=false`；transfer 缺独立证据 → `TRANSFER_EVIDENCE_MISSING`；can_do 规则失败 + Judge pass → 仍 fail（`RULE_PRIORITY_CAN_DO`，T5.1 无回归）；证据缺失 / 规则冲突 → 不授掌握；无思维链落库。**可进 T5.3 设计/脚手架**；**权威 mastery 投影 / 权重消费须等 `T_e`/`W_*` 冻结签字**（`T_e=0.7` 仍为 provisional）。非阻断：课堂 Judge HTTP 完整路径薄挂（`ClassroomService` 可调用 `apply_judge_for_mastery`，缺专用 HTTP 自动化）；EvidenceStore 进程内；契约 IDOR skip 仍待；`T_e=0.7` 边界值专测未单列（实现为 `>=`）。
 - [ ] 明镜：可测性与发布门槛（E2E/发布结论仍待；IDOR 计划用例仍 skip）。
 
 ### 5.3 实现期验证（开发后）
@@ -295,3 +309,11 @@
 | 0.1.1 | 2026-09-16 | 追加灵枢对部分 ADR 表决注记 | 建议（待评审） |
 | 0.2 | 2026-09-16 | 合入三方表决总表；任务前置条件；待确认推荐默认；状态联评合入（有条件） | 联评合入（有条件） |
 | 0.2.1 | 2026-09-16 | 北辰决议回写：待确认表状态；ADR-008/009 注记；评审清单北辰项勾选 | 联评合入（有条件）/ 产品项已拍板 |
+| 0.2.2 | 2026-09-16 | T3.2 课纲有条件签字（北辰代理）；任务表/待确认#1/评审清单回写 | 联评合入（有条件）/ T3.2 有条件通过 |
+| 0.2.3 | 2026-09-16 | 明镜 T3.2 结构/可测性抽检：同意维持有条件通过；评审清单勾选 | 联评合入（有条件）/ T3.2 明镜抽检有条件通过 |
+| 0.2.4 | 2026-09-16 | 明镜 T4.1 验收通过：GRAPH-01～12；Hook 117 passed；可进 T4.2；SSE/Dial 边界确认 | 联评合入（有条件）/ T4.1 明镜通过 |
+| 0.2.5 | 2026-09-16 | 明镜 T4.2 验收通过：DIAL-01～09；Hook 127 passed；求助/同层两轮/GATE；可进 T4.3 | 联评合入（有条件）/ T4.2 明镜通过 |
+| 0.2.6 | 2026-09-16 | 明镜 T4.3 验收通过：SSE 401/404/重放/`Last-Event-ID`/事务后发；Hook 134 passed；可进 T4.4 | 联评合入（有条件）/ T4.3 明镜通过 |
+| 0.2.7 | 2026-09-16 | 明镜 T4.4 有条件通过：06 §8.1 静态+frontend-quality；T4 有条件收口；可进 T5 | 联评合入（有条件）/ T4.4 明镜有条件通过 / T4 有条件收口 |
+| 0.2.8 | 2026-09-17 | 明镜 T5.1 通过：01 §7.1 硬门禁；Hook 144 passed；可进 T5.2 | 联评合入（有条件）/ T5.1 明镜通过 |
+| 0.2.9 | 2026-09-17 | 明镜 T5.2 通过：JUDGE-01～08；低置信/缺证/冲突不授掌握；Hook 153 passed；可进 T5.3 脚手架（权威投影待权重冻结） | 联评合入（有条件）/ T5.2 明镜通过 |

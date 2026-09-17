@@ -2,7 +2,7 @@
 
 FastAPI 模块化单体（API + Worker 共用代码库）。
 
-当前里程碑：**T2.2** — 诊断题库与提交 API（会话鉴权沿用 T1.1；生产 IdP 未接线）。
+当前里程碑：**T4.1 LangGraph 主图壳 + Checkpoint** — 正式 `classroom_thread`、进程内 checkpoint、Fake decide/reply；课纲签字基线仍为 T3.2 `t32_accepted`。
 
 ## 要求
 
@@ -85,7 +85,74 @@ curl -s -b /tmp/la_cookies -X POST http://127.0.0.1:3001/api/v1/goals/<goal_id>/
   -d '{"question_id":"dq_v0_01","answer":{"kind":"mcq","option_id":"A"}}'
 ```
 
-未实现（后续任务）：计划预览/确认（T2.3）、正式 `classroom_thread`、mastery 写入（T5）。
+未实现（后续任务）：mastery 权威写入（T5）、真 Redis SSE 扇出 / 多实例。
+T3.2 课纲文案已有条件签字（`t32_accepted`）；公开灰度仍须其余门槛。
+
+### 课堂线程 Classroom（T4.1）
+
+进程内 `ThreadStore` + `MemoryCheckpointStore`（**重启丢失 / 非多实例**）。仅 `goal.status=active` 且已锁 `course_version_id` 可建线程；一 goal 至多一线程。图节点（编排壳 + 课堂子图薄封装，**无真实 langgraph 包**）只返回 `proposed_transition`，**不**写 DB / mastery。Fake Model：`teaching_decision_v0_fake` / `teaching_reply_v0_fake`。
+
+```bash
+# 创建课堂线程（强制 Idempotency-Key + CSRF；非 active → 422 GOAL_NOT_CONFIRMED）
+curl -s -b /tmp/la_cookies -X POST http://127.0.0.1:3001/api/v1/goals/<goal_id>/classroom/thread \
+  -H "X-CSRF-Token: $CSRF" \
+  -H "Idempotency-Key: $(uuidgen)"
+
+# 线程快照（跨用户 404）
+curl -s -b /tmp/la_cookies http://127.0.0.1:3001/api/v1/classroom/threads/<thread_id>
+
+# Fake 一轮 decide+apply+reply（事件先写入 ThreadStore，再推 SSE）
+curl -s -b /tmp/la_cookies -X POST http://127.0.0.1:3001/api/v1/classroom/threads/<thread_id>/turns \
+  -H 'Content-Type: application/json' \
+  -H "X-CSRF-Token: $CSRF" \
+  -H "Idempotency-Key: $(uuidgen)" \
+  -d '{"message":"我觉得要先配超时。"}'
+
+# SSE 订阅（与 REST 同一 Cookie 会话；禁止仅靠 query 长期 token）
+# 断线续传：Header 或 Query `Last-Event-ID`（取有效者），从该 id **之后**重放
+curl -s -N -b /tmp/la_cookies \
+  -H "Last-Event-ID: evt_xxx" \
+  http://127.0.0.1:3001/api/v1/classroom/threads/<thread_id>/events
+```
+
+### 课堂 SSE（T4.3）
+
+- `GET /api/v1/classroom/threads/{thread_id}/events` → `text/event-stream`
+- 首连建议帧：`snapshot_hint`（可丢；提示拉 REST 快照）
+- 不可丢业务事件（如 `assistant_message` / `phase_changed` / `help_requested` / `check_result`）**先 append 再发布**（进程内 pub/sub，**非多实例**）
+- 心跳：SSE comment `: ping`（默认约 15s）
+- 本迭代不伪造 `mastery_updated` / `sandbox_run_updated`；`token_delta` 可省略（最终以 `assistant_message` 为准）
+
+### 课程导入 Curriculum（T3.1）
+
+进程内 `CurriculumStore`（与 GoalStore 同风格，**重启丢失 / 非多实例**）。导入包格式见 [`content/courses/README.md`](./content/courses/README.md)。样例包 `course_version_id` / `node_id` 与 T2.3 `catalog_v0_mock` 对齐。
+
+```bash
+# 校验 DAG + script/rubric 后写入 published（仅当前进程）
+uv run python -m app.cli import-course --file content/courses/c1_llm_v0.yaml
+uv run python -m app.cli import-course --file content/courses/c2_rag_v0.yaml
+uv run python -m app.cli import-course --file content/courses/c3_agent_v0.yaml
+
+# 只读查询（需已登录；仅返回 CurriculumStore 中 published）
+curl -s -b /tmp/la_cookies http://127.0.0.1:3001/api/v1/courses
+curl -s -b /tmp/la_cookies http://127.0.0.1:3001/api/v1/courses/cv_mock_c1_llm_v0
+```
+
+计划生成优先读 `CurriculumStore` published 版本；store 为空时回退 `catalog_v0_mock`（保持 T2.3 绿）。
+
+计划预览（T2.3，诊断完成后）：
+
+```bash
+# 预览（plan_ready → awaiting_confirmation 边车）
+curl -s -b /tmp/la_cookies http://127.0.0.1:3001/api/v1/goals/<goal_id>/plan
+
+# 确认锁版本（强制 Idempotency-Key + CSRF；不创建课堂线程）
+curl -s -b /tmp/la_cookies -X POST http://127.0.0.1:3001/api/v1/goals/<goal_id>/plan/confirm \
+  -H 'Content-Type: application/json' \
+  -H "X-CSRF-Token: $CSRF" \
+  -H "Idempotency-Key: $(uuidgen)" \
+  -d '{"course_version_id":"cv_mock_c3_agent_v0"}'
+```
 
 交互文档与同源 OpenAPI：
 

@@ -8,11 +8,16 @@ const KNOWN_CODES = new Set([
   'CSRF_FAILED',
   'NOT_FOUND',
   'VERSION_CONFLICT',
+  'STATE_TRANSITION_DENIED',
   'ROLE_REQUIRED',
   'RATE_LIMITED',
   'NOT_IMPLEMENTED',
   'INTERNAL_ERROR',
   'HTTP_ERROR',
+  'GOAL_NOT_CONFIRMED',
+  'CURRICULUM_SCRIPT_MISSING',
+  'RUN_IN_FLIGHT',
+  'IDEMPOTENCY_CONFLICT',
 ]);
 
 /** Prefer i18n for known codes; otherwise use server message. */

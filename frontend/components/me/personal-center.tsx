@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useState } from 'react';
+import Link from 'next/link';
 import { HealthStatus } from '@/components/health-status';
 import { ProfileSetupPanel } from '@/components/profile/profile-setup-panel';
 import { userMessageFromApiError } from '@/lib/api/format-error';
@@ -138,12 +139,12 @@ export function PersonalCenter() {
                 {actionBusy === 'login' ? copy.me.loggingIn : copy.me.devLogin}
               </button>
             ) : null}
-            <a
+            <Link
               className="rounded-full border border-black/15 px-5 py-3"
               href="/goals"
             >
               {copy.me.viewGoals}
-            </a>
+            </Link>
           </div>
           {toast ? (
             <p className="mt-6 text-sm text-[var(--muted)]" role="status">
@@ -205,18 +206,18 @@ export function PersonalCenter() {
             </div>
           </dl>
           <div className="mt-8 flex flex-wrap gap-3">
-            <a
+            <Link
               className="rounded-full bg-[var(--accent)] px-5 py-3 text-white"
               href="/goals"
             >
               {copy.me.viewGoals}
-            </a>
-            <a
+            </Link>
+            <Link
               className="rounded-full border border-black/15 px-5 py-3"
               href="/practices"
             >
               {copy.me.viewPractices}
-            </a>
+            </Link>
             <button
               type="button"
               className="rounded-full border border-black/15 px-5 py-3 disabled:opacity-50"

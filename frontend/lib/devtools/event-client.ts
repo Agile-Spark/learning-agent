@@ -16,7 +16,15 @@ export type LearningAgentEventMap = {
       | 'logout'
       | 'profile-role'
       | 'profile-chat'
-      | 'profile-regenerate';
+      | 'profile-regenerate'
+      | 'goal-create'
+      | 'goal-clarify'
+      | 'goal-diagnostic-answer'
+      | 'goal-plan-confirm'
+      | 'goal-plan-revise'
+      | 'classroom-bootstrap'
+      | 'classroom-turn'
+      | 'classroom-help';
     at: string;
   };
 };

@@ -2,7 +2,17 @@ import { describe, expect, it } from 'vitest';
 import { parseErrorBody } from '@/lib/api/errors';
 import { messageForErrorCode } from '@/lib/i18n';
 import {
+  canEnterClassroom,
+  classroomHelpResponseSchema,
+  classroomSseEnvelopeSchema,
+  classroomThreadResponseSchema,
+  classroomTurnResponseSchema,
+  goalResponseSchema,
+  goalUiPhase,
+  isPrimaryClassroomPhase,
   meSchema,
+  normalizeIntensity,
+  planPreviewResponseSchema,
   pointsSchema,
   profileChatTurnResponseSchema,
   profileRolePutSchema,
@@ -88,7 +98,68 @@ describe('pointsSchema', () => {
   });
 });
 
+describe('goal schemas', () => {
+  it('解析 Goal 最小响应', () => {
+    const parsed = goalResponseSchema.parse({
+      id: 'goal_1',
+      owner_user_id: 'usr_1',
+      raw_text: 'Learn RAG',
+      status: 'draft',
+    });
+    expect(parsed.status).toBe('draft');
+    expect(parsed.parsed_fields).toEqual({});
+  });
+
+  it('goalUiPhase 按状态机映射', () => {
+    expect(goalUiPhase('draft')).toBe('clarify');
+    expect(goalUiPhase('clarifying')).toBe('clarify');
+    expect(goalUiPhase('diagnosing')).toBe('diagnostic');
+    expect(goalUiPhase('plan_ready')).toBe('plan');
+    expect(goalUiPhase('awaiting_confirmation')).toBe('plan');
+    expect(goalUiPhase('active')).toBe('active');
+    expect(goalUiPhase('paused')).toBe('other');
+  });
+
+  it('仅 active 可进入课堂', () => {
+    expect(canEnterClassroom('active')).toBe(true);
+    expect(canEnterClassroom('awaiting_confirmation')).toBe(false);
+    expect(canEnterClassroom('plan_ready')).toBe(false);
+  });
+
+  it('解析计划预览并保留全量节点', () => {
+    const parsed = planPreviewResponseSchema.parse({
+      goal_id: 'goal_1',
+      goal_status: 'awaiting_confirmation',
+      plan: {
+        course_version_id: 'cv_mock_c1_llm_v0',
+        course_slug: 'c1',
+        course_title: 'LLM 入门',
+        path: {
+          node_count: 2,
+          nodes: [
+            { node_id: 'n1', order: 1, title: '基础' },
+            { node_id: 'n2', order: 2, title: '实践' },
+          ],
+        },
+        explanation: '全路径学习',
+        disclaimer: '仅供参考',
+        diagnostic_advisory: {},
+      },
+      can_confirm: true,
+      request_id: 'req_1',
+    });
+    expect(parsed.plan.path.nodes).toHaveLength(2);
+    expect(parsed.plan.path.nodes.every((n) => n.skipped === false)).toBe(true);
+  });
+});
+
 describe('error mapping', () => {
+  it('映射常见错误码到中文', () => {
+    expect(messageForErrorCode('UNAUTHENTICATED')).toBe('请先登录');
+    expect(messageForErrorCode('CSRF_FAILED')).toContain('安全');
+    expect(messageForErrorCode('GOAL_NOT_CONFIRMED')).toContain('确认');
+  });
+
   it('解析错误信封', () => {
     const body = parseErrorBody({
       error: {
@@ -103,5 +174,66 @@ describe('error mapping', () => {
   it('错误码映射中文', () => {
     expect(messageForErrorCode('ROLE_REQUIRED')).toBe('请先选择学习角色');
     expect(messageForErrorCode('CSRF_FAILED')).toContain('安全校验');
+    expect(messageForErrorCode('STATE_TRANSITION_DENIED')).toContain(
+      '当前状态'
+    );
+  });
+});
+
+describe('classroom schemas', () => {
+  it('解析线程快照', () => {
+    const parsed = classroomThreadResponseSchema.parse({
+      id: 'thr_1',
+      goal_id: 'goal_1',
+      phase: 'TEACHING',
+      intensity: 'hint',
+      dial: 0.5,
+      script_level: 'L0',
+      opening_message: '你好',
+      recent_event_ids: ['evt_1'],
+    });
+    expect(parsed.phase).toBe('TEACHING');
+    expect(normalizeIntensity(parsed.intensity)).toBe('hint');
+    expect(isPrimaryClassroomPhase(parsed.phase)).toBe(true);
+  });
+
+  it('解析 turn / help 响应', () => {
+    const turn = classroomTurnResponseSchema.parse({
+      assistant_message: '好的',
+      phase: 'CHECKING',
+      decision: {
+        decision_id: 'dec_1',
+        action: 'ask',
+        script_level: 'L1',
+        intensity: 'hint',
+        dial: 0.5,
+      },
+      request_id: 'req_1',
+      turn_id: 'turn_1',
+      thread_id: 'thr_1',
+    });
+    expect(turn.phase).toBe('CHECKING');
+
+    const help = classroomHelpResponseSchema.parse({
+      thread_id: 'thr_1',
+      intensity: 'explain',
+      dial: 0,
+      script_level: 'L4',
+      phase: 'TEACHING',
+      request_id: 'req_2',
+    });
+    expect(help.intensity).toBe('explain');
+    expect(help.help_pending_retest).toBe(true);
+  });
+
+  it('解析 SSE envelope', () => {
+    const parsed = classroomSseEnvelopeSchema.parse({
+      event_id: 'evt_1',
+      thread_id: 'thr_1',
+      occurred_at: '2026-09-16T00:00:00Z',
+      type: 'assistant_message',
+      data: { text: 'hello' },
+    });
+    expect(parsed.type).toBe('assistant_message');
   });
 });

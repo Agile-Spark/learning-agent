@@ -1,0 +1,89 @@
+"""GraphOrchestrator adapter over classroom subgraph + ModelGateway."""
+
+from __future__ import annotations
+
+from app.adapters.langgraph.classroom_subgraph import run_classroom_decide_subgraph
+from app.adapters.llm.fake_model import FakeModelGateway
+from app.ports.graph_orchestrator import (
+    DecideRequest,
+    DecideResult,
+    ReplyRequest,
+    ReplyResult,
+)
+from app.ports.model_gateway import ModelGateway, ModelRequest, PromptRef, TokenUsage
+
+
+class ClassroomGraphOrchestrator:
+    """Port implementation: decide via subgraph; reply via ModelGateway only."""
+
+    def __init__(self, model: ModelGateway | None = None) -> None:
+        self._model: ModelGateway = model or FakeModelGateway()
+
+    def decide(self, request: DecideRequest) -> DecideResult:
+        return run_classroom_decide_subgraph(
+            model=self._model,
+            script_excerpt=request.script_excerpt,
+            user_message=request.user_message,
+            learner_summary=request.learner_summary,
+            graph_state_snapshot=request.graph_state_snapshot,
+            model_policy_ref=request.model_policy_ref,
+        )
+
+    def reply(self, request: ReplyRequest) -> ReplyResult:
+        committed = request.committed_decision
+        response = self._model.complete(
+            ModelRequest(
+                role="teaching_reply",
+                prompt_ref=PromptRef(id="teaching_reply_v0_fake", version="0.1.0"),
+                context={
+                    "trusted_curriculum": {
+                        "script_excerpt": request.script_excerpt.to_dict()
+                    },
+                    "committed_decision": committed.to_dict(),
+                    "graph_state": dict(request.graph_state_snapshot),
+                },
+                model_policy_ref=request.model_policy_ref,
+                timeout_ms=None,
+                max_output_tokens=None,
+                max_retries=None,
+                fallback_model_policy_ref=None,
+                max_cost_usd_per_request=None,
+            )
+        )
+        # Reply must not rewrite committed intensity / dial / proposed_transition.
+        from app.domain.classroom.dial_policy import assert_reply_respects_committed
+
+        structured = response.structured
+        assert_reply_respects_committed(
+            committed_intensity=committed.intensity,
+            committed_dial=committed.dial,
+            committed_proposed_transition=committed.proposed_transition,
+            reply_structured=structured,
+        )
+        message = str(
+            structured.get("assistant_message") or "暂时无法生成回复，请重试"
+        )
+        return ReplyResult(
+            assistant_message=message,
+            content_format=str(structured.get("content_format") or "text/plain"),
+            prompt_ref=response.prompt_ref,
+            usage=response.usage or TokenUsage(0, 0, 0),
+        )
+
+
+_default_orchestrator: ClassroomGraphOrchestrator | None = None
+
+
+def get_graph_orchestrator() -> ClassroomGraphOrchestrator:
+    global _default_orchestrator
+    if _default_orchestrator is None:
+        _default_orchestrator = ClassroomGraphOrchestrator()
+    return _default_orchestrator
+
+
+def reset_graph_orchestrator_for_tests(
+    orchestrator: ClassroomGraphOrchestrator | None = None,
+) -> ClassroomGraphOrchestrator:
+    global _default_orchestrator
+    _default_orchestrator = orchestrator or ClassroomGraphOrchestrator()
+    return _default_orchestrator

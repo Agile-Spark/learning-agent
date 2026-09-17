@@ -1,0 +1,240 @@
+# T3.2 内容验收包 — 北辰代理签字；节点 ID 与 catalog_v0_mock 冻结对齐。
+# content_status=t32_accepted 表示课纲人工验收通过，不等于公开灰度已放行。
+schema_version: 1
+catalog_ref: course_catalog_v0_mock
+course:
+  id: course_c3_agent
+  slug: mock-c3-agent-langgraph
+  title: C3 Agent 与 LangGraph
+  theme: C3
+  completion_project: 完成一个带工具调用、checkpoint/持久化与基础评测的迷你 Agent
+version:
+  id: cv_mock_c3_agent_v0
+  semver: 0.1.0
+  content_status: t32_accepted
+nodes:
+- id: sk_c3_01_state_graph
+  order: 1
+  title: 状态图与节点职责
+  difficulty: beginner
+  bloom_target: apply
+  prereqs: []
+  content_status: t32_accepted
+  objectives:
+    prerequisites: >-
+      具备 Python 基础与类型注解阅读能力；了解「状态机/图」直觉即可。
+      建议已能调用 LLM API（C1 前两节点水平），但本课从空图起步不强制完成 C1/C2。
+    question_chain:
+    - 在 LangGraph（或等价状态图）里，什么应放进共享 state，什么应做成节点局部变量？放错会怎样？
+    - 「节点职责单一」如何体现在：路由节点、工具节点、回答节点的边界上？
+    - 若两个节点都写同一 state 字段，你会用覆盖、合并还是 reducer？举例说明。
+    practice: >-
+      用 LangGraph（或最小手写状态图）实现：输入用户问题 → 分类节点（tech/chitchat）→
+      两条边到不同回答节点 → 结束。打印每步 state 快照。禁止在分类节点里直接调工具。
+    transfer: >-
+      要把「是否需要检索」加成第三分支：你会改 graph 的哪些边与 state 字段，避免把检索逻辑塞进分类节点？
+  script:
+    id: scr_sk_c3_01_state_graph
+    levels:
+      L0: 引入：Agent 不是「一个大 Prompt」，而是可观测的状态与节点职责。
+      L1: 先画出节点与边，再写代码；state 字段表先定 3–5 个键。
+      L2: 追问：某次跑偏是边条件错了，还是节点写脏了 state？
+      L3: 挑战：为同一字段引入明确合并策略，并写出冲突时的行为说明。
+      L4: 迁移：加第三分支时，如何保持分类节点仍然「只分类」？
+    misconceptions:
+    - 把整个对话历史与工具结果无结构地塞进一个巨型字符串 state，导致不可调试。
+    - 认为「有了图框架就等于有 Agent」——没有清晰节点边界仍是一团泥球。
+  rubric:
+    id: rub_sk_c3_01_state_graph
+    criteria:
+    - id: can_do
+      description: 能运行至少两分支状态图，并打印逐步 state。
+      weight: 1
+    - id: can_explain
+      description: 能说明 state 字段选型与节点单一职责的理由。
+      weight: 1
+    - id: can_transfer
+      description: 能设计第三分支而不破坏现有节点边界。
+      weight: 1
+
+- id: sk_c3_02_tool_loop
+  order: 2
+  title: 工具调用闭环
+  difficulty: beginner
+  bloom_target: apply
+  prereqs:
+  - sk_c3_01_state_graph
+  content_status: t32_accepted
+  objectives:
+    prerequisites: >-
+      已完成 sk_c3_01_state_graph：理解节点、边与共享 state。
+      能定义至少一个纯函数工具（如计算器、本地查表、假天气）。
+    question_chain:
+    - 工具调用闭环的最小步骤是什么：模型提议 → 执行 → 写回观察 → 再决策？缺哪步会「假调用」？
+    - 工具失败（异常/超时）时，应终止、重试还是换策略？如何在 state 里留下可审计痕迹？
+    - 如何防止模型对同一工具死循环调用？终止条件写在图里还是提示里更可靠？
+    practice: >-
+      在图中加入一个工具节点：模型可请求 `lookup_faq(question)`（本地 dict 即可）；
+      实现最多 N 轮工具循环，超过则结束并说明原因。用 3 个需要工具与 2 个不需要工具的问题自测。
+    transfer: >-
+      新增第二个工具 `get_time()`：说明路由/绑定如何扩展，以及如何避免模型每次都无意义地调时间。
+  script:
+    id: scr_sk_c3_02_tool_loop
+    levels:
+      L0: 引入：工具闭环的关键是「观察必须写回 state」，否则模型在自说自话。
+      L1: 先手写一次「调用 → 结果 → 再问模型」的成功路径。
+      L2: 追问：工具抛错时，下一跳看到了什么？用户看到了什么？
+      L3: 挑战：实现硬性最大步数，并证明死循环会被打断。
+      L4: 迁移：加第二工具时，schema/绑定与测试用例怎么扩？
+    misconceptions:
+    - 只在提示里「允许用工具」却从未执行函数，把模型幻觉参数当结果。
+    - 无限重试工具失败，导致成本与卡死。
+  rubric:
+    id: rub_sk_c3_02_tool_loop
+    criteria:
+    - id: can_do
+      description: 能演示带最大步数的工具闭环，覆盖需/不需工具的样例。
+      weight: 1
+    - id: can_explain
+      description: 能解释观察写回与失败痕迹为何必要。
+      weight: 1
+    - id: can_transfer
+      description: 能说明扩展第二工具的绑定与防滥用策略。
+      weight: 1
+
+- id: sk_c3_03_checkpoint
+  order: 3
+  title: Checkpoint / 失败恢复
+  difficulty: beginner
+  bloom_target: apply
+  prereqs:
+  - sk_c3_01_state_graph
+  content_status: t32_accepted
+  objectives:
+    prerequisites: >-
+      已完成 sk_c3_01_state_graph：图可运行。
+      建议已有工具闭环（sk_c3_02），以便演示「中断在工具后」的恢复，但本节点可先对无工具图做 checkpoint。
+    question_chain:
+    - checkpoint 应保存哪些内容才算「可恢复」？只存最后一句用户话够不够？
+    - 进程崩溃发生在工具已执行但未写回观察时，恢复后如何避免重复副作用？
+    - thread_id / 会话键如何设计，才能区分「同用户两个并行任务」？
+    practice: >-
+      为迷你图启用 MemorySaver（或等价内存/sqlite checkpointer）：跑到中途手动中断，
+      用同一 thread_id 恢复并继续。打印恢复前后 state。文档化「不可恢复」的操作（如已对外发邮件）。
+    transfer: >-
+      若工具是「扣费 API」，你会如何设计幂等键与 checkpoint 边界，避免恢复时双扣？
+  script:
+    id: scr_sk_c3_03_checkpoint
+    levels:
+      L0: 引入：没有 checkpoint，Agent 长流程经不起一次进程重启。
+      L1: 先让同一 thread_id 能 resume；确认 state 键完整。
+      L2: 追问：中断点落在工具前后，恢复行为有何不同？
+      L3: 挑战：列出至少一项有副作用工具的「不可盲目重放」说明。
+      L4: 迁移：扣费类工具的幂等与 checkpoint 如何对齐？
+    misconceptions:
+    - 以为框架开了 checkpointer 就自动解决所有副作用——忽略工具本身的幂等。
+    - 多个会话共用一个 thread_id，导致状态串话。
+  rubric:
+    id: rub_sk_c3_03_checkpoint
+    criteria:
+    - id: can_do
+      description: 能演示中断后按 thread_id 恢复并继续，且 state 一致可核对。
+      weight: 1
+    - id: can_explain
+      description: 能说明可恢复状态包含什么，以及副作用重放风险。
+      weight: 1
+    - id: can_transfer
+      description: 能为扣费类工具给出幂等与边界设计要点。
+      weight: 1
+
+- id: sk_c3_04_hitl
+  order: 4
+  title: 人机确认点
+  difficulty: beginner
+  bloom_target: apply
+  prereqs:
+  - sk_c3_02_tool_loop
+  content_status: t32_accepted
+  objectives:
+    prerequisites: >-
+      已完成 sk_c3_02_tool_loop：理解工具调用与写回。
+      理解为何某些动作需要人类批准（删除、发送、支付等）。
+    question_chain:
+    - 哪些工具调用必须 HITL？划分标准是「不可逆」「高成本」还是「合规」？举例。
+    - 确认点是打断图等待外部输入，还是生成「待确认卡片」后另开一轮？对 UX 与状态机各有何影响？
+    - 用户拒绝后，state 应回滚、标记取消，还是改道到解释节点？
+    practice: >-
+      为「高风险工具」（可用假 `delete_file(path)`）加中断/确认：未批准不得执行。
+      模拟批准与拒绝两条路径，分别断言工具是否被调用，并在 state 留下决策记录。
+    transfer: >-
+      产品要求「批量操作只确认一次」：你会把确认粒度放在单工具还是计划层？风险是什么？
+  script:
+    id: scr_sk_c3_04_hitl
+    levels:
+      L0: 引入：人机确认点是安全阀，不是可选装饰。
+      L1: 先让未批准路径确定不执行工具；再做批准路径。
+      L2: 追问：拒绝后用户看到什么？能否重新提修改后的请求？
+      L3: 挑战：确认超时（或模拟超时）时的默认策略写进说明。
+      L4: 迁移：批量确认如何避免「一次批准过多不可逆操作」？
+    misconceptions:
+    - 只在 UI 上显示「请确认」但后端仍自动执行工具。
+    - 把所有工具都加上 HITL，导致 Agent 失去自动化价值且用户疲劳。
+  rubric:
+    id: rub_sk_c3_04_hitl
+    criteria:
+    - id: can_do
+      description: 能演示批准/拒绝两条路径，且拒绝时工具确未执行。
+      weight: 1
+    - id: can_explain
+      description: 能说明 HITL 划分标准与拒绝后的状态处理。
+      weight: 1
+    - id: can_transfer
+      description: 能讨论批量确认的粒度权衡。
+      weight: 1
+
+- id: sk_c3_05_mini_agent
+  order: 5
+  title: 迷你 Agent 与基础评测
+  difficulty: beginner
+  bloom_target: apply
+  prereqs:
+  - sk_c3_03_checkpoint
+  - sk_c3_04_hitl
+  content_status: t32_accepted
+  objectives:
+    prerequisites: >-
+      已完成 checkpoint（sk_c3_03）与 HITL（sk_c3_04）；
+      工具闭环可用。具备将图组装为「迷你 Agent」交付物的能力。
+    question_chain:
+    - 基础评测应断言哪些可观测行为：最终答案、是否调工具、是否触发 HITL、步数上限？
+    - 如何用「脚本金样例」而不是主观聊感来回归 Agent？LLM-as-judge 在本节点是否必需？
+    - 终止条件变更（如最大步数从 5 到 3）时，哪些评测必须更新？
+    practice: >-
+      组装完成项目：迷你 Agent = 状态图 + ≥1 工具 + checkpoint + 至少一处 HITL。
+      编写 `eval_agent.py`：≥6 条场景（含需工具、需确认、应早停），断言关键 state 字段与调用次数。
+      不宣称掌握权重已校准；报告仅输出通过/失败与场景 id。
+    transfer: >-
+      要「增加一个工具或改终止条件」：给出评测集最小增量清单，证明迁移可测。
+  script:
+    id: scr_sk_c3_05_mini_agent
+    levels:
+      L0: 引入：迷你 Agent 的完成标准是可恢复、可确认、可评测，而非演示视频。
+      L1: 先串起主路径金样例，再补拒绝与早停。
+      L2: 追问：失败场景是图逻辑错还是工具桩不稳定？
+      L3: 挑战：把最大步数改小，使至少一条旧用例失败，并修复或更新期望。
+      L4: 迁移：增工具时评测如何增量，而不是重写全部？
+    misconceptions:
+    - 用一次成功聊天录像代替可重复评测。
+    - 把复杂裁判模型当作 MVP 必需，拖延基础断言。
+  rubric:
+    id: rub_sk_c3_05_mini_agent
+    criteria:
+    - id: can_do
+      description: 能交付集成 checkpoint 与 HITL 的迷你 Agent，并跑通 ≥6 场景基础评测。
+      weight: 1
+    - id: can_explain
+      description: 能说明评测断言了哪些行为及为何足够作为 MVP 回归。
+      weight: 1
+    - id: can_transfer
+      description: 能列出增工具/改终止条件时的评测增量项。
+      weight: 1

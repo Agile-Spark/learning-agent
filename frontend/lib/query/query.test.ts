@@ -17,6 +17,22 @@ describe('queryKeys', () => {
     expect(queryKeys.profile[0]).toBe('me');
     expect(queryKeys.points[0]).toBe('me');
   });
+
+  it('goal 相关 key 按 goalId 隔离', () => {
+    expect(queryKeys.goal('goal_1')).toEqual(['goals', 'goal_1']);
+    expect(queryKeys.diagnostic('goal_1')[2]).toBe('diagnostic');
+    expect(queryKeys.plan('goal_1')[2]).toBe('plan');
+    expect(queryKeys.classroomBootstrap('goal_1')).toEqual([
+      'classroom',
+      'bootstrap',
+      'goal_1',
+    ]);
+    expect(queryKeys.classroomThread('thr_1')).toEqual([
+      'classroom',
+      'thread',
+      'thr_1',
+    ]);
+  });
 });
 
 describe('shouldRetryQuery', () => {

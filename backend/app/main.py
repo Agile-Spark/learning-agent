@@ -33,6 +33,13 @@ OPENAPI_TAGS: list[dict[str, str]] = [
     {"name": "me", "description": "Authenticated user, profile, and read-only points."},
     {"name": "goals", "description": "Learning goals, diagnosis, and plan confirmation."},
     {
+        "name": "courses",
+        "description": (
+            "Published curriculum versions (T3.1). Content may be skeleton stubs "
+            "until T3.2; import via `python -m app.cli import-course`."
+        ),
+    },
+    {
         "name": "classroom",
         "description": (
             "Socratic classroom threads and SSE. Voice is out of P0; "
@@ -61,6 +68,8 @@ ERROR_CODE_ENUM: list[str] = [
     "UPSTREAM_TIMEOUT",
     "GOAL_NOT_CONFIRMED",
     "COURSE_VERSION_FROZEN",
+    "CURRICULUM_SCRIPT_MISSING",
+    "RUN_IN_FLIGHT",
     "MASTERY_LOW_CONFIDENCE",
     "QUOTA_EXCEEDED",
     "DELETION_IN_PROGRESS",

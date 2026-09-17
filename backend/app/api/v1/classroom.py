@@ -1,16 +1,66 @@
-"""Classroom routes (T0.2 OpenAPI stubs)."""
+"""Classroom routes (T4.1 thread/turns + T4.3 SSE events)."""
 
 from __future__ import annotations
 
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Header, Query
-from fastapi.responses import Response
+from fastapi import APIRouter, Depends, Header, Query, Request, Response
+from fastapi.responses import StreamingResponse
 
-from app.api.v1.schemas import ClassroomThreadResponse
-from app.core.errors import OPENAPI_ERROR_RESPONSES, not_implemented
+from app.api.v1.classroom_sse import (
+    iter_classroom_sse,
+    resolve_last_event_id,
+)
+from app.api.v1.schemas import (
+    ClassroomHelpResponse,
+    ClassroomThreadResponse,
+    ClassroomTurnRequest,
+    ClassroomTurnResponse,
+)
+from app.application.classroom_service import (
+    ClassroomService,
+    get_classroom_service,
+    help_to_response,
+    thread_to_response,
+    turn_to_response,
+)
+from app.core.auth import Principal, require_user
+from app.core.classroom import ThreadStore, get_thread_store
+from app.core.errors import OPENAPI_ERROR_RESPONSES, ErrorResponse, get_request_id
 
 router = APIRouter(tags=["classroom"])
+
+IdempotencyKeyHeader = Annotated[
+    str,
+    Header(
+        alias="Idempotency-Key",
+        description="UUID idempotency key required for write operations.",
+        examples=["550e8400-e29b-41d4-a716-446655440000"],
+    ),
+]
+
+CLASSROOM_ERROR_RESPONSES: dict[int | str, dict[str, Any]] = {
+    **OPENAPI_ERROR_RESPONSES,
+    400: {
+        "model": ErrorResponse,
+        "description": "Validation failed (`VALIDATION_ERROR`).",
+    },
+    409: {
+        "model": ErrorResponse,
+        "description": (
+            "Idempotency conflict (`IDEMPOTENCY_CONFLICT`) or concurrent turn "
+            "(`RUN_IN_FLIGHT`)."
+        ),
+    },
+    422: {
+        "model": ErrorResponse,
+        "description": (
+            "Illegal phase transition (`STATE_TRANSITION_DENIED`), "
+            "goal not confirmed (`GOAL_NOT_CONFIRMED`), or missing script "
+            "(`CURRICULUM_SCRIPT_MISSING`)."
+        ),
+    },
+}
 
 LastEventIdHeader = Annotated[
     str | None,
@@ -20,34 +70,116 @@ LastEventIdHeader = Annotated[
     ),
 ]
 
+SSE_ERROR_RESPONSES: dict[int | str, dict[str, Any]] = {
+    code: spec
+    for code, spec in OPENAPI_ERROR_RESPONSES.items()
+    if code != 501
+}
+
 
 @router.get(
     "/classroom/threads/{thread_id}",
     response_model=ClassroomThreadResponse,
-    responses=OPENAPI_ERROR_RESPONSES,
+    responses=CLASSROOM_ERROR_RESPONSES,
     summary="Classroom thread snapshot",
     description=(
-        "REST snapshot of phase, current node, and recent events. "
-        "Voice turns are out of P0 (北辰); text + explicit help only."
+        "REST snapshot of phase, current node, checkpoint_ref, and recent events. "
+        "Voice turns are out of P0 (北辰); text + explicit help only. "
+        "Cross-user → 404."
     ),
 )
-def get_classroom_thread(thread_id: str) -> ClassroomThreadResponse:
-    _ = thread_id
-    raise not_implemented("GET /classroom/threads/{thread_id}")
+def get_classroom_thread(
+    thread_id: str,
+    principal: Principal = Depends(require_user),
+    service: ClassroomService = Depends(get_classroom_service),
+) -> ClassroomThreadResponse:
+    thread = service.get_thread(principal, thread_id)
+    return ClassroomThreadResponse.model_validate(thread_to_response(thread))
+
+
+@router.post(
+    "/classroom/threads/{thread_id}/turns",
+    response_model=ClassroomTurnResponse,
+    responses=CLASSROOM_ERROR_RESPONSES,
+    summary="Submit a classroom turn (Fake model)",
+    description=(
+        "Runs Fake decide → can_do rule check (optional `rule_eval`) → "
+        "application phase apply → Fake reply for one turn. "
+        "When `rule_eval` is present, deterministic rules grade the submission "
+        "and model suggestions cannot override failure (`RULE_PRIORITY_CAN_DO`). "
+        "Without `rule_eval`, Dial fixture `__CHECK_PASS__` remains for tests. "
+        "Durable events are written to ThreadStore then published to SSE "
+        "subscribers (ADR-008). Requires Idempotency-Key and CSRF. "
+        "Empty message → 400. Mastery projection is not written (T5.3)."
+    ),
+)
+def submit_classroom_turn(
+    thread_id: str,
+    body: ClassroomTurnRequest,
+    response: Response,
+    request: Request,
+    idempotency_key: IdempotencyKeyHeader,
+    principal: Principal = Depends(require_user),
+    service: ClassroomService = Depends(get_classroom_service),
+) -> ClassroomTurnResponse:
+    result, status = service.submit_turn(
+        principal,
+        thread_id,
+        message=body.message,
+        idempotency_key=idempotency_key,
+        request_id=get_request_id(request),
+        rule_eval=body.rule_eval,
+        model_suggestion=body.model_suggestion,
+    )
+    response.status_code = status
+    return ClassroomTurnResponse.model_validate(turn_to_response(result))
+
+
+@router.post(
+    "/classroom/threads/{thread_id}/actions/help",
+    response_model=ClassroomHelpResponse,
+    responses=CLASSROOM_ERROR_RESPONSES,
+    summary="Explicit help (DIAL-HELP)",
+    description=(
+        "Forces intensity=explain, dial=0.0, help_pending_retest=true within one "
+        "turn. Model cannot override via teaching_decision/reply. Requires "
+        "Idempotency-Key and CSRF."
+    ),
+)
+def request_classroom_help(
+    thread_id: str,
+    response: Response,
+    request: Request,
+    idempotency_key: IdempotencyKeyHeader,
+    principal: Principal = Depends(require_user),
+    service: ClassroomService = Depends(get_classroom_service),
+) -> ClassroomHelpResponse:
+    result, status = service.request_help(
+        principal,
+        thread_id,
+        idempotency_key=idempotency_key,
+        request_id=get_request_id(request),
+    )
+    response.status_code = status
+    return ClassroomHelpResponse.model_validate(help_to_response(result))
 
 
 @router.get(
     "/classroom/threads/{thread_id}/events",
-    response_class=Response,
+    response_class=StreamingResponse,
     responses={
         200: {
             "description": (
                 "Server-Sent Events stream (`text/event-stream`). "
-                "Event types: snapshot_hint, token_delta, assistant_message, "
-                "phase_changed, mastery_updated, sandbox_run_updated, error. "
-                "Same auth subject as REST; do not use long-lived query tokens. "
-                "Help (求助) is a hard product rule: next teaching action must be "
-                "讲解档 after explicit help."
+                "On connect: optional `snapshot_hint`, then durable events after "
+                "`Last-Event-ID` (Query or Header; valid cursor preferred). "
+                "Live events are published only after ThreadStore append "
+                "(ADR-008 事务后发). Heartbeat comments (`: ping`) keep proxies "
+                "alive. Same Cookie session as REST (`require_user`); no "
+                "long-lived query token. Cross-user → 404. "
+                "Process-local pub/sub only (not multi-instance). "
+                "`token_delta` / mastery_updated / sandbox_run_updated are not "
+                "emitted in this iteration unless persisted by a later task."
             ),
             "content": {
                 "text/event-stream": {
@@ -55,19 +187,25 @@ def get_classroom_thread(thread_id: str) -> ClassroomThreadResponse:
                         "type": "string",
                         "example": (
                             "event: assistant_message\n"
-                            'data: {"event_id":"1","thread_id":"thr_1",'
-                            '"type":"assistant_message","data":{}}\n\n'
+                            'data: {"event_id":"evt_1","thread_id":"thr_1",'
+                            '"occurred_at":"2026-09-16T00:00:00Z",'
+                            '"type":"assistant_message","data":{"text":"..."}}\n\n'
                         ),
                     }
                 }
             },
         },
-        **OPENAPI_ERROR_RESPONSES,
+        **SSE_ERROR_RESPONSES,
     },
     summary="Subscribe to classroom SSE events",
+    description=(
+        "SSE over Cookie session auth. Resume with Last-Event-ID header or query. "
+        "Durable payloads only after persist; in-process fan-out (not Redis)."
+    ),
 )
-def subscribe_classroom_events(
+async def subscribe_classroom_events(
     thread_id: str,
+    request: Request,
     last_event_id: Annotated[
         str | None,
         Query(
@@ -76,7 +214,33 @@ def subscribe_classroom_events(
         ),
     ] = None,
     last_event_id_header: LastEventIdHeader = None,
-) -> Any:
-    """OpenAPI documents text/event-stream; runtime is a 501 stub in T0.2."""
-    _ = (thread_id, last_event_id, last_event_id_header)
-    raise not_implemented("GET /classroom/threads/{thread_id}/events")
+    principal: Principal = Depends(require_user),
+    service: ClassroomService = Depends(get_classroom_service),
+    store: ThreadStore = Depends(get_thread_store),
+) -> StreamingResponse:
+    # Ownership check before streaming (cross-user → 404, no leak).
+    service.get_thread(principal, thread_id)
+    cursor = resolve_last_event_id(
+        header=last_event_id_header,
+        query=last_event_id,
+        known_ids=store.event_ids(thread_id),
+    )
+
+    async def event_stream() -> Any:
+        async for chunk in iter_classroom_sse(
+            store,
+            thread_id,
+            last_event_id=cursor,
+            request=request,
+        ):
+            yield chunk
+
+    return StreamingResponse(
+        event_stream(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+        },
+    )

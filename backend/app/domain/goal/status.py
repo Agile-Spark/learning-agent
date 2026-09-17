@@ -111,3 +111,58 @@ def assert_diagnostic_answer_allowed(current: GoalStatus) -> None:
         status_code=422,
         details={"from": current.value, "allowed": [GoalStatus.diagnosing.value]},
     )
+
+
+# T2.3: GET /plan may run in plan_ready (sidecar), awaiting_confirmation, or active (read-only).
+PLAN_GET_ALLOWED_STATUSES: frozenset[GoalStatus] = frozenset(
+    {
+        GoalStatus.plan_ready,
+        GoalStatus.awaiting_confirmation,
+        GoalStatus.active,
+    }
+)
+
+
+def assert_plan_get_allowed(current: GoalStatus) -> None:
+    if current in PLAN_GET_ALLOWED_STATUSES:
+        return
+    raise AppError(
+        code="STATE_TRANSITION_DENIED",
+        message=f"Plan preview is not allowed when goal status is {current.value}",
+        status_code=422,
+        details={
+            "from": current.value,
+            "allowed": sorted(s.value for s in PLAN_GET_ALLOWED_STATUSES),
+        },
+    )
+
+
+def assert_plan_confirm_allowed(current: GoalStatus) -> None:
+    if current == GoalStatus.awaiting_confirmation:
+        return
+    raise AppError(
+        code="STATE_TRANSITION_DENIED",
+        message=(
+            "Plan confirm requires awaiting_confirmation "
+            f"(current={current.value}); preview via GET /plan first"
+        ),
+        status_code=422,
+        details={
+            "from": current.value,
+            "allowed": [GoalStatus.awaiting_confirmation.value],
+        },
+    )
+
+
+def assert_plan_revise_allowed(current: GoalStatus) -> None:
+    if current == GoalStatus.awaiting_confirmation:
+        return
+    raise AppError(
+        code="STATE_TRANSITION_DENIED",
+        message=f"Plan revise is not allowed when goal status is {current.value}",
+        status_code=422,
+        details={
+            "from": current.value,
+            "allowed": [GoalStatus.awaiting_confirmation.value],
+        },
+    )

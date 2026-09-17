@@ -1,0 +1,239 @@
+# T3.2 内容验收包 — 北辰代理签字；节点 ID 与 catalog_v0_mock 冻结对齐。
+# content_status=t32_accepted 表示课纲人工验收通过，不等于公开灰度已放行。
+schema_version: 1
+catalog_ref: course_catalog_v0_mock
+course:
+  id: course_c2_rag
+  slug: mock-c2-rag-qa
+  title: C2 RAG 知识库问答
+  theme: C2
+  completion_project: 完成一个带引用展示与检索质量抽检的个人知识库问答
+version:
+  id: cv_mock_c2_rag_v0
+  semver: 0.1.0
+  content_status: t32_accepted
+nodes:
+- id: sk_c2_01_chunk
+  order: 1
+  title: 文档切片
+  difficulty: beginner
+  bloom_target: apply
+  prereqs: []
+  content_status: t32_accepted
+  objectives:
+    prerequisites: >-
+      具备 Python 读写文件能力；了解文本编码（UTF-8）。
+      无需前置本课节点。建议准备 2–3 篇自有 Markdown/纯文本文档作为语料。
+    question_chain:
+    - 切片过大与过小分别会如何伤害检索与生成？你如何用「段落边界」与「固定字数」做折中？
+    - 若文档含标题层级与代码块，按纯字符窗口切会丢掉什么结构信号？
+    - 重叠（overlap）解决什么问题？过大重叠又引入什么成本？
+    practice: >-
+      用 Python 将 ≥2 篇本地文档切成带 `chunk_id`、`source`、`text` 的列表（JSONL 即可）；
+      实现固定窗口 + overlap（例如 500/50 字符或按段落优先）。打印切片数与平均长度，并人工抽查 3 个边界是否切断句子。
+    transfer: >-
+      换成「API 参考手册」（大量小标题 + 代码）时，你会改切片策略的哪两处，并如何验证改后检索更稳？
+  script:
+    id: scr_sk_c2_01_chunk
+    levels:
+      L0: 引入：RAG 的第一步不是向量库，而是「可检索的块」有没有切对。
+      L1: 先产出 JSONL 切片；保证每条有稳定 id 与来源路径。
+      L2: 追问：某一刀是否切断了关键定义句？如何用抽查发现？
+      L3: 挑战：对代码围栏做「尽量整块保留」的特殊规则，对比默认切法。
+      L4: 迁移：换文档类型时，哪些切片参数应可配置而不是写死？
+    misconceptions:
+    - 认为「切得越碎检索越准」——碎片失去上下文，生成更容易胡拼。
+    - 忽略来源元数据，后续无法做引用展示。
+  rubric:
+    id: rub_sk_c2_01_chunk
+    criteria:
+    - id: can_do
+      description: 能产出带 id/source/text 的切片文件，并对边界做人工抽查记录。
+      weight: 1
+    - id: can_explain
+      description: 能解释窗口大小与 overlap 的取舍及对检索的影响。
+      weight: 1
+    - id: can_transfer
+      description: 能针对另一文档类型提出至少两处策略调整。
+      weight: 1
+
+- id: sk_c2_02_retrieve
+  order: 2
+  title: 检索与 top-k
+  difficulty: beginner
+  bloom_target: apply
+  prereqs:
+  - sk_c2_01_chunk
+  content_status: t32_accepted
+  objectives:
+    prerequisites: >-
+      已完成 sk_c2_01_chunk：拥有带元数据的切片语料。
+      可用关键词检索（BM25/简单倒排）或向量检索（任选其一）；MVP 允许先用 TF-IDF/余弦或现成库。
+    question_chain:
+    - top-k 增大时，召回与噪声如何同时变化？你如何用一组固定问题观察？
+    - 「相关分数高」是否等于「能回答该问题」？举一个分数高但答不上的例子。
+    - 若两块文本几乎重复，top-k 会被重复占满吗？你怎么处理？
+    practice: >-
+      为切片建最小检索索引；对 5 条预设问题各取 top-k=3 与 top-k=8，打印 chunk_id 与分数。
+      人工标注每题「是否包含可答证据」，比较两种 k 的命中情况。
+    transfer: >-
+      产品要支持「只检索某目录下文档」：过滤应做在索引前、检索后，还是两者都要？说明权衡。
+  script:
+    id: scr_sk_c2_02_retrieve
+    levels:
+      L0: 引入：检索质量决定 RAG 上限；生成模型救不了「根本没检到」。
+      L1: 先跑通「问题 → top-k 列表」；保证结果可复现（固定语料与参数）。
+      L2: 追问：某题 top-3 全错时，是切片问题还是查询改写问题？
+      L3: 挑战：加入简单去重或最大边际相关（概念层面亦可手写规则），对比前后。
+      L4: 迁移：加目录过滤时，如何避免「过滤后 k 不足」的静默失败？
+    misconceptions:
+    - 认为「有了向量库就等于 RAG 做好了」——未评估 top-k 证据是否真正可答。
+    - 盲目增大 k 当万能药，导致上下文塞满噪声。
+  rubric:
+    id: rub_sk_c2_02_retrieve
+    criteria:
+    - id: can_do
+      description: 能对固定问题集输出不同 top-k 的检索结果并做人工证据标注。
+      weight: 1
+    - id: can_explain
+      description: 能解释 k 增大时的召回/噪声权衡，并举一例「高分不可答」。
+      weight: 1
+    - id: can_transfer
+      description: 能设计目录过滤下的检索行为与不足 k 时的处理。
+      weight: 1
+
+- id: sk_c2_03_generate_cite
+  order: 3
+  title: 生成与引用展示
+  difficulty: beginner
+  bloom_target: apply
+  prereqs:
+  - sk_c2_02_retrieve
+  content_status: t32_accepted
+  objectives:
+    prerequisites: >-
+      已完成 sk_c2_02_retrieve：能对问题返回带 id 的 top-k 切片。
+      具备基本 LLM 调用能力（可复用 C1 技能，但不强制完成 C1 全课）。
+    question_chain:
+    - 引用应指向 chunk_id、文件路径还是原文偏移？对用户可信度各有何利弊？
+    - 若模型回答使用了未检索到的知识，你如何在产品层发现并限制？
+    - 「先检索后生成」提示里，如何明确要求「无证据则承认不知道」？
+    practice: >-
+      实现问答函数：检索 top-k → 拼上下文 → 生成答案，并在输出中附带引用列表（至少含 source 与 chunk_id）。
+      用 5 题人工检查：答案关键句是否能在引用切片中找到支撑。
+    transfer: >-
+      UI 要做「点击引用高亮原文」：后端还需返回哪些字段？若切片有 overlap，高亮冲突怎么处理？
+  script:
+    id: scr_sk_c2_03_generate_cite
+    levels:
+      L0: 引入：没有可点击/可核对的引用，知识库问答只是「像真的」。
+      L1: 先让回答末尾稳定输出引用 id 列表；再谈美化。
+      L2: 追问：哪一题答案漂亮但引用对不上？是提示问题还是检索问题？
+      L3: 挑战：无证据问题时强制「不知道」路径，并记录仍胡编的样例。
+      L4: 迁移：为前端高亮设计最小响应字段，避免只返回纯文本。
+    misconceptions:
+    - 把模型自报的「来源」当真——未与检索结果交叉验证。
+    - 引用只给文件名却无 chunk，用户无法核对具体段落。
+  rubric:
+    id: rub_sk_c2_03_generate_cite
+    criteria:
+    - id: can_do
+      description: 能交付带引用字段的问答输出，并完成 ≥5 题人工支撑核对。
+      weight: 1
+    - id: can_explain
+      description: 能说明如何发现「无检索依据的生成」及产品侧限制手段。
+      weight: 1
+    - id: can_transfer
+      description: 能为引用高亮列出必要后端字段与 overlap 冲突处理思路。
+      weight: 1
+
+- id: sk_c2_04_miss_analysis
+  order: 4
+  title: 未命中 / 错命中分析
+  difficulty: beginner
+  bloom_target: apply
+  prereqs:
+  - sk_c2_02_retrieve
+  content_status: t32_accepted
+  objectives:
+    prerequisites: >-
+      已完成 sk_c2_02_retrieve：有固定问题集与 top-k 结果日志。
+      建议已接触生成与引用（sk_c2_03），但本节点分析焦点在检索层。
+    question_chain:
+    - 未命中（应检未检）与错命中（检到无关）在日志里如何区分？各自优先改切片还是改查询？
+    - 同义词、缩写、代码标识符导致的失败，分别适合查询改写、同义词表还是改切片标题？
+    - 如何用一张简易错误分类表驱动下一轮改参，而不是凭感觉调 k？
+    practice: >-
+      选 ≥8 题构建「期望证据 chunk_id」标注；跑检索后分类统计：未命中 / 错命中 / 部分命中。
+      针对最高频错误类提出并实施一项改动（改切片或改查询），对比前后命中率（手工统计即可）。
+    transfer: >-
+      业务方抱怨「总答错公司内部黑话」：你如何在不立刻上大模型改写的情况下做一版止血方案？
+  script:
+    id: scr_sk_c2_04_miss_analysis
+    levels:
+      L0: 引入：检索问题要分类，才能停止无脑调参。
+      L1: 先有期望证据标注，再谈指标；没有标注就没有「未命中」。
+      L2: 追问：这道题是切片里根本没有，还是有但关键词对不上？
+      L3: 挑战：只改一类错误来源，做出前后对比表。
+      L4: 迁移：黑话场景下，同义词表与强制术语归一谁更便宜？
+    misconceptions:
+    - 把所有坏答案都怪罪生成模型——多数时候证据根本没进上下文。
+    - 用单一命中率掩盖「错命中占满 top-k」的结构性问题。
+  rubric:
+    id: rub_sk_c2_04_miss_analysis
+    criteria:
+    - id: can_do
+      description: 能完成带期望证据的错误分类表，并实施一项改动与前后对比。
+      weight: 1
+    - id: can_explain
+      description: 能区分未命中与错命中，并说明各自优先干预点。
+      weight: 1
+    - id: can_transfer
+      description: 能给出黑话/同义词场景的低成本止血方案。
+      weight: 1
+
+- id: sk_c2_05_corpus_swap
+  order: 5
+  title: 换语料或 top-k 的抽检
+  difficulty: beginner
+  bloom_target: apply
+  prereqs:
+  - sk_c2_03_generate_cite
+  - sk_c2_04_miss_analysis
+  content_status: t32_accepted
+  objectives:
+    prerequisites: >-
+      已完成引用生成（sk_c2_03）与未命中分析（sk_c2_04）；
+      具备可复现的问答流水线与一份抽检问题集。
+    question_chain:
+    - 换语料后，哪些评测必须重跑？哪些配置（k、切片参数）应视为「实验变量」单独记录？
+    - 抽检样本量太小时，如何避免「碰巧全对」的虚假信心？（不要求统计显著性，但要有纪律。）
+    - 若换语料后引用格式仍对但答案更差，你优先查索引重建遗漏还是提示漂移？
+    practice: >-
+      准备语料 A/B（或同一语料下 k=3 vs k=8）：固定 ≥10 题抽检清单（含应拒答/无证据题）；
+      输出对比表：检索命中、引用可核对、答案可接受（三列人工判断）。将脚本与表格纳入完成项目。
+    transfer: >-
+      客户每月替换一批 PDF：你如何设计「导入 → 重建索引 → 抽检门槛」的发布检查，避免静默上线坏库？
+  script:
+    id: scr_sk_c2_05_corpus_swap
+    levels:
+      L0: 引入：个人知识库的价值在于「换料仍可控」，不是单次 demo。
+      L1: 固定抽检清单后再换语料或 k；禁止边改边换题。
+      L2: 追问：对比表里哪一列先崩？说明瓶颈在检索还是生成。
+      L3: 挑战：加入无证据题，验证拒答是否在语料 B 上仍成立。
+      L4: 迁移：把抽检门槛写成发布检查清单（哪怕是 README 勾选）。
+    misconceptions:
+    - 换语料后只看「还能不能聊天」——不做同一题集对比。
+    - 把一次抽检通过当成「检索质量已校准」——本课不宣称掌握权重或自动质量分数。
+  rubric:
+    id: rub_sk_c2_05_corpus_swap
+    criteria:
+    - id: can_do
+      description: 能交付语料或 top-k 对照抽检表（≥10 题）与可复现步骤。
+      weight: 1
+    - id: can_explain
+      description: 能根据对比表定位瓶颈在检索或生成，并说明记录了哪些实验变量。
+      weight: 1
+    - id: can_transfer
+      description: 能写出换料发布的最小检查步骤。
+      weight: 1

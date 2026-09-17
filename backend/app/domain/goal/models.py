@@ -43,3 +43,8 @@ class GoalEntity:
         """Persist diagnostic session snapshot."""
         self.diagnostic_json = snap.to_dict()
         self.updated_at = utc_now()
+
+    def apply_plan_json(self, plan: dict[str, Any]) -> None:
+        """Persist plan document (T2.3); does not write course_version_id column."""
+        self.plan_json = dict(plan)
+        self.updated_at = utc_now()

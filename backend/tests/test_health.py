@@ -65,10 +65,14 @@ def test_openapi_contains_p0_paths_and_error_schema() -> None:
         "/api/v1/classroom/threads/{thread_id}",
         "/api/v1/classroom/threads/{thread_id}/events",
         "/api/v1/practices/{practice_id}",
+        "/api/v1/practices/{practice_id}/runs/{run_id}",
         "/api/v1/me/data-requests/{request_id}",
     ]
     for path in expected:
         assert path in paths, f"missing OpenAPI path: {path}"
+    assert "/api/v1/practices" in paths
+    assert "post" in paths["/api/v1/practices"]
+    assert "post" in paths["/api/v1/practices/{practice_id}/runs"]
 
     events = paths["/api/v1/classroom/threads/{thread_id}/events"]["get"]
     assert "text/event-stream" in events["responses"]["200"]["content"]
