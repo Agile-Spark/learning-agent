@@ -7,8 +7,19 @@
 - `agents/`：可由 Cursor Task 调度的研发角色，每个角色一个 Markdown 文件。
 - `hooks/`：后端与前端质量检查脚本。
 - `hooks.json`：Cursor 生命周期 Hook 配置。
-- `rules/`：角色协作和质量门禁规则。
-- `TEAM.md`：团队编排、阶段入口和交接约定。
+- `rules/`：角色协作、质量门禁与**需求文档生命周期**规则。
+- `TEAM.md`：团队编排、阶段入口、交接约定与文档三轨摘要。
+
+## 规则清单
+
+| 文件 | 作用 | 生效 |
+| --- | --- | --- |
+| `rules/team-orchestration.mdc` | 研发链路与角色调度 | always |
+| `rules/delivery-gates.mdc` | 开发/合并/发布门禁与交接格式 | always |
+| `rules/docs-requirements-lifecycle.mdc` | 需求文档 baseline / initiatives / releases | always |
+| `rules/package-managers.mdc` | Yarn4 / uv 包管理约束 | always |
+| `rules/frontend-quality.mdc` | 前端质量约定 | 按 glob |
+| `rules/backend-quality.mdc` | 后端质量约定 | 按 glob |
 
 ## 角色清单
 
@@ -34,8 +45,9 @@
 
 ## 使用原则
 
-1. 先由北辰澄清目标、范围和验收标准，再进入设计和技术方案阶段。
-2. 设计、架构和安全结论必须写入文档，不能只留在对话上下文中。
-3. 开发角色先读取相关设计文档，再实现代码并完成自测。
-4. 明镜给出独立测试结论，北辰负责产品验收，云舟负责发布与运行观察。
+1. 先由北辰澄清目标、范围和验收标准，再进入设计和技术方案阶段；新需求按 `docs/initiatives/MVP-x.y/` 开目录（见 `rules/docs-requirements-lifecycle.mdc`）。
+2. 设计、架构和安全结论必须写入文档（baseline 或当前 initiative），不能只留在对话上下文中。
+3. 开发角色先读取 `docs/baseline/` 与当前 initiative，再实现代码并完成自测。
+4. 明镜给出独立测试结论，北辰负责产品验收与 `DELIVERY.md` 收口，云舟负责发布与运行观察。
 5. Hook 负责确定性检查；主观评审由对应 Agent 完成。
+6. 版本收口后过程件迁入 `docs/releases/MVP-x.y/`，开放项回写 `docs/baseline/architecture/OPEN-ITEMS.md`。

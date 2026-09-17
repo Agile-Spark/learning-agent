@@ -1,6 +1,6 @@
 # LearningAgent
 
-AI Learning Agent（个人中心 + 二级课堂）。研发角色与门禁见 [AGENTS.md](./AGENTS.md)、[docs/文档索引.md](./docs/文档索引.md)。
+AI Learning Agent（个人中心 + 二级课堂）。研发角色与门禁见 [AGENTS.md](./AGENTS.md)、[docs/README.md](./docs/README.md)。
 
 ## 本地启动（T0.1）
 
@@ -40,7 +40,7 @@ uv run python -m app
 
 - API stdout：**JSON** 日志，含 `request_id` / `route` / `latency_ms` 等；可用同一 `X-Request-ID` 串联。
 - 指标：`GET http://127.0.0.1:3001/metrics`（Prometheus 文本；延迟直方图 + 5xx 计数）。
-- OTel：默认关闭（`OTEL_ENABLED=false`）；详见 [T0.3 运维短文](./docs/产品文档/运维/T0.3-可观测性骨架.md) 与 `.env.example`。
+- OTel：默认关闭（`OTEL_ENABLED=false`）；详见 [T0.3 运维短文](./docs/baseline/ops/T0.3-可观测性骨架.md) 与 `.env.example`。
 
 ```bash
 curl -s -H 'X-Request-ID: req_demo_001' http://127.0.0.1:3001/api/v1/health/live

@@ -22,3 +22,13 @@
 - 不猜测缺失需求；将不确定项记录为待确认问题。
 - 不绕过质量 Hook，不提交真实密钥，不在日志中输出敏感数据。
 - 代码变更必须执行与影响范围匹配的验证，并在结果中报告未执行的检查。
+
+## 需求与文档管理
+
+双轨规范（**团队必须遵守**）：
+
+- 规则全文：`.cursor/rules/docs-requirements-lifecycle.mdc`
+- 目录入口：`docs/README.md`
+- 结构：`baseline/`（现行）· `initiatives/MVP-x.y/`（待评审/进行中）· `releases/MVP-x.y/`（已完成冻结）
+- 版本命名：`MVP-x.y`；过程件不进 baseline；release 写 commit 指针；开放项只维护 `docs/baseline/architecture/OPEN-ITEMS.md`
+- 新开需求：复制 `docs/initiatives/_template/`；收口必写 `DELIVERY.md` 并迁入 `releases/`

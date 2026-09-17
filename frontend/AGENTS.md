@@ -17,7 +17,7 @@
 - FastAPI/迁移/权威授权（玄武）；Prompt/掌握算法（灵枢）；视觉规范拍板（丹青）；交互流程拍板（流光）；发布拓扑（云舟）
 - 浏览器存模型密钥；前端发明掌握判定或权威业务状态；未评审范围硬编码「先做着」
 
-必读（结论以文档为准，Explore 只辅助定位）：[06-前端架构](../docs/产品文档/架构设计/06-前端架构.md)、[02-API事件与数据架构](../docs/产品文档/架构设计/02-API事件与数据架构.md)、交互 5.0、冻结契约 `backend/openapi/openapi.yaml`。
+必读（结论以文档为准，Explore 只辅助定位）：[06-前端架构](../docs/baseline/architecture/06-前端架构.md)、[02-API事件与数据架构](../docs/baseline/architecture/02-API事件与数据架构.md)、交互 5.0、冻结契约 `backend/openapi/openapi.yaml`。
 
 ## 工程硬约束
 

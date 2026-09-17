@@ -262,7 +262,7 @@ bash .cursor/hooks/backend-quality.sh
 | `SANDBOX_QUOTA_USER_CONCURRENT` | 每用户并发 | `2` |
 | `OTEL_TRACES_SAMPLER_ARG` | 采样率 0–1 | `1.0` |
 
-运维说明：[T0.3-可观测性骨架](../docs/产品文档/运维/T0.3-可观测性骨架.md)。
+运维说明：[T0.3-可观测性骨架](../docs/baseline/ops/T0.3-可观测性骨架.md)。
 
 ## 错误体
 

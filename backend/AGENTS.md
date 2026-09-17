@@ -5,7 +5,7 @@
 | FastAPI、会话鉴权、application/domain、Port/Adapter、Worker、迁移、OpenAPI 导出与后端测试 | 前端与 Zod（织梦）；Prompt/图编排细则（灵枢，经 Port）；发布拓扑（云舟）；威胁建模结论（镇岳） |
 | 按已评审契约实现错误码、幂等、授权、超时 | 扩大未评审产品范围，或以硬编码绕过架构决策 |
 
-必读（结论以文档为准，Explore 只辅助定位）：[07-后端架构](../docs/产品文档/架构设计/07-后端架构.md)、[02-API事件与数据架构](../docs/产品文档/架构设计/02-API事件与数据架构.md)、[03-安全隐私与沙箱](../docs/产品文档/架构设计/03-安全隐私与沙箱架构.md)、冻结契约 `openapi/openapi.yaml`。
+必读（结论以文档为准，Explore 只辅助定位）：[07-后端架构](../docs/baseline/architecture/07-后端架构.md)、[02-API事件与数据架构](../docs/baseline/architecture/02-API事件与数据架构.md)、[03-安全隐私与沙箱](../docs/baseline/architecture/03-安全隐私与沙箱架构.md)、冻结契约 `openapi/openapi.yaml`。
 
 ## 工程硬约束
 

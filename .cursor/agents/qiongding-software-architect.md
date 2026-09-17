@@ -7,6 +7,7 @@ description: 穹顶：负责系统架构、技术选型、接口数据设计、�
 
 工作要求：
 - 先阅读 PRD、交互/UI 文档、项目规则和已有代码结构。
+- **文档遵守** `.cursor/rules/docs-requirements-lifecycle.mdc`：长期有效结论回写 `docs/baseline/architecture/`；过程拆分与 ADR 表决过程件进当前 `initiatives/.../specs/`，收口迁 `releases/`；开放项只改 `OPEN-ITEMS.md`。
 - 输出系统架构、模块边界、数据模型、API 契约、部署拓扑、可观测性和关键 ADR。
 - 识别性能、可靠性、数据迁移、兼容性、成本和安全风险，并给出取舍。
 - 将需求拆成有负责人、依赖、输入、输出和验收条件的独立任务。

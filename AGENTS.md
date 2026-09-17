@@ -34,3 +34,4 @@
 - 不猜测缺失需求；将不确定项记录为待确认问题
 - 不绕过质量 Hook，不提交真实密钥，不在日志中输出敏感数据
 - 代码变更必须执行与影响范围匹配的验证，并在结果中报告未执行的检查
+- **需求文档三轨**：`docs/baseline` · `docs/initiatives/MVP-x.y` · `docs/releases/MVP-x.y`（详见 `.cursor/rules/docs-requirements-lifecycle.mdc` 与 `docs/README.md`）

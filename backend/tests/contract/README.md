@@ -2,7 +2,7 @@
 
 独立于完整业务的 OpenAPI / health / 错误体契约测试。
 
-权威说明：[T0.2-契约测试说明](../../../docs/产品文档/测试设计/T0.2-契约测试说明.md)
+权威说明：[T0.2-契约测试说明](../../../docs/baseline/quality/T0.2-契约测试说明.md)
 
 ```bash
 cd backend

@@ -24,14 +24,10 @@ RUN apt-get update \
 ENV PATH="/root/.local/bin:${PATH}"
 
 COPY pyproject.toml README.md ./
-COPY uv.lock* ./
+COPY uv.lock ./
 COPY app ./app
 
-RUN if [ -f uv.lock ]; then \
-      uv sync --frozen --no-dev; \
-    else \
-      uv sync --no-dev; \
-    fi
+RUN uv sync --frozen --no-dev
 
 # -----------------------------------------------------------------------------
 # Stage: runtime — application code + virtualenv
