@@ -5,9 +5,9 @@
 | 状态 | **已冻结**（只增勘误，不改正文） |
 | 收口口径 | **本地有条件收口**；**不**对外发布、**不**公开灰度、**不**宣称生产就绪 / 工程 `ready_to_ship` |
 | 交付结论 | [DELIVERY.md](./DELIVERY.md) |
-| 代码指针 | `bdc9c72b6b8834da160ef6ac977da0575c0669bb`（`bdc9c72` · 收口日 `git rev-parse HEAD`） |
+| 代码指针 | **`b23d043e8ab85be63585f1c800f8744c212be71e`**（`b23d043` · 实现合入后；见 [ERRATA E-03](./ERRATA.md)） |
 | 说明 | baseline 为现行一份；本目录为过程快照，**不**复制整份 00–07 |
-| 旁注 | 收口日工作区另有未合入的 MVP-5.2 实现变更；**合入后**可用 ERRATA 追加指针。产品验收以 UAT / H3-a / 本 DELIVERY 为准 |
+| 旁注 | 产品验收以 UAT / H3-a / 本 DELIVERY 为准；初写文档指针 `bdc9c72` 见 ERRATA E-03 |
 
 ## 目录
 
