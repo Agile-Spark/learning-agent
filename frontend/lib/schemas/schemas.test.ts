@@ -4,11 +4,13 @@ import { messageForErrorCode } from '@/lib/i18n';
 import {
   canEnterClassroom,
   classroomHelpResponseSchema,
+  classroomHistoryResponseSchema,
   classroomSseEnvelopeSchema,
   classroomThreadResponseSchema,
   classroomTurnResponseSchema,
   goalResponseSchema,
   goalUiPhase,
+  historyEventsToMessages,
   isPrimaryClassroomPhase,
   isTerminalRunStatus,
   meSchema,
@@ -18,8 +20,11 @@ import {
   practiceListResponseSchema,
   practiceRunResponseSchema,
   profileChatTurnResponseSchema,
+  profileConfirmCtaVisible,
+  profileConfirmResponseSchema,
   profileRolePutSchema,
   profileSchema,
+  resolveProfileConfirmCtaState,
 } from '@/lib/schemas';
 
 describe('meSchema', () => {
@@ -76,7 +81,7 @@ describe('profileRolePutSchema', () => {
 });
 
 describe('profileChatTurnResponseSchema', () => {
-  it('校验一轮 Chat 响应', () => {
+  it('校验一轮 Chat 响应（含 pending_draft）', () => {
     const parsed = profileChatTurnResponseSchema.parse({
       user_message: '我喜欢 Python',
       assistant_message: '好的，已记下。',
@@ -84,10 +89,81 @@ describe('profileChatTurnResponseSchema', () => {
         user_id: 'usr_1',
         role: 'ai_developer',
         profile_version: 1,
+        profile_json: { chat_turn_count: 1 },
+        pending_draft: {
+          has_structure: true,
+          notes: '偏好 Python',
+          source_turn_id: 'pturn_1',
+        },
+      },
+      suggested_profile_updates: {
+        preferences: { language: 'Python' },
+        schema_version: 'SuggestedProfileUpdatesV1',
+      },
+      pending_draft: {
+        has_structure: true,
+        notes: '偏好 Python',
+        source_turn_id: 'pturn_1',
       },
     });
     expect(parsed.assistant_message).toContain('记下');
     expect(parsed.profile.role).toBe('ai_developer');
+    expect(parsed.pending_draft?.has_structure).toBe(true);
+  });
+
+  it('C-t1 与 CTA 状态机', () => {
+    expect(
+      profileConfirmCtaVisible({
+        user_id: 'u',
+        role: null,
+        profile_json: { chat_turn_count: 2 },
+        tech_basics: {},
+        preferences: {},
+        profile_version: 0,
+      })
+    ).toBe(false);
+    expect(
+      profileConfirmCtaVisible({
+        user_id: 'u',
+        role: 'ai_developer',
+        profile_json: { chat_turn_count: 1 },
+        tech_basics: {},
+        preferences: {},
+        profile_version: 1,
+        pending_draft: { has_structure: false },
+      })
+    ).toBe(true);
+    expect(
+      resolveProfileConfirmCtaState({
+        profile: {
+          user_id: 'u',
+          role: 'ai_developer',
+          profile_json: { chat_turn_count: 1 },
+          tech_basics: {},
+          preferences: {},
+          profile_version: 1,
+          pending_draft: { has_structure: true },
+        },
+        busy: false,
+        saving: false,
+        confirmedHold: false,
+        error: null,
+      })
+    ).toBe('ready');
+  });
+
+  it('解析 confirm 响应', () => {
+    const parsed = profileConfirmResponseSchema.parse({
+      profile: {
+        user_id: 'usr_1',
+        role: 'ai_developer',
+        profile_version: 2,
+        pending_draft: { has_structure: false },
+      },
+      confirmed: true,
+      request_id: 'req_c',
+    });
+    expect(parsed.profile.profile_version).toBe(2);
   });
 });
 
@@ -111,6 +187,17 @@ describe('goal schemas', () => {
     });
     expect(parsed.status).toBe('draft');
     expect(parsed.parsed_fields).toEqual({});
+  });
+
+  it('解析 Goal 含 learning_progress null', () => {
+    const parsed = goalResponseSchema.parse({
+      id: 'goal_1',
+      owner_user_id: 'usr_1',
+      raw_text: 'Learn RAG',
+      status: 'active',
+      learning_progress: null,
+    });
+    expect(parsed.learning_progress).toBeNull();
   });
 
   it('goalUiPhase 按状态机映射', () => {
@@ -176,6 +263,7 @@ describe('error mapping', () => {
 
   it('错误码映射中文', () => {
     expect(messageForErrorCode('ROLE_REQUIRED')).toBe('请先选择学习角色');
+    expect(messageForErrorCode('NO_STRUCTURED_DRAFT')).toContain('结构化');
     expect(messageForErrorCode('CSRF_FAILED')).toContain('安全校验');
     expect(messageForErrorCode('STATE_TRANSITION_DENIED')).toContain(
       '当前状态'
@@ -184,7 +272,7 @@ describe('error mapping', () => {
 });
 
 describe('classroom schemas', () => {
-  it('解析线程快照', () => {
+  it('解析线程快照（含 learning_progress）', () => {
     const parsed = classroomThreadResponseSchema.parse({
       id: 'thr_1',
       goal_id: 'goal_1',
@@ -194,13 +282,22 @@ describe('classroom schemas', () => {
       script_level: 'L0',
       opening_message: '你好',
       recent_event_ids: ['evt_1'],
+      learning_progress: {
+        current_node_id: 'sk_1',
+        current_node_title: '超时重试',
+        phase: 'TEACHING',
+        completed_count: 1,
+        total_count: 5,
+        projection: 'path_index_v1',
+      },
     });
     expect(parsed.phase).toBe('TEACHING');
     expect(normalizeIntensity(parsed.intensity)).toBe('hint');
     expect(isPrimaryClassroomPhase(parsed.phase)).toBe(true);
+    expect(parsed.learning_progress?.completed_count).toBe(1);
   });
 
-  it('解析 turn / help 响应', () => {
+  it('解析 turn 含 context_meta / debug_context', () => {
     const turn = classroomTurnResponseSchema.parse({
       assistant_message: '好的',
       phase: 'CHECKING',
@@ -214,8 +311,16 @@ describe('classroom schemas', () => {
       request_id: 'req_1',
       turn_id: 'turn_1',
       thread_id: 'thr_1',
+      context_meta: {
+        context_used: true,
+        recent_turns_injected: 2,
+        reference_preview: [{ role: 'user', text_preview: '先设超时' }],
+      },
+      debug_context: null,
     });
-    expect(turn.phase).toBe('CHECKING');
+    expect(turn.context_meta?.context_used).toBe(true);
+    expect(turn.context_meta?.reference_preview).toHaveLength(1);
+    expect(turn.debug_context).toBeNull();
 
     const help = classroomHelpResponseSchema.parse({
       thread_id: 'thr_1',
@@ -227,6 +332,39 @@ describe('classroom schemas', () => {
     });
     expect(help.intensity).toBe('explain');
     expect(help.help_pending_retest).toBe(true);
+  });
+
+  it('解析 history 并映射气泡', () => {
+    const history = classroomHistoryResponseSchema.parse({
+      thread_id: 'thr_1',
+      phase: 'TEACHING',
+      current_node_id: 'sk_1',
+      events: [
+        {
+          event_id: 'evt_1',
+          seq: 1,
+          type: 'user_message',
+          occurred_at: '2026-09-17T00:00:00Z',
+          data: { text: '你好' },
+        },
+        {
+          event_id: 'evt_2',
+          seq: 2,
+          type: 'assistant_message',
+          occurred_at: '2026-09-17T00:00:01Z',
+          data: {
+            text: '欢迎',
+            context_meta: { context_used: false, reference_preview: [] },
+          },
+        },
+      ],
+      has_more: false,
+      request_id: 'req_h',
+    });
+    const msgs = historyEventsToMessages(history.events);
+    expect(msgs).toHaveLength(2);
+    expect(msgs[0]?.role).toBe('user');
+    expect(msgs[1]?.role).toBe('assistant');
   });
 
   it('解析 SSE envelope', () => {

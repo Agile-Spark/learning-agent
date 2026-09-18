@@ -508,6 +508,29 @@ class SqlAlchemyThreadStore:
         finally:
             session.close()
 
+    def list_events_page(
+        self,
+        thread_id: str,
+        *,
+        limit: int = 200,
+        before_seq: int | None = None,
+    ) -> tuple[list[LearningEvent], bool]:
+        factory = _require_factory()
+        session: Session = factory()
+        try:
+            stmt = select(LearningEventRow).where(
+                LearningEventRow.thread_id == thread_id
+            )
+            if before_seq is not None:
+                stmt = stmt.where(LearningEventRow.seq < before_seq)
+            stmt = stmt.order_by(LearningEventRow.seq.desc()).limit(limit + 1)
+            rows = list(session.scalars(stmt).all())
+            has_more = len(rows) > limit
+            rows = list(reversed(rows[:limit]))
+            return [_event_from_row(r) for r in rows], has_more
+        finally:
+            session.close()
+
     def list_events_after(
         self, thread_id: str, after_event_id: str | None
     ) -> list[LearningEvent]:
@@ -715,6 +738,7 @@ def _event_from_row(row: LearningEventRow) -> LearningEvent:
         event_type=row.event_type,
         payload=dict(row.payload or {}),
         created_at=_as_utc(row.created_at),
+        seq=int(row.seq) if row.seq is not None else None,
     )
 
 

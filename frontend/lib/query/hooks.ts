@@ -12,6 +12,7 @@ import {
   postLogin,
   postLogout,
   postProfileChatTurn,
+  postProfileConfirm,
   postProfileRegenerate,
   postRegister,
   putProfileRole,
@@ -31,6 +32,7 @@ import { queryKeys } from '@/lib/query/keys';
 import {
   badgesQueryOptions,
   classroomBootstrapQueryOptions,
+  classroomHistoryQueryOptions,
   classroomThreadQueryOptions,
   diagnosticQueryOptions,
   goalQueryOptions,
@@ -57,7 +59,10 @@ import type {
   PracticeCreateRequest,
   PracticeRunRequest,
 } from '@/lib/schemas/practices';
-import type { ProfileRolePut } from '@/lib/schemas/profile';
+import type {
+  ProfileConfirmRequest,
+  ProfileRolePut,
+} from '@/lib/schemas/profile';
 import type { ProjectStageSubmitRequest } from '@/lib/schemas/project';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
@@ -219,6 +224,17 @@ export function useProfileRegenerateMutation() {
   });
 }
 
+export function useProfileConfirmMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: ProfileConfirmRequest = {}) => postProfileConfirm(body),
+    onSuccess: (res) => {
+      emitRuntimeAction('profile-confirm');
+      queryClient.setQueryData(queryKeys.profile, res.profile);
+    },
+  });
+}
+
 export function useCreateGoalMutation() {
   const queryClient = useQueryClient();
   return useMutation({
@@ -312,6 +328,16 @@ export function useClassroomThreadQuery(
 ) {
   return useQuery({
     ...classroomThreadQueryOptions(threadId ?? ''),
+    enabled: enabled && Boolean(threadId),
+  });
+}
+
+export function useClassroomHistoryQuery(
+  threadId: string | null,
+  enabled: boolean
+) {
+  return useQuery({
+    ...classroomHistoryQueryOptions(threadId ?? ''),
     enabled: enabled && Boolean(threadId),
   });
 }

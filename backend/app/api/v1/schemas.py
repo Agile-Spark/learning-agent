@@ -59,6 +59,14 @@ class ProfileRolePreset(StrEnum):
     custom = "custom"
 
 
+class PendingDraftSummary(BaseModel):
+    """N-02 CTA projection — structured draft presence (not confirmation)."""
+
+    has_structure: bool = False
+    notes: str | None = None
+    source_turn_id: str | None = None
+
+
 class ProfileResponse(BaseModel):
     """GET /me/profile — learner profile summary."""
 
@@ -79,6 +87,10 @@ class ProfileResponse(BaseModel):
     )
     profile_version: int = 0
     profile_json: dict[str, Any] = Field(default_factory=dict)
+    pending_draft: PendingDraftSummary | None = Field(
+        default=None,
+        description="Latest structured draft for confirm CTA (MVP-5.2 N-02).",
+    )
 
 
 class ProfileChatModelMeta(BaseModel):
@@ -89,7 +101,7 @@ class ProfileChatModelMeta(BaseModel):
         default="profile_chat_v0_fake",
         description="Resolved from MODEL_GATEWAY_MODE via policy_ref_for.",
     )
-    prompt_ref: str = Field(default="profile_chat@0.2.0")
+    prompt_ref: str = Field(default="profile_chat@0.3.0")
     response_schema: str = Field(default="ProfileChatReplyV1")
 
 
@@ -111,6 +123,32 @@ class ProfileChatTurnResponse(BaseModel):
     profile: ProfileResponse
     model: ProfileChatModelMeta = Field(default_factory=ProfileChatModelMeta)
     usage: ProfileChatUsage = Field(default_factory=ProfileChatUsage)
+    suggested_profile_updates: dict[str, Any] | None = Field(
+        default=None,
+        description="Structured draft from this turn; null when no structure.",
+    )
+    pending_draft: PendingDraftSummary | None = Field(
+        default=None,
+        description="Structured draft flags for confirm CTA (MVP-5.2 N-02).",
+    )
+
+
+class ProfileConfirmRequest(BaseModel):
+    """POST /me/profile/confirm body (optional optimistic lock)."""
+
+    expected_profile_version: int | None = Field(
+        default=None,
+        ge=0,
+        description="When set, must match current profile_version or 409.",
+    )
+
+
+class ProfileConfirmResponse(BaseModel):
+    """POST /me/profile/confirm — merge pending draft into authoritative profile."""
+
+    profile: ProfileResponse
+    confirmed: bool = True
+    request_id: str
 
 
 class ProfileRolePutRequest(BaseModel):
@@ -248,6 +286,17 @@ class GoalCreateRequest(BaseModel):
     )
 
 
+class LearningProgressPayload(BaseModel):
+    """N-04 path_index_v1 projection (Goal + Thread shared)."""
+
+    current_node_id: str | None = None
+    current_node_title: str | None = None
+    phase: str = Field(examples=["TEACHING"])
+    completed_count: int = Field(ge=0, examples=[0])
+    total_count: int = Field(ge=0, examples=[5])
+    projection: str = Field(default="path_index_v1", examples=["path_index_v1"])
+
+
 class GoalResponse(BaseModel):
     """Goal resource returned by create / get / list items."""
 
@@ -265,6 +314,13 @@ class GoalResponse(BaseModel):
         ),
     )
     plan_json: dict[str, Any] | None = None
+    learning_progress: LearningProgressPayload | None = Field(
+        default=None,
+        description=(
+            "MVP-5.2 N-04: path_index_v1 when a classroom thread exists; "
+            "null when the goal has not entered classroom yet."
+        ),
+    )
     created_at: datetime | None = None
     updated_at: datetime | None = None
 
@@ -629,6 +685,10 @@ class ClassroomThreadResponse(BaseModel):
         default=None,
         description="Optional L0 opening assistant text (create-thread).",
     )
+    learning_progress: LearningProgressPayload | None = Field(
+        default=None,
+        description="MVP-5.2 N-04 path_index_v1 (same DTO as Goal detail).",
+    )
 
 
 class ClassroomHelpResponse(BaseModel):
@@ -691,6 +751,23 @@ class ClassroomDecisionPayload(BaseModel):
     raw_model_ref: str | None = None
 
 
+class ContextMetaReferencePreview(BaseModel):
+    role: str = Field(examples=["user"])
+    text_preview: str = Field(description="Short preview (~80 chars), not full text.")
+
+
+class ContextMetaPayload(BaseModel):
+    """N-01 B2/B3 projection for a classroom turn."""
+
+    context_used: bool = False
+    recent_turns_injected: int = Field(default=0, ge=0)
+    truncated: bool = False
+    current_message_included: bool = True
+    reference_preview: list[ContextMetaReferencePreview] = Field(default_factory=list)
+    degraded: bool = False
+    degrade_reason: str | None = None
+
+
 class ClassroomTurnResponse(BaseModel):
     """POST /classroom/threads/{thread_id}/turns — Fake decide+reply (no SSE)."""
 
@@ -703,6 +780,37 @@ class ClassroomTurnResponse(BaseModel):
     thread_id: str
     current_node_id: str | None = None
     course_version_id: str | None = None
+    context_meta: ContextMetaPayload | None = Field(
+        default=None,
+        description="MVP-5.2 N-01: B2/B3 meta for recent-turn injection.",
+    )
+    debug_context: dict[str, Any] | None = Field(
+        default=None,
+        description=(
+            "DEV-only B4 payload; null outside local/development (MVP-5.2)."
+        ),
+    )
+
+
+class ClassroomHistoryEvent(BaseModel):
+    """One UI-displayable learning_event for hydrate (N-03)."""
+
+    event_id: str
+    seq: int = Field(ge=1)
+    type: str = Field(examples=["user_message"])
+    occurred_at: datetime
+    data: dict[str, Any] = Field(default_factory=dict)
+
+
+class ClassroomHistoryResponse(BaseModel):
+    """GET /classroom/threads/{thread_id}/history — REST hydrate (N-03)."""
+
+    thread_id: str
+    phase: ClassroomPhase
+    current_node_id: str | None = None
+    events: list[ClassroomHistoryEvent] = Field(default_factory=list)
+    has_more: bool = False
+    request_id: str
 
 
 class PracticeCreateRequest(BaseModel):

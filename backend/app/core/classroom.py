@@ -139,7 +139,45 @@ class ThreadStore:
             if thread is None:
                 return []
             ids = thread.event_ids[-limit:]
-            return [copy_event(self._events[eid]) for eid in ids if eid in self._events]
+            out: list[LearningEvent] = []
+            for eid in ids:
+                event = self._events.get(eid)
+                if event is None:
+                    continue
+                # Memory seq = 1-based index in full append order.
+                seq = thread.event_ids.index(eid) + 1
+                copied = copy_event(event)
+                copied.seq = seq
+                out.append(copied)
+            return out
+
+    def list_events_page(
+        self,
+        thread_id: str,
+        *,
+        limit: int = 200,
+        before_seq: int | None = None,
+    ) -> tuple[list[LearningEvent], bool]:
+        """Return chronological events with seq; paginate by before_seq (exclusive)."""
+        with self._lock:
+            thread = self._threads.get(thread_id)
+            if thread is None:
+                return [], False
+            indexed: list[LearningEvent] = []
+            for i, eid in enumerate(thread.event_ids):
+                event = self._events.get(eid)
+                if event is None:
+                    continue
+                copied = copy_event(event)
+                copied.seq = i + 1
+                indexed.append(copied)
+            if before_seq is not None:
+                indexed = [e for e in indexed if (e.seq or 0) < before_seq]
+            has_more = len(indexed) > limit
+            page = indexed[-limit:] if limit > 0 else []
+            # When paginating backward with before_seq, return the latest `limit`
+            # events still before that cursor (ascending).
+            return page, has_more
 
     def list_events_after(
         self, thread_id: str, after_event_id: str | None
@@ -159,11 +197,15 @@ class ThreadStore:
                 start = ids.index(after_event_id) + 1
             else:
                 start = 0
-            return [
-                copy_event(self._events[eid])
-                for eid in ids[start:]
-                if eid in self._events
-            ]
+            out: list[LearningEvent] = []
+            for eid in ids[start:]:
+                event = self._events.get(eid)
+                if event is None:
+                    continue
+                copied = copy_event(event)
+                copied.seq = ids.index(eid) + 1
+                out.append(copied)
+            return out
 
     def event_ids(self, thread_id: str) -> list[str]:
         with self._lock:

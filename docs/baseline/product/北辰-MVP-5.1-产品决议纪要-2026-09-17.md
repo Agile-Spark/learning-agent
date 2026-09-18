@@ -74,4 +74,4 @@
 | 产品全文 | [产品需求](../../releases/MVP-5.1/product/北辰-MVP-5.1-系统可运行与去Mock需求.md) |
 | 开放项 | [OPEN-ITEMS.md](../architecture/OPEN-ITEMS.md) |
 | 上一版交付 | [MVP-5.0 DELIVERY](../../releases/MVP-5.0/DELIVERY.md) |
-| 下轮 backlog | N-01 / N-02（见 OPEN-ITEMS） |
+| 下轮 backlog | ~~N-01 / N-02~~ → **已由 [MVP-5.2](../../releases/MVP-5.2/DELIVERY.md) 关闭（2026-09-18）**；现行开放项见 [OPEN-ITEMS](../architecture/OPEN-ITEMS.md) |

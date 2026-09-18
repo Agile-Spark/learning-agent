@@ -11,6 +11,13 @@ from app.adapters.llm.wiring import build_profile_chat_request, resolve_gateway
 from app.core.data_rights import assert_user_writes_allowed
 from app.core.errors import AppError
 from app.core.profiles import ProfileRecord, ProfileStore, get_profile_store
+from app.domain.profile.suggested_updates import (
+    build_pending_profile_draft,
+    has_structured_draft,
+    merge_suggested_into_authoritative,
+    parse_suggested_profile_updates,
+    read_pending_profile_draft,
+)
 
 ProfilePreset = Literal[
     "ai_developer",
@@ -40,6 +47,10 @@ _SENSITIVE_LABEL_TOKENS: frozenset[str] = frozenset(
 )
 
 BUDGET_ROLE_PROFILE_CHAT = "profile_chat"
+CONFIRM_ROUTE = "POST /me/profile/confirm"
+
+# Process-local idempotency for confirm (aligned with single-process Memory profile).
+_confirm_idempotency: dict[tuple[str, str], dict[str, Any]] = {}
 
 
 @dataclass(frozen=True, slots=True)
@@ -50,6 +61,15 @@ class ChatTurnResult:
     model_policy_ref: str
     budget_role: str = BUDGET_ROLE_PROFILE_CHAT
     gateway_role: str = "profile_chat"
+    suggested_profile_updates: dict[str, Any] | None = None
+    pending_draft: dict[str, Any] | None = None
+    prompt_ref: str = "profile_chat@0.3.0"
+
+
+@dataclass(frozen=True, slots=True)
+class ConfirmResult:
+    profile: ProfileRecord
+    confirmed: bool = True
 
 
 @dataclass(frozen=True, slots=True)
@@ -214,10 +234,40 @@ class ProfileService:
                 status_code=502,
             )
         policy_ref = request.model_policy_ref
+        prompt = request.prompt_ref
+        prompt_label = f"{prompt.id}@{prompt.version}"
+
+        turn_id = f"pturn_{secrets.token_urlsafe(8)}"
+        suggested = parse_suggested_profile_updates(
+            (response.structured or {}).get("suggested_profile_updates")
+        )
+        pending_public: dict[str, Any] | None = None
+        if suggested is not None and has_structured_draft(suggested):
+            pending = build_pending_profile_draft(
+                source_turn_id=turn_id,
+                suggested=suggested,
+            )
+            record.profile_json = {
+                **record.profile_json,
+                "pending_profile_draft": pending.to_dict(),
+            }
+            pending_public = pending.public_summary()
+        else:
+            # Invalid / null structure → clear stale draft so CTA stays honest.
+            if "pending_profile_draft" in record.profile_json:
+                record.profile_json = {
+                    **record.profile_json,
+                    "pending_profile_draft": None,
+                }
+            pending_public = {
+                "has_structure": False,
+                "notes": None,
+                "source_turn_id": turn_id,
+            }
 
         record.chat_turns.append(
             {
-                "turn_id": f"pturn_{secrets.token_urlsafe(8)}",
+                "turn_id": turn_id,
                 "user_message": text,
                 "assistant_message": assistant,
             }
@@ -227,6 +277,7 @@ class ProfileService:
             "chat_turn_count": len(record.chat_turns),
             "last_user_message_preview": text[:80],
         }
+        # A1: heuristic silent merge remains enabled (QD-6A); not confirm-finalize.
         self._merge_simple_fields(record, text)
         record.profile_version += 1
         stored = self._store.put(record)
@@ -235,6 +286,11 @@ class ProfileService:
             assistant_message=assistant,
             profile=stored,
             model_policy_ref=policy_ref,
+            suggested_profile_updates=(
+                suggested.to_dict() if suggested is not None else None
+            ),
+            pending_draft=pending_public,
+            prompt_ref=prompt_label,
         )
 
     def regenerate(self, user_id: str) -> RegenerateResult:
@@ -260,6 +316,7 @@ class ProfileService:
             "summary": summary,
             "regenerated": True,
             "chat_turn_count": 0,
+            "pending_profile_draft": None,
         }
         if record.custom_label:
             record.profile_json["custom_label"] = record.custom_label
@@ -267,6 +324,91 @@ class ProfileService:
         stored = self._store.put(record)
         job_id = f"job_profile_{secrets.token_urlsafe(10)}"
         return RegenerateResult(profile=stored, job_id=job_id, status="completed")
+
+    def confirm_profile(
+        self,
+        user_id: str,
+        *,
+        idempotency_key: str,
+        expected_profile_version: int | None = None,
+    ) -> ConfirmResult:
+        """Merge pending structured draft into authoritative profile (N-02)."""
+        assert_user_writes_allowed(user_id)
+        key = (idempotency_key or "").strip()
+        if not key:
+            raise AppError(
+                code="VALIDATION_ERROR",
+                message="Idempotency-Key must be a non-empty string",
+                status_code=400,
+                details={"header": "Idempotency-Key"},
+            )
+
+        cached = _confirm_idempotency.get((user_id, key))
+        if cached is not None:
+            if cached.get("route") != CONFIRM_ROUTE:
+                raise AppError(
+                    code="IDEMPOTENCY_CONFLICT",
+                    message="Idempotency-Key already used for a different operation",
+                    status_code=409,
+                    details={"key": key},
+                )
+            expected = cached.get("expected_profile_version")
+            if expected != expected_profile_version:
+                raise AppError(
+                    code="IDEMPOTENCY_CONFLICT",
+                    message="Idempotency-Key reused with a different request body",
+                    status_code=409,
+                    details={"key": key},
+                )
+            record = self._store.get_or_empty(user_id)
+            return ConfirmResult(profile=record, confirmed=True)
+
+        record = self._store.get_or_empty(user_id)
+        if not record.role:
+            raise role_required()
+
+        if (
+            expected_profile_version is not None
+            and expected_profile_version != record.profile_version
+        ):
+            raise AppError(
+                code="VERSION_CONFLICT",
+                message="expected_profile_version does not match current profile",
+                status_code=409,
+                details={
+                    "expected": expected_profile_version,
+                    "actual": record.profile_version,
+                },
+            )
+
+        pending = read_pending_profile_draft(record.profile_json)
+        if pending is None or not pending.has_structure:
+            raise AppError(
+                code="NO_STRUCTURED_DRAFT",
+                message="No structured profile draft available to confirm",
+                status_code=422,
+                details={"field": "pending_profile_draft"},
+            )
+
+        merged = merge_suggested_into_authoritative(
+            tech_basics=record.tech_basics,
+            preferences=record.preferences,
+            socratic_dial_base=record.socratic_dial_base,
+            profile_json=record.profile_json,
+            draft=pending.suggested_profile_updates,
+        )
+        record.tech_basics = merged.tech_basics
+        record.preferences = merged.preferences
+        record.socratic_dial_base = merged.socratic_dial_base
+        record.profile_json = merged.profile_json_patch
+        record.profile_version += 1
+        stored = self._store.put(record)
+        _confirm_idempotency[(user_id, key)] = {
+            "route": CONFIRM_ROUTE,
+            "expected_profile_version": expected_profile_version,
+            "profile_version": stored.profile_version,
+        }
+        return ConfirmResult(profile=stored, confirmed=True)
 
     @staticmethod
     def _merge_simple_fields(record: ProfileRecord, message: str) -> None:
@@ -318,6 +460,12 @@ def get_profile_service() -> ProfileService:
 
 def profile_to_response_dict(record: ProfileRecord) -> dict[str, Any]:
     """Map store record to ProfileResponse fields (role remains preset code)."""
+    pending = read_pending_profile_draft(record.profile_json)
+    pending_public = pending.public_summary() if pending is not None else {
+        "has_structure": False,
+        "notes": None,
+        "source_turn_id": None,
+    }
     return {
         "user_id": record.user_id,
         "role": record.role,
@@ -326,4 +474,5 @@ def profile_to_response_dict(record: ProfileRecord) -> dict[str, Any]:
         "socratic_dial_base": record.socratic_dial_base,
         "profile_version": record.profile_version,
         "profile_json": dict(record.profile_json),
+        "pending_draft": pending_public,
     }

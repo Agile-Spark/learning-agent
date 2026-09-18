@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { learningProgressSchema } from '@/lib/schemas/classroom';
 
 /** Goal status machine (architecture 02 §5.3 / OpenAPI GoalStatus). */
 export const goalStatusSchema = z.enum([
@@ -23,6 +24,8 @@ export const goalResponseSchema = z.object({
   course_version_id: z.string().nullable().optional(),
   parsed_fields: z.record(z.string(), z.unknown()).default({}),
   plan_json: z.record(z.string(), z.unknown()).nullable().optional(),
+  /** N-04: null when goal has not entered classroom yet. */
+  learning_progress: learningProgressSchema.nullable().optional(),
   created_at: z.string().nullable().optional(),
   updated_at: z.string().nullable().optional(),
 });

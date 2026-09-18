@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { AuthGateActions } from '@/components/auth/auth-gate-actions';
 import { ClassroomComposer } from '@/components/classroom/composer';
@@ -13,6 +13,7 @@ import { useApiErrorMessage } from '@/lib/api/use-api-error-message';
 import {
   useClassroomBootstrapQuery,
   useClassroomHelpMutation,
+  useClassroomHistoryQuery,
   useClassroomThreadQuery,
   useClassroomTurnMutation,
   useGoalQuery,
@@ -24,6 +25,7 @@ import {
   type ClassroomPhase,
   type ClassroomSseEnvelope,
   type ClassroomThreadResponse,
+  historyEventsToMessages,
 } from '@/lib/schemas/classroom';
 import { canEnterClassroom } from '@/lib/schemas/goals';
 
@@ -39,7 +41,6 @@ function upsertMessage(
   if (prev.some((m) => m.id === next.id)) {
     return prev;
   }
-  // Replace optimistic local bubbles when durable SSE/REST arrives with same text.
   if (next.role === 'user' || next.role === 'assistant') {
     const localIdx = prev.findIndex(
       (m) =>
@@ -53,7 +54,6 @@ function upsertMessage(
       return copy;
     }
   }
-  // Dedupe identical assistant text from REST+SSE race (different ids).
   if (
     next.role === 'assistant' &&
     prev.some((m) => m.role === 'assistant' && m.text === next.text)
@@ -74,10 +74,19 @@ export function ClassroomPage({ goalId }: Props) {
   const apiErrorMessage = useApiErrorMessage();
   const pathname = usePathname();
   const [toast, setToast] = useState<string | null>(null);
-  const [messages, setMessages] = useState<ClassroomChatMessage[]>([]);
+  /** Live / optimistic overlays keyed by thread (avoids reset-in-effect). */
+  const [sessionBag, setSessionBag] = useState<{
+    threadId: string | null;
+    messages: ClassroomChatMessage[];
+  }>({ threadId: null, messages: [] });
+  const [latestDebugContext, setLatestDebugContext] = useState<Record<
+    string,
+    unknown
+  > | null>(null);
   const [sseStatus, setSseStatus] = useState<'idle' | 'live' | 'reconnecting'>(
     'idle'
   );
+  const listEndRef = useRef<HTMLDivElement>(null);
 
   const showToast = useCallback((text: string) => {
     setToast(text);
@@ -95,11 +104,68 @@ export function ClassroomPage({ goalId }: Props) {
   const threadId = bootstrapQuery.data?.id ?? null;
 
   const threadQuery = useClassroomThreadQuery(threadId, Boolean(threadId));
+  const historyQuery = useClassroomHistoryQuery(threadId, Boolean(threadId));
   const thread: ClassroomThreadResponse | undefined =
     threadQuery.data ?? bootstrapQuery.data;
 
   const turnMutation = useClassroomTurnMutation(threadId ?? '');
   const helpMutation = useClassroomHelpMutation(threadId ?? '');
+
+  const sessionMessages = useMemo(
+    () => (sessionBag.threadId === threadId ? sessionBag.messages : []),
+    [sessionBag, threadId]
+  );
+  const setSessionMessages = useCallback(
+    (
+      updater:
+        | ClassroomChatMessage[]
+        | ((prev: ClassroomChatMessage[]) => ClassroomChatMessage[])
+    ) => {
+      setSessionBag((prev) => {
+        const base = prev.threadId === threadId ? prev.messages : [];
+        const next = typeof updater === 'function' ? updater(base) : updater;
+        return { threadId, messages: next };
+      });
+    },
+    [threadId]
+  );
+
+  const historyMessages = useMemo(() => {
+    if (!historyQuery.data) {
+      return [] as ClassroomChatMessage[];
+    }
+    return historyEventsToMessages(historyQuery.data.events);
+  }, [historyQuery.data]);
+
+  const lastEventId = useMemo(() => {
+    const events = historyQuery.data?.events;
+    return events?.at(-1)?.event_id ?? null;
+  }, [historyQuery.data]);
+
+  const messages = useMemo(() => {
+    let merged = historyMessages;
+    for (const msg of sessionMessages) {
+      merged = upsertMessage(merged, msg);
+    }
+    return merged;
+  }, [historyMessages, sessionMessages]);
+
+  const hydrated = historyQuery.isSuccess;
+  const restoreFailed = historyQuery.isError;
+  const restoring =
+    Boolean(threadId) && !hydrated && !restoreFailed && historyQuery.isFetching;
+  const emptyHistory =
+    hydrated &&
+    historyMessages.length === 0 &&
+    !bootstrapQuery.data?.opening_message;
+  const sseEnabled = Boolean(threadId) && hydrated && !restoreFailed;
+
+  useEffect(() => {
+    if (!hydrated) {
+      return;
+    }
+    listEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+  }, [hydrated, messages.length]);
 
   const openingMessage = useMemo((): ClassroomChatMessage | null => {
     const opening = bootstrapQuery.data?.opening_message;
@@ -138,7 +204,7 @@ export function ClassroomPage({ goalId }: Props) {
       if (event.type === 'assistant_message') {
         const text = readTextPayload(event.data);
         if (text) {
-          setMessages((prev) =>
+          setSessionMessages((prev) =>
             upsertMessage(prev, {
               id: event.event_id,
               role: 'assistant',
@@ -152,7 +218,7 @@ export function ClassroomPage({ goalId }: Props) {
       if (event.type === 'user_message') {
         const text = readTextPayload(event.data);
         if (text) {
-          setMessages((prev) =>
+          setSessionMessages((prev) =>
             upsertMessage(prev, {
               id: event.event_id,
               role: 'user',
@@ -167,7 +233,7 @@ export function ClassroomPage({ goalId }: Props) {
         void threadQuery.refetch();
       }
     },
-    [threadQuery]
+    [setSessionMessages, threadQuery]
   );
 
   const onSseError = useCallback(() => {
@@ -176,44 +242,91 @@ export function ClassroomPage({ goalId }: Props) {
 
   useClassroomSse({
     threadId,
-    enabled: Boolean(threadId),
+    enabled: sseEnabled,
+    initialLastEventId: lastEventId,
     onEvent: onSseEvent,
     onConnectionError: onSseError,
   });
 
   const phase: ClassroomPhase = thread?.phase ?? 'TEACHING';
+  const learningProgress =
+    thread?.learning_progress ?? goal?.learning_progress ?? null;
 
   const goalTitle = useMemo(
     () => goal?.raw_text?.trim() || t('title'),
     [goal?.raw_text, t]
   );
 
-  const onSubmitTurn = (message: string) => {
-    if (!threadId) {
-      return;
-    }
-    const localId = `local_user_${Date.now()}`;
-    setMessages((prev) =>
-      upsertMessage(prev, { id: localId, role: 'user', text: message })
-    );
-    turnMutation.mutate(
-      { message },
-      {
-        onSuccess: (res) => {
-          setMessages((prev) =>
-            upsertMessage(prev, {
-              id: `local_assistant_${res.turn_id}`,
-              role: 'assistant',
-              text: res.assistant_message,
-            })
-          );
-          void threadQuery.refetch();
-        },
-        onError: (err) => {
-          showToast(apiErrorMessage(err));
-        },
+  const submitTurn = useCallback(
+    (message: string, options?: { replaceErrorId?: string }) => {
+      if (!threadId) {
+        return;
       }
+      const localId = `local_user_${Date.now()}`;
+      setSessionMessages((prev) => {
+        let next = prev;
+        if (options?.replaceErrorId) {
+          next = next.filter((m) => m.id !== options.replaceErrorId);
+        }
+        return upsertMessage(next, {
+          id: localId,
+          role: 'user',
+          text: message,
+        });
+      });
+      turnMutation.mutate(
+        { message },
+        {
+          onSuccess: (res) => {
+            if (res.debug_context && process.env.NODE_ENV === 'development') {
+              setLatestDebugContext(res.debug_context);
+            } else {
+              setLatestDebugContext(null);
+            }
+            setSessionMessages((prev) =>
+              upsertMessage(prev, {
+                id: `local_assistant_${res.turn_id}`,
+                role: 'assistant',
+                text: res.assistant_message,
+                contextMeta: res.context_meta ?? null,
+              })
+            );
+            void threadQuery.refetch();
+          },
+          onError: (err) => {
+            showToast(apiErrorMessage(err));
+            setSessionMessages((prev) =>
+              upsertMessage(prev, {
+                id: `local_error_${Date.now()}`,
+                role: 'assistant',
+                text: '',
+                turnError: true,
+                retryText: message,
+              })
+            );
+          },
+        }
+      );
+    },
+    [
+      apiErrorMessage,
+      setSessionMessages,
+      showToast,
+      threadId,
+      threadQuery,
+      turnMutation,
+    ]
+  );
+
+  const onSubmitTurn = (message: string) => {
+    submitTurn(message);
+  };
+
+  const onRetryTurn = (text: string) => {
+    const errorBubble = messages.find(
+      (m) => m.turnError && m.retryText === text
     );
+    submitTurn(text, { replaceErrorId: errorBubble?.id });
   };
 
   const onHelp = () => {
@@ -223,7 +336,7 @@ export function ClassroomPage({ goalId }: Props) {
     helpMutation.mutate(undefined, {
       onSuccess: () => {
         showToast(t('helpDone'));
-        setMessages((prev) =>
+        setSessionMessages((prev) =>
           upsertMessage(prev, {
             id: `help_${Date.now()}`,
             role: 'system',
@@ -375,6 +488,12 @@ export function ClassroomPage({ goalId }: Props) {
     );
   }
 
+  const composerDisabled =
+    restoring ||
+    restoreFailed ||
+    turnMutation.isPending ||
+    helpMutation.isPending;
+
   return (
     <section className="py-8">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -387,11 +506,13 @@ export function ClassroomPage({ goalId }: Props) {
         <div className="flex items-center gap-4">
           <LocaleSwitcher />
           <p className="text-xs text-[var(--muted)]" role="status">
-            {sseStatus === 'live'
-              ? t('sseLive')
-              : sseStatus === 'reconnecting'
-                ? t('sseReconnecting')
-                : t('sseConnecting')}
+            {restoring
+              ? t('restoring')
+              : sseStatus === 'live'
+                ? t('sseLive')
+                : sseStatus === 'reconnecting'
+                  ? t('sseReconnecting')
+                  : t('sseConnecting')}
           </p>
         </div>
       </div>
@@ -408,12 +529,53 @@ export function ClassroomPage({ goalId }: Props) {
           scriptLevel={thread.script_level}
           currentNodeId={thread.current_node_id}
           helpPendingRetest={thread.help_pending_retest}
+          learningProgress={learningProgress}
+          debugContext={latestDebugContext}
         />
 
         <div className="flex min-h-[420px] flex-col gap-4">
-          <MessageList messages={displayMessages} />
+          {restoring ? (
+            <div
+              className="rounded-3xl bg-white p-8 text-center text-[var(--muted)] shadow-sm"
+              aria-busy="true"
+              role="status"
+            >
+              {t('restoring')}
+            </div>
+          ) : null}
+
+          {restoreFailed ? (
+            <div
+              className="rounded-3xl bg-red-50 p-6 text-red-800 shadow-sm"
+              role="alert"
+            >
+              <p>{t('restoreFailed')}</p>
+              <button
+                type="button"
+                className="mt-4 min-h-11 rounded-full border border-black/15 px-5 py-2 text-[var(--foreground)]"
+                onClick={() => {
+                  void historyQuery.refetch();
+                }}
+              >
+                {t('retry')}
+              </button>
+            </div>
+          ) : null}
+
+          {!restoring && !restoreFailed ? (
+            <>
+              <MessageList
+                messages={displayMessages}
+                turnPending={turnMutation.isPending}
+                emptyLabel={emptyHistory ? t('messagesEmpty') : undefined}
+                onRetryTurn={onRetryTurn}
+              />
+              <div ref={listEndRef} />
+            </>
+          ) : null}
+
           <ClassroomComposer
-            disabled={turnMutation.isPending || helpMutation.isPending}
+            disabled={composerDisabled}
             submitting={turnMutation.isPending}
             helping={helpMutation.isPending}
             onSubmit={onSubmitTurn}

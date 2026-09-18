@@ -390,14 +390,15 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '409':
-          description: Version conflict (`VERSION_CONFLICT`) or idempotency conflict
-            (`IDEMPOTENCY_CONFLICT`).
+          description: Idempotency conflict (`IDEMPOTENCY_CONFLICT`) or version conflict
+            (`VERSION_CONFLICT`).
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '422':
-          description: Role not set (`ROLE_REQUIRED`) or state transition denied (`STATE_TRANSITION_DENIED`).
+          description: Role not set (`ROLE_REQUIRED`), no structured draft (`NO_STRUCTURED_DRAFT`),
+            or state transition denied (`STATE_TRANSITION_DENIED`).
           content:
             application/json:
               schema:
@@ -478,14 +479,15 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '409':
-          description: Version conflict (`VERSION_CONFLICT`) or idempotency conflict
-            (`IDEMPOTENCY_CONFLICT`).
+          description: Idempotency conflict (`IDEMPOTENCY_CONFLICT`) or version conflict
+            (`VERSION_CONFLICT`).
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '422':
-          description: Role not set (`ROLE_REQUIRED`) or state transition denied (`STATE_TRANSITION_DENIED`).
+          description: Role not set (`ROLE_REQUIRED`), no structured draft (`NO_STRUCTURED_DRAFT`),
+            or state transition denied (`STATE_TRANSITION_DENIED`).
           content:
             application/json:
               schema:
@@ -566,14 +568,118 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '409':
-          description: Version conflict (`VERSION_CONFLICT`) or idempotency conflict
-            (`IDEMPOTENCY_CONFLICT`).
+          description: Idempotency conflict (`IDEMPOTENCY_CONFLICT`) or version conflict
+            (`VERSION_CONFLICT`).
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '422':
-          description: Role not set (`ROLE_REQUIRED`) or state transition denied (`STATE_TRANSITION_DENIED`).
+          description: Role not set (`ROLE_REQUIRED`), no structured draft (`NO_STRUCTURED_DRAFT`),
+            or state transition denied (`STATE_TRANSITION_DENIED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Rate limited (`RATE_LIMITED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '502':
+          description: Upstream model failure (`UPSTREAM_MODEL_ERROR`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: Live ModelGateway missing config (`MODEL_CONFIG_MISSING`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '504':
+          description: Upstream timeout (`UPSTREAM_TIMEOUT`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '501':
+          description: Contract stub not implemented (`NOT_IMPLEMENTED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '400':
+          description: Validation failed (`VALIDATION_ERROR`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/me/profile/confirm:
+    post:
+      tags:
+      - me
+      summary: Confirm structured profile draft
+      description: Merges the latest structured pending draft into authoritative profile
+        fields and increments profile_version (MVP-5.2 N-02). No structured draft
+        → 422 NO_STRUCTURED_DRAFT. Optional expected_profile_version → 409 VERSION_CONFLICT
+        on mismatch. Heuristic silent writes (A1) remain enabled on Chat; confirm
+        is the explicit finalize path. Requires Idempotency-Key and CSRF.
+      operationId: post_me_profile_confirm_api_v1_me_profile_confirm_post
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          description: UUID idempotency key required for profile confirm.
+          examples:
+          - 550e8400-e29b-41d4-a716-446655440000
+          title: Idempotency-Key
+        description: UUID idempotency key required for profile confirm.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProfileConfirmRequest'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProfileConfirmResponse'
+        '401':
+          description: Unauthenticated (`UNAUTHENTICATED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden (`FORBIDDEN`) or CSRF validation failed (`CSRF_FAILED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Not found or not visible to subject (`NOT_FOUND`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Idempotency conflict (`IDEMPOTENCY_CONFLICT`) or version conflict
+            (`VERSION_CONFLICT`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Role not set (`ROLE_REQUIRED`), no structured draft (`NO_STRUCTURED_DRAFT`),
+            or state transition denied (`STATE_TRANSITION_DENIED`).
           content:
             application/json:
               schema:
@@ -649,14 +755,15 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '409':
-          description: Version conflict (`VERSION_CONFLICT`) or idempotency conflict
-            (`IDEMPOTENCY_CONFLICT`).
+          description: Idempotency conflict (`IDEMPOTENCY_CONFLICT`) or version conflict
+            (`VERSION_CONFLICT`).
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '422':
-          description: Role not set (`ROLE_REQUIRED`) or state transition denied (`STATE_TRANSITION_DENIED`).
+          description: Role not set (`ROLE_REQUIRED`), no structured draft (`NO_STRUCTURED_DRAFT`),
+            or state transition denied (`STATE_TRANSITION_DENIED`).
           content:
             application/json:
               schema:
@@ -2128,6 +2235,117 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ClassroomThreadResponse'
+        '401':
+          description: Unauthenticated (`UNAUTHENTICATED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden (`FORBIDDEN`) or CSRF validation failed (`CSRF_FAILED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Not found or not visible to subject (`NOT_FOUND`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Idempotency conflict (`IDEMPOTENCY_CONFLICT`) or concurrent
+            turn (`RUN_IN_FLIGHT`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Illegal phase transition (`STATE_TRANSITION_DENIED`), goal
+            not confirmed (`GOAL_NOT_CONFIRMED`), or missing script (`CURRICULUM_SCRIPT_MISSING`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Rate limited (`RATE_LIMITED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '502':
+          description: Upstream model failure (`UPSTREAM_MODEL_ERROR`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: Model gateway not configured (`MODEL_CONFIG_MISSING`) or dependency
+            unavailable (`REDIS_UNAVAILABLE` / `SANDBOX_UNAVAILABLE`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '504':
+          description: Upstream timeout (`UPSTREAM_TIMEOUT`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '501':
+          description: Contract stub not implemented (`NOT_IMPLEMENTED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '400':
+          description: Validation failed (`VALIDATION_ERROR`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/classroom/threads/{thread_id}/history:
+    get:
+      tags:
+      - classroom
+      summary: Classroom history hydrate (N-03)
+      description: REST replay of UI-displayable turns (user_message / assistant_message).
+        Authoritative for H3-a only when ThreadStore is Postgres; Memory may return
+        data but must not be used for restart-acceptance sign-off. After hydrate,
+        resume SSE with Last-Event-ID. Cross-user → 404.
+      operationId: get_classroom_history_api_v1_classroom_threads__thread_id__history_get
+      parameters:
+      - name: thread_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Thread Id
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 500
+          minimum: 1
+          default: 200
+          title: Limit
+      - name: before_seq
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: integer
+            minimum: 1
+          - type: 'null'
+          title: Before Seq
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClassroomHistoryResponse'
         '401':
           description: Unauthenticated (`UNAUTHENTICATED`).
           content:
@@ -3985,6 +4203,67 @@ components:
       - request_id
       title: ClassroomHelpResponse
       description: POST /classroom/threads/{thread_id}/actions/help (DIAL-HELP).
+    ClassroomHistoryEvent:
+      properties:
+        event_id:
+          type: string
+          title: Event Id
+        seq:
+          type: integer
+          minimum: 1.0
+          title: Seq
+        type:
+          type: string
+          title: Type
+          examples:
+          - user_message
+        occurred_at:
+          type: string
+          format: date-time
+          title: Occurred At
+        data:
+          additionalProperties: true
+          type: object
+          title: Data
+      type: object
+      required:
+      - event_id
+      - seq
+      - type
+      - occurred_at
+      title: ClassroomHistoryEvent
+      description: One UI-displayable learning_event for hydrate (N-03).
+    ClassroomHistoryResponse:
+      properties:
+        thread_id:
+          type: string
+          title: Thread Id
+        phase:
+          $ref: '#/components/schemas/ClassroomPhase'
+        current_node_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Current Node Id
+        events:
+          items:
+            $ref: '#/components/schemas/ClassroomHistoryEvent'
+          type: array
+          title: Events
+        has_more:
+          type: boolean
+          title: Has More
+          default: false
+        request_id:
+          type: string
+          title: Request Id
+      type: object
+      required:
+      - thread_id
+      - phase
+      - request_id
+      title: ClassroomHistoryResponse
+      description: GET /classroom/threads/{thread_id}/history — REST hydrate (N-03).
     ClassroomPhase:
       type: string
       enum:
@@ -4085,6 +4364,11 @@ components:
           - type: 'null'
           title: Opening Message
           description: Optional L0 opening assistant text (create-thread).
+        learning_progress:
+          anyOf:
+          - $ref: '#/components/schemas/LearningProgressPayload'
+          - type: 'null'
+          description: MVP-5.2 N-04 path_index_v1 (same DTO as Goal detail).
       type: object
       required:
       - id
@@ -4157,6 +4441,18 @@ components:
           - type: string
           - type: 'null'
           title: Course Version Id
+        context_meta:
+          anyOf:
+          - $ref: '#/components/schemas/ContextMetaPayload'
+          - type: 'null'
+          description: 'MVP-5.2 N-01: B2/B3 meta for recent-turn injection.'
+        debug_context:
+          anyOf:
+          - additionalProperties: true
+            type: object
+          - type: 'null'
+          title: Debug Context
+          description: DEV-only B4 payload; null outside local/development (MVP-5.2).
       type: object
       required:
       - assistant_message
@@ -4168,6 +4464,58 @@ components:
       title: ClassroomTurnResponse
       description: POST /classroom/threads/{thread_id}/turns — Fake decide+reply (no
         SSE).
+    ContextMetaPayload:
+      properties:
+        context_used:
+          type: boolean
+          title: Context Used
+          default: false
+        recent_turns_injected:
+          type: integer
+          minimum: 0.0
+          title: Recent Turns Injected
+          default: 0
+        truncated:
+          type: boolean
+          title: Truncated
+          default: false
+        current_message_included:
+          type: boolean
+          title: Current Message Included
+          default: true
+        reference_preview:
+          items:
+            $ref: '#/components/schemas/ContextMetaReferencePreview'
+          type: array
+          title: Reference Preview
+        degraded:
+          type: boolean
+          title: Degraded
+          default: false
+        degrade_reason:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Degrade Reason
+      type: object
+      title: ContextMetaPayload
+      description: N-01 B2/B3 projection for a classroom turn.
+    ContextMetaReferencePreview:
+      properties:
+        role:
+          type: string
+          title: Role
+          examples:
+          - user
+        text_preview:
+          type: string
+          title: Text Preview
+          description: Short preview (~80 chars), not full text.
+      type: object
+      required:
+      - role
+      - text_preview
+      title: ContextMetaReferencePreview
     CourseContentStatusLiteral:
       type: string
       enum:
@@ -4921,6 +5269,12 @@ components:
             type: object
           - type: 'null'
           title: Plan Json
+        learning_progress:
+          anyOf:
+          - $ref: '#/components/schemas/LearningProgressPayload'
+          - type: 'null'
+          description: 'MVP-5.2 N-04: path_index_v1 when a classroom thread exists;
+            null when the goal has not entered classroom yet.'
         created_at:
           anyOf:
           - type: string
@@ -4955,6 +5309,48 @@ components:
       - archived
       title: GoalStatus
       description: Learning goal state machine (architecture 02 §5.3).
+    LearningProgressPayload:
+      properties:
+        current_node_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Current Node Id
+        current_node_title:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Current Node Title
+        phase:
+          type: string
+          title: Phase
+          examples:
+          - TEACHING
+        completed_count:
+          type: integer
+          minimum: 0.0
+          title: Completed Count
+          examples:
+          - 0
+        total_count:
+          type: integer
+          minimum: 0.0
+          title: Total Count
+          examples:
+          - 5
+        projection:
+          type: string
+          title: Projection
+          default: path_index_v1
+          examples:
+          - path_index_v1
+      type: object
+      required:
+      - phase
+      - completed_count
+      - total_count
+      title: LearningProgressPayload
+      description: N-04 path_index_v1 projection (Goal + Thread shared).
     LiveResponse:
       properties:
         status:
@@ -5157,6 +5553,25 @@ components:
       - theme
       - source_question_id
       title: MisconceptionCandidate
+    PendingDraftSummary:
+      properties:
+        has_structure:
+          type: boolean
+          title: Has Structure
+          default: false
+        notes:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Notes
+        source_turn_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Source Turn Id
+      type: object
+      title: PendingDraftSummary
+      description: N-02 CTA projection — structured draft presence (not confirmation).
     PlanConfirmRequest:
       properties:
         course_version_id:
@@ -5779,7 +6194,7 @@ components:
         prompt_ref:
           type: string
           title: Prompt Ref
-          default: profile_chat@0.2.0
+          default: profile_chat@0.3.0
         response_schema:
           type: string
           title: Response Schema
@@ -5817,6 +6232,18 @@ components:
           $ref: '#/components/schemas/ProfileChatModelMeta'
         usage:
           $ref: '#/components/schemas/ProfileChatUsage'
+        suggested_profile_updates:
+          anyOf:
+          - additionalProperties: true
+            type: object
+          - type: 'null'
+          title: Suggested Profile Updates
+          description: Structured draft from this turn; null when no structure.
+        pending_draft:
+          anyOf:
+          - $ref: '#/components/schemas/PendingDraftSummary'
+          - type: 'null'
+          description: Structured draft flags for confirm CTA (MVP-5.2 N-02).
       type: object
       required:
       - user_message
@@ -5844,6 +6271,36 @@ components:
       type: object
       title: ProfileChatUsage
       description: Cost placeholder for profile_chat budget role.
+    ProfileConfirmRequest:
+      properties:
+        expected_profile_version:
+          anyOf:
+          - type: integer
+            minimum: 0.0
+          - type: 'null'
+          title: Expected Profile Version
+          description: When set, must match current profile_version or 409.
+      type: object
+      title: ProfileConfirmRequest
+      description: POST /me/profile/confirm body (optional optimistic lock).
+    ProfileConfirmResponse:
+      properties:
+        profile:
+          $ref: '#/components/schemas/ProfileResponse'
+        confirmed:
+          type: boolean
+          title: Confirmed
+          default: true
+        request_id:
+          type: string
+          title: Request Id
+      type: object
+      required:
+      - profile
+      - request_id
+      title: ProfileConfirmResponse
+      description: POST /me/profile/confirm — merge pending draft into authoritative
+        profile.
     ProfileRegenerateResponse:
       properties:
         profile:
@@ -5904,6 +6361,11 @@ components:
           additionalProperties: true
           type: object
           title: Profile Json
+        pending_draft:
+          anyOf:
+          - $ref: '#/components/schemas/PendingDraftSummary'
+          - type: 'null'
+          description: Latest structured draft for confirm CTA (MVP-5.2 N-02).
       type: object
       required:
       - user_id

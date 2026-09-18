@@ -64,6 +64,9 @@ def test_fake_profile_chat_complete(
     assert "assistant_message" in resp.structured
     assert resp.structured["assistant_message"].startswith("[fake]")
     assert resp.usage is not None
+    suggested = resp.structured.get("suggested_profile_updates")
+    assert isinstance(suggested, dict)
+    assert suggested.get("schema_version") == "SuggestedProfileUpdatesV1"
 
 
 def test_fake_teaching_decision_still_green() -> None:
@@ -389,7 +392,7 @@ def test_wiring_profile_chat_request_uses_mode_policy(
     )
     assert req.role == "profile_chat"
     assert req.model_policy_ref == "profile_chat_v0_fake"
-    assert req.prompt_ref.version == "0.2.0"
+    assert req.prompt_ref.version == "0.3.0"
 
 
 def test_teaching_policy_ref_live(

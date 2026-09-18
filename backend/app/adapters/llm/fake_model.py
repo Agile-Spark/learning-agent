@@ -61,6 +61,8 @@ class FakeModelGateway:
 
     def _profile_chat(self, request: ModelRequest) -> ModelResponse:
         """Deterministic profile_chat for CI / MODE=fake (not a live success path)."""
+        from app.domain.profile.suggested_updates import fake_extract_suggested_updates
+
         ctx = request.context
         user_message = str(
             (ctx.get("untrusted_user") or {}).get("message")
@@ -76,16 +78,20 @@ class FakeModelGateway:
                 or role_label
             )
         preview = user_message[:120] + ("…" if len(user_message) > 120 else "")
+        suggested = fake_extract_suggested_updates(user_message)
         structured: dict[str, Any] = {
             "assistant_message": (
                 f"[fake] Got it — as a {role_label}, I'll note: 「{preview}」. "
                 "What tech stack or learning preference should we capture next?"
             ),
             "content_format": "text/plain",
+            "suggested_profile_updates": (
+                suggested.to_dict() if suggested is not None else None
+            ),
         }
         return ModelResponse(
             structured=structured,
-            prompt_ref=PromptRef(id="profile_chat", version="0.2.0"),
+            prompt_ref=PromptRef(id="profile_chat", version="0.3.0"),
             usage=TokenUsage(0, 0, 0),
             raw_model_ref="fake://profile_chat",
         )
@@ -183,13 +189,21 @@ class FakeModelGateway:
         level = str(committed.get("script_level") or script.get("active_level") or "L0")
         l0 = str(levels.get("L0") or levels.get(level) or "")
         action = str(committed.get("action") or "ask_question")
+        user_message = str((ctx.get("untrusted_user") or {}).get("message") or "")
+        # Echo learner wording so Fake contracts can assert visible differences
+        # (TRC-02 / TRC-03) without a live model.
+        preview = user_message[:160] + ("…" if len(user_message) > 160 else "")
+        learner_echo = f"「{preview}」" if preview else ""
         if action == "request_check":
             message = (
-                f"收到你的回答。我们先对照本节点目标检查一下。"
+                f"收到你的回答{learner_echo}。我们先对照本节点目标检查一下。"
                 f"（占位）{l0}"
             )
         else:
-            message = l0 or "暂时无法生成回复，请重试"
+            base = l0 or "暂时无法生成回复，请重试"
+            message = (
+                f"针对你刚说的{learner_echo}：{base}" if learner_echo else base
+            )
 
         # Reply must not rewrite committed intensity / dial / proposed_transition.
         structured = {
@@ -201,7 +215,7 @@ class FakeModelGateway:
         }
         return ModelResponse(
             structured=structured,
-            prompt_ref=PromptRef(id="teaching_reply_v0_fake", version="0.1.0"),
+            prompt_ref=PromptRef(id="teaching_reply", version="0.3.0"),
             usage=TokenUsage(0, 0, 0),
             raw_model_ref="fake://teaching_reply",
         )

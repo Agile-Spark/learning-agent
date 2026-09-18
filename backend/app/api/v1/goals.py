@@ -38,7 +38,9 @@ from app.application.goal_service import (
     plan_revise_to_response,
 )
 from app.core.auth import Principal, require_user
+from app.core.classroom import get_thread_store
 from app.core.errors import OPENAPI_ERROR_RESPONSES, ErrorResponse, get_request_id
+from app.domain.classroom.path_progress import project_path_index_v1
 
 router = APIRouter(tags=["goals"])
 
@@ -75,8 +77,21 @@ GOAL_ERROR_RESPONSES: dict[int | str, dict[str, Any]] = {
 }
 
 
+def _learning_progress_for_goal(goal: Any) -> dict[str, Any] | None:
+    thread = get_thread_store().get_by_goal(goal.id)
+    if thread is None:
+        return None
+    return project_path_index_v1(
+        phase=thread.phase,
+        current_node_id=thread.current_node_id,
+        plan_json=getattr(goal, "plan_json", None),
+    ).to_dict()
+
+
 def _to_goal_response(goal: Any) -> GoalResponse:
-    return GoalResponse.model_validate(goal_entity_to_response(goal))
+    payload = goal_entity_to_response(goal)
+    payload["learning_progress"] = _learning_progress_for_goal(goal)
+    return GoalResponse.model_validate(payload)
 
 
 @router.get(
@@ -363,8 +378,10 @@ def create_classroom_thread(
         request_id=get_request_id(request),
     )
     response.status_code = status
+    progress = service.learning_progress_for_thread(snapshot.thread)
     payload = thread_to_response(
         snapshot.thread,
         opening_message=snapshot.opening_message,
+        learning_progress=progress,
     )
     return ClassroomThreadResponse.model_validate(payload)

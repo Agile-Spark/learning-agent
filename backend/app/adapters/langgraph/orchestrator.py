@@ -2,10 +2,16 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from app.adapters.langgraph.classroom_subgraph import run_classroom_decide_subgraph
 from app.adapters.llm.factory import get_model_gateway
 from app.adapters.llm.fake_model import FakeModelGateway
 from app.adapters.llm.prompt_registry import prompt_ref_for
+from app.domain.classroom.reply_context import (
+    assemble_reply_context,
+    build_reference_preview,
+)
 from app.ports.graph_orchestrator import (
     DecideRequest,
     DecideResult,
@@ -34,17 +40,38 @@ class ClassroomGraphOrchestrator:
 
     def reply(self, request: ReplyRequest) -> ReplyResult:
         committed = request.committed_decision
+        user_message = (request.user_message or "").strip()
+        if not user_message:
+            raise ValueError(
+                "ReplyRequest.user_message is required for teaching_reply (N-01)"
+            )
+
+        assembled = assemble_reply_context(
+            user_message=user_message,
+            recent_turns=request.recent_turns_truncated,
+            assembly_failed=request.recent_turns_assembly_failed,
+            degrade_reason=request.recent_turns_degrade_reason,
+        )
+        context = assembled.partitions(
+            trusted_curriculum={"script_excerpt": request.script_excerpt.to_dict()},
+            committed_decision=committed.to_dict(),
+            graph_state=request.graph_state_snapshot,
+            learner_summary=request.learner_summary,
+        )
+        context_meta: dict[str, Any] = {
+            **assembled.meta.to_dict(),
+            "reference_preview": build_reference_preview(
+                assembled.recent_turns_truncated
+            ),
+            "prompt_ref": prompt_ref_for("teaching_reply").to_dict(),
+            "model_policy_ref": request.model_policy_ref,
+        }
+
         response = self._model.complete(
             ModelRequest(
                 role="teaching_reply",
                 prompt_ref=prompt_ref_for("teaching_reply"),
-                context={
-                    "trusted_curriculum": {
-                        "script_excerpt": request.script_excerpt.to_dict()
-                    },
-                    "committed_decision": committed.to_dict(),
-                    "graph_state": dict(request.graph_state_snapshot),
-                },
+                context=context,
                 model_policy_ref=request.model_policy_ref,
                 timeout_ms=None,
                 max_output_tokens=None,
@@ -71,6 +98,7 @@ class ClassroomGraphOrchestrator:
             content_format=str(structured.get("content_format") or "text/plain"),
             prompt_ref=response.prompt_ref,
             usage=response.usage or TokenUsage(0, 0, 0),
+            context_meta=context_meta,
         )
 
 

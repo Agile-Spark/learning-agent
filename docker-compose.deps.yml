@@ -1,0 +1,69 @@
+# LearningAgent · 可选依赖栈（≠ H3-a / ≠ 狗粮签字路径）
+#
+# 用途：本机没有 Postgres/Redis 时的开发便利；或 Path B（api 与库同 Compose 网）。
+# H3-a / MVP-5.2 验收：禁止用本文件起的库当作「本地 .env 真依赖」签字依据。
+# 见：docs/initiatives/MVP-5.2/reviews/北辰-MVP-5.2-H3a本地依赖狗粮口径.md
+#
+# 仅起库（宿主 uv/yarn）：
+#   docker compose -f docker-compose.yml -f docker-compose.deps.yml up -d postgres redis
+#
+# Path B（库 + 容器 api，Compose DNS；端口 remap 见 .env.compose-path-b.example）：
+#   DOCKER_BUILDKIT=0 docker compose -f docker-compose.yml -f docker-compose.deps.yml \
+#     --env-file /tmp/compose-path-b.env up -d --build postgres redis api
+#
+# 停止（保留卷）：
+#   docker compose -f docker-compose.yml -f docker-compose.deps.yml down
+# 破坏性清库：加 -v
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: learningagent-postgres
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-learning}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-learning}
+      POSTGRES_DB: ${POSTGRES_DB:-learning_agent}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - learningagent_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-learning} -d ${POSTGRES_DB:-learning_agent}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    container_name: learningagent-redis
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # Merge 覆盖：与 deps 同网时改用 Compose DNS（避免宿主 .env 的 127.0.0.1）
+  api:
+    environment:
+      DATABASE_URL: postgresql+psycopg://learning:learning@postgres:5432/learning_agent
+      REDIS_URL: redis://redis:6379/0
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  worker:
+    environment:
+      DATABASE_URL: postgresql+psycopg://learning:learning@postgres:5432/learning_agent
+      REDIS_URL: redis://redis:6379/0
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+volumes:
+  learningagent_pgdata:

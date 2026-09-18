@@ -15,6 +15,8 @@ import {
 import {
   type ClassroomHelpResponse,
   classroomHelpResponseSchema,
+  type ClassroomHistoryResponse,
+  classroomHistoryResponseSchema,
   type ClassroomSseEnvelope,
   classroomSseEnvelopeSchema,
   type ClassroomThreadResponse,
@@ -79,6 +81,29 @@ export async function requestClassroomHelp(
       method: 'POST',
     }
   );
+}
+
+/** GET /classroom/threads/{id}/history — REST hydrate before SSE (N-03). */
+export async function getClassroomHistory(
+  threadId: string,
+  options: ApiFetchOptions & {
+    limit?: number;
+    beforeSeq?: number;
+  } = {}
+): Promise<ClassroomHistoryResponse> {
+  const { limit, beforeSeq, ...fetchOptions } = options;
+  const params = new URLSearchParams();
+  if (limit != null) {
+    params.set('limit', String(limit));
+  }
+  if (beforeSeq != null) {
+    params.set('before_seq', String(beforeSeq));
+  }
+  const qs = params.toString();
+  const path = `${BASE}/classroom/threads/${encodeURIComponent(threadId)}/history${
+    qs ? `?${qs}` : ''
+  }`;
+  return apiFetch(path, classroomHistoryResponseSchema, fetchOptions);
 }
 
 export type ClassroomSseHandlers = {

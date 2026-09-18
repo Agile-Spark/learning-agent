@@ -2,15 +2,20 @@
 
 AI Learning Agent（个人中心 + 二级课堂）。研发角色与门禁见 [AGENTS.md](./AGENTS.md)、[docs/README.md](./docs/README.md)。
 
-## 本地完整运行（MVP-5.1 主路径）
+## 本地完整运行（MVP-5.2 / H3-a 主路径）
 
-**一句话**：`docker compose up -d postgres redis` → `.env` 指向真实 URL → 宿主 `uv` 起 API、`yarn` 起前端 → `health/ready` 诚实反映 DB/Redis。
+**一句话**：本机（或 `.env` 已指向的）**真实 Postgres + Redis** → 宿主 `uv` 起 API、`yarn` 起前端 → `health/ready` 诚实反映 DB/Redis。
+
+> **H3-a**：禁止用 Compose 再起 `postgres`/`redis` 镜像当作签字依赖。见 [H3-a 口径](./docs/releases/MVP-5.2/reviews/北辰-MVP-5.2-H3a本地依赖狗粮口径.md)。  
+> 可选起库（开发便利，≠ 签字）：[`docker-compose.deps.yml`](./docker-compose.deps.yml)。  
+> 正式生产部署 **不在本轮**；类生产参考见 [`docker-compose.staging.example.yml`](./docker-compose.staging.example.yml)。
 
 CI / 单测使用显式 Fake（见 `.github/workflows/ci.yml`），**不是**本地完整运行路径。
 
 ### 前置
 
-- Docker / Docker Compose
+- 本机可连的 Postgres（建议含 pgvector）与 Redis，或自行安装
+- Docker / Docker Compose（仅在需要容器化 API 或可选 deps 时）
 - Node.js 22+ 与 **Yarn 4**（`corepack enable`）
 - **uv**（后端）
 
@@ -18,7 +23,7 @@ CI / 单测使用显式 Fake（见 `.github/workflows/ci.yml`），**不是**本
 
 ```bash
 cp .env.example .env
-# 保留 DATABASE_URL / REDIS_URL / PERSISTENCE_STRICT=true
+# 填写 DATABASE_URL / REDIS_URL 指向本机实例；保留 PERSISTENCE_STRICT=true
 # 完整画像/课堂路径需本地填写 MODEL_*（勿提交真实密钥）
 ```
 
@@ -26,19 +31,23 @@ cp .env.example .env
 
 ### 2. 真实依赖（Postgres + Redis）
 
+确认本机服务已按 `.env` 可连（**不要**默认执行 `docker compose up postgres redis`）。
+
+若本机尚无库、仅作开发便利（**≠ H3-a**）：
+
 ```bash
-docker compose up -d postgres redis
-docker compose ps   # 期望 postgres / redis healthy
+docker compose -f docker-compose.yml -f docker-compose.deps.yml up -d postgres redis
+docker compose -f docker-compose.yml -f docker-compose.deps.yml ps
+# 然后将 .env 的 DATABASE_URL / REDIS_URL 指到映射端口（默认 5432/6379）
 ```
 
-> 警告：`docker compose down -v` 会删除本地 PG 数据卷，注册用户会丢。
+> 警告：`docker compose ... down -v` 会删除 deps 的 PG 数据卷。
 
-### 3. 后端（uv）
+### 3. 后端（uv · 推荐）
 
 ```bash
 cd backend
 uv sync
-# 迁移命令以玄武落地为准，例如：
 # uv run alembic upgrade head
 uv run uvicorn app.main:app --host 127.0.0.1 --port 3001
 ```
@@ -48,37 +57,36 @@ uv run uvicorn app.main:app --host 127.0.0.1 --port 3001
 ```bash
 curl -sS http://127.0.0.1:3001/api/v1/health/live
 curl -sS http://127.0.0.1:3001/api/v1/health/ready
-# 主路径期望：HTTP 200；checks.database=ok、redis=ok（不得再永久 skipped 假绿）
-# 停 Redis 后再打 ready → 期望 503 且 redis=fail
+# 主路径期望：HTTP 200；checks.database=ok、redis=ok（不得 skipped / Memory 假绿）
 ```
 
-### 宿主端口冲突（5432 / 6379 / 3001）
+### 可选：容器化 API（仍连宿主库）
 
-若本机已有 Postgres / Redis / `uvicorn`，`127.0.0.1` **会优先打到宿主**，Compose 映射到 `0.0.0.0` 时极易「测错目标」：
+默认 [`docker-compose.yml`](./docker-compose.yml) **不含**库服务。容器内访问宿主须用 `host.docker.internal`（已配置 `extra_hosts: host-gateway`，Linux/Desktop 均可）：
 
-- Path A：`DATABASE_URL=...@127.0.0.1:5432` 可能连到宿主库（非 Compose `learning`）
-- `curl http://127.0.0.1:3001/...` 可能打到宿主 API，而非 Compose `api`
+```bash
+# .env 中 DATABASE_URL / REDIS_URL 主机改为 host.docker.internal（勿用 127.0.0.1）
+DOCKER_BUILDKIT=0 docker compose up -d --build api
+curl -sS http://127.0.0.1:3001/api/v1/health/ready
+```
 
-**推荐**：改走 **路径 B（全 Compose api）**，或 remap 宿主发布端口（见 [`.env.compose-path-b.example`](./.env.compose-path-b.example) 与 [W3 冒烟 runbook](./docs/initiatives/MVP-5.1/specs/云舟-MVP-5.1-W3-Compose冒烟runbook.md)）。
+可选 Worker：`docker compose --profile worker up -d --build worker`。
+
+### 可选 deps / Path B（≠ H3-a）
+
+本机端口冲突或需要「库 + api 同 Compose 网」时：
 
 ```bash
 cp .env.compose-path-b.example /tmp/compose-path-b.env
 # 默认 remap：PG 15432 / Redis 16379 / API 13001
-DOCKER_BUILDKIT=0 docker compose --env-file /tmp/compose-path-b.env up -d --build postgres redis api
+DOCKER_BUILDKIT=0 docker compose -f docker-compose.yml -f docker-compose.deps.yml \
+  --env-file /tmp/compose-path-b.env up -d --build postgres redis api
 curl -sS http://127.0.0.1:13001/api/v1/health/ready
-# 期望：database=ok redis=ok（不得 skipped 假绿）
 ```
 
-可选：默认端口下 API 进 Compose（路径 B，无冲突时）：
+历史冒烟记录（口径已过时，仅作命令参考）：[releases W3 runbook](./docs/releases/MVP-5.1/specs/云舟-MVP-5.1-W3-Compose冒烟runbook.md) · [ERRATA](./docs/releases/MVP-5.1/ERRATA.md)。
 
-```bash
-DOCKER_BUILDKIT=0 docker compose up -d --build api
-# 容器内已用 postgres/redis DNS；宿主 .env 的 127.0.0.1 URL 不会误注入
-```
-
-> 仓库 **无 Compose `web` 服务**；前端仍宿主 `yarn dev`，把 `API_INTERNAL_URL` 指到实际 API 端口即可。
-
-可选 Worker：`docker compose --profile worker up -d --build worker`（沙箱仍 mock 时多数本地可不启）。
+> 仓库 **无 Compose `web` 服务**；前端仍宿主 `yarn dev`。
 
 ### 可观测性（T0.3）
 
@@ -99,14 +107,12 @@ API_INTERNAL_URL=http://127.0.0.1:3001 yarn dev
 
 ### 端口约定
 
-| 服务 | 默认宿主端口 | 冲突时 remap 示例 |
+| 服务 | 默认宿主端口 | deps/Path B remap 示例 |
 | --- | --- | --- |
 | Web (dev，非 Compose) | 3000 | — |
 | API | 3001（`API_PORT`） | 13001 |
-| Postgres | 5432（`POSTGRES_PORT`） | 15432 |
-| Redis | 6379（`REDIS_PORT`） | 16379 |
-
-Path B 冒烟步骤与本机验收记录：[docs/initiatives/MVP-5.1/specs/云舟-MVP-5.1-W3-Compose冒烟runbook.md](./docs/initiatives/MVP-5.1/specs/云舟-MVP-5.1-W3-Compose冒烟runbook.md)。
+| Postgres（宿主或可选 deps） | 5432（`POSTGRES_PORT`） | 15432 |
+| Redis（宿主或可选 deps） | 6379（`REDIS_PORT`） | 16379 |
 
 ### 仅跑单测（非完整运行）
 
@@ -129,11 +135,11 @@ bash .cursor/hooks/frontend-quality.sh   # Yarn 4 + yarn.lock
 ## 回滚（本地）
 
 ```bash
-docker compose stop postgres redis
-# 或保留数据卷：
-docker compose down
-# 清空本地 DB（破坏性）：
-# docker compose down -v
+docker compose stop api
+# 若曾用可选 deps：
+docker compose -f docker-compose.yml -f docker-compose.deps.yml down
+# 清空 deps PG 卷（破坏性）：
+# docker compose -f docker-compose.yml -f docker-compose.deps.yml down -v
 ```
 
 事故止损：`SANDBOX_NEW_JOBS_ENABLED=false`；LLM 调试可临时 `MODEL_GATEWAY_MODE=fake`（不得改 `.env.example` 默认）。

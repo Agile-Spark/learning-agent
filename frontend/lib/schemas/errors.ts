@@ -8,6 +8,7 @@ export const errorCodeSchema = z.enum([
   'CSRF_FAILED',
   'NOT_FOUND',
   'VERSION_CONFLICT',
+  'NO_STRUCTURED_DRAFT',
   'IDEMPOTENCY_CONFLICT',
   'STATE_TRANSITION_DENIED',
   'ROLE_REQUIRED',

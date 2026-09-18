@@ -468,6 +468,16 @@ class OpenAICompatibleModelGateway:
                     "committed_proposed_transition",
                     committed.get("proposed_transition"),
                 )
+        if request.role == "profile_chat":
+            from app.domain.profile.suggested_updates import (
+                parse_suggested_profile_updates,
+            )
+
+            raw_suggested = out.get("suggested_profile_updates")
+            parsed = parse_suggested_profile_updates(raw_suggested)
+            out["suggested_profile_updates"] = (
+                parsed.to_dict() if parsed is not None else None
+            )
         return out
 
     @staticmethod

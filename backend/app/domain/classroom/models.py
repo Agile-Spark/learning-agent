@@ -129,15 +129,19 @@ class LearningEvent:
     event_type: str
     payload: dict[str, Any] = field(default_factory=dict)
     created_at: datetime = field(default_factory=utc_now)
+    seq: int | None = None
 
     def to_dict(self) -> dict[str, Any]:
-        return {
+        out: dict[str, Any] = {
             "id": self.id,
             "thread_id": self.thread_id,
             "event_type": self.event_type,
             "payload": dict(self.payload),
             "created_at": self.created_at,
         }
+        if self.seq is not None:
+            out["seq"] = self.seq
+        return out
 
 
 @dataclass
@@ -234,6 +238,7 @@ def copy_event(event: LearningEvent) -> LearningEvent:
         event_type=event.event_type,
         payload=dict(event.payload),
         created_at=event.created_at,
+        seq=event.seq,
     )
 
 

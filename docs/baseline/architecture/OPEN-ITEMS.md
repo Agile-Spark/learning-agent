@@ -2,18 +2,20 @@
 
 | 项目 | 内容 |
 | --- | --- |
-| 现行收口版本 | **MVP-5.1**（本地有条件收口；**不**对外公开灰度） |
-| 进行中 initiative | **无**（待开下一版时由北辰复制 `_template/`） |
+| 现行收口版本 | **MVP-5.2**（本地有条件收口；**不**对外公开灰度） |
+| 进行中 initiative | **无**（≤2 建议；新开复制 `_template/`） |
+| 交付结论（5.2） | [DELIVERY](../../releases/MVP-5.2/DELIVERY.md) |
 | 交付结论（5.1） | [DELIVERY](../../releases/MVP-5.1/DELIVERY.md) |
 | 交付结论（5.0） | [DELIVERY](../../releases/MVP-5.0/DELIVERY.md) |
 | 权威过程表（5.0） | [05 全量（冻结）](../../releases/MVP-5.0/specs/05-ADR任务拆分风险与验收.md) |
+| 5.2 过程规格 | [releases/MVP-5.2/specs](../../releases/MVP-5.2/specs/) |
 | 5.1 过程规格 | [releases/MVP-5.1/specs](../../releases/MVP-5.1/specs/) |
 
 > 规则：新开放项写入本表；已关闭项从本表删除并在对应 `releases/<ver>/` 留痕。不在此堆过程勾选历史。
 
 ---
 
-## 本版明确不做（产品范围 · 沿用 5.0 / 5.1）
+## 本版明确不做（产品范围 · 沿用 5.0 / 5.1 / 5.2）
 
 | 项 | 说明 |
 | --- | --- |
@@ -22,41 +24,46 @@
 | 语音课堂回合 | P0 不做 |
 | 已会节点自动跳过 | OFF |
 | 积分支付/兑换/改路径 | 纯展示 |
-| 生产 IdP / OAuth / OTP | 5.1 邮箱密码本地狗粮 ≠ 生产就绪 |
+| 生产 IdP / OAuth / OTP | 邮箱密码本地狗粮 ≠ 生产就绪 |
+| 多设备课堂同步 | 5.2 H3-c 明确不做 |
+| 掌握度条 / Me 进度模块 / 跨目标仪表盘 | 5.2 N-04 明确不做 |
 
 ---
 
-## 工程债（跟踪；5.1 已关部分见下）
+## 工程债（跟踪）
 
 | 项 | 说明 | 状态 |
 | --- | --- | --- |
-| 浏览器主路径 E2E | 无产品级套件 | **仍开**（5.1 鼓励关键路径；非唯一门禁） |
-| 进程内 Store → 多实例权威 | Session/Goal/Job/Project 等 | **部分关闭**：用户 → PG、会话 → Redis、最小集合（画像/目标/课堂等）已按 5.1 specs/02 推进；掌握/练习/项目/徽章等**仍延后** |
+| 浏览器主路径 E2E | 无产品级套件入库 | **仍开**（5.2 有一次性产品 UAT；非回归套件） |
+| 进程内 Store → 多实例权威 | Session/Goal/Job/Project 等 | **部分关闭**：用户 → PG、会话 → Redis、最小集合（画像/目标/课堂等）已按 5.1+5.2 推进；掌握/练习/项目/徽章等**仍延后** |
 | 契约 IDOR 套件 | 仍有 skip | **仍开** |
-| CI 远程实跑 / 镜像扫描 | 待启用 | **仍开**；CI Fake LLM 为 5.1 正式策略 |
+| CI 远程实跑 / 镜像扫描 | 待启用 | **仍开**；CI Fake LLM 为正式策略 |
 | 前端缺口 | 权威掌握文案全面消费等 | **部分推进**：英文 i18n + Query 规范已交付（有条件）；掌握文案全面消费可能残留 |
-| 本地仅有 `dev/login` | 5.0 诚实边界 | **已关闭（5.1）**：正式注册/登录；`dev/login` → 410 |
-| DB 未接线 / Fake LLM 默认 | 5.0 诚实边界 | **部分关闭（5.1）**：本地真实 PG/Redis；画像+课堂可走真 LLM；缺钥可诊断；CI Fake。**真钥 DF 正式 UAT 未跑** |
+| 本地仅有 `dev/login` | 5.0 诚实边界 | **已关闭（5.1）** |
+| DB 未接线 / Fake LLM 默认 | 5.0 诚实边界 | **部分关闭（5.1/5.2）**：本地真实 PG/Redis；画像+课堂可走真 LLM；缺钥可诊断；CI/UAT 可 Fake。**真钥正式 UAT 未跑** |
 | AC-06 会话固定自动化等 | 明镜 D-04 | **仍开** |
 | next-intl deprecated warnings | 明镜 D-05 | **仍开**（信息） |
 
 ---
 
-## 下轮 backlog（明确不进 MVP-5.1 DELIVERY「已实现」）
+## 已关闭 · 留痕（MVP-5.2 · 2026-09-18）
 
-| ID | 需求点（一句话） | 验收要点 | 建议角色 |
-| --- | --- | --- | --- |
-| **N-01** | **课堂回复须基于本轮用户输入与近期对话上下文，避免无历史复读** | ① `ReplyRequest` / `teaching_reply` context 必含当前 `untrusted_user.message`，以及截断后的 `recent_turns_truncated`（条数/token 上限由穹顶+灵枢定）；② 同节点连续两轮用户说法不同时，assistant 可见差异（狗粮或契约测）；③ `teaching_decision` prompt 示例继续约束 `dial∈{0,0.5,1}` 且与 intensity 对齐（5.1 已修 schema，下轮回归即可） | 灵枢定 prompt/截断 → 玄武接线 → 明镜狗粮 |
-| **N-02** | **画像设置增加「确认保存整份画像」：用户点击后，将模型返回的最终结果落成权威用户画像** | ① UI 在角色已保存且至少有一轮画像对话后展示显式「确认保存」CTA（文案 i18n）；② 点击后调用新/扩展 API，把**模型产出的最终画像结果**（非仅 `assistant_message` 闲聊）写入权威 profile（含 summary / tech / preferences 等契约字段，字段表由北辰+穹顶定）；③ 保存成功前：对话轮次可继续，但「未确认」不得冒充已定稿画像；成功后 `profile_version` 递增，GET `/me/profile` 与个人中心摘要一致；④ **替换**现状：每轮 chat 仅关键词启发式静默改字段、无用户确认；`regenerate` 占位摘要不算本需求闭环；⑤ 流光补交互状态（可点/禁用/保存中/失败）；明镜：确认前后 profile 差异 + 未确认不脏写权威字段（或按 ADR 明确草稿区） | 北辰定字段口径 → 流光交互 → 灵枢结构化产出 → 玄武 API → 织梦按钮 → 明镜验收 |
+原「下轮 backlog N-01～N-04」表已从本文件删除。关闭结论见 [releases/MVP-5.2/DELIVERY.md](../../releases/MVP-5.2/DELIVERY.md)。
 
-> **N-01 来源**：MVP-5.1 本地真 LLM 狗粮（2026-09-17）；课堂多轮同质讲解。**5.1 已做**：decision 畸形 dial 安全 coercion + prompt 示例纠偏；**未做**：reply 注入用户消息与历史。  
-> **N-02 来源**：同日画像狗粮；现状仅有「保存角色」+ 发送即启发式落库，缺少「确认模型最终结果 → 权威画像」一步。
+| ID | 一句话 | 关闭说明 |
+| --- | --- | --- |
+| **N-01** | 课堂 reply 上下文 + B1–B4 | 本地有条件交付；产品 UAT Pass；字段以 OpenAPI `context_used` / `reference_preview` 为准 |
+| **N-02** | 画像「确认保存整份画像」 | **A1**：确认前可继续启发式/静默写；确认 = 整份定稿升 `profile_version`。**已取代**旧「替换启发式静默写」目标措辞 |
+| **N-03** | 课堂历史与教学状态恢复 | H1-a/H2-a/H3-a（真 PG）通过；多设备不做 |
+| **N-04** | 目标/课堂进度查看 | `path_index_v1`；无掌握度；Me 无新进度模块 |
+
+---
 
 ## 若未来对外灰度（前置阻断 · 仍有效）
 
 | 项 | 说明 |
 | --- | --- |
-| 生产 IdP | OIDC+PKCE+MFA（MVP-5.1 邮箱密码 **≠** 生产就绪） |
+| 生产 IdP | OIDC+PKCE+MFA（邮箱密码 **≠** 生产就绪） |
 | staging 真沙箱 AT | E2B 对抗实跑（本轮沙箱仍 mock） |
 | DPA / RLS / 03 §11 | 镇岳否决仍有效直至关闭 |
 | 生产级导出/删除闭环 | 备份残留与 72h 编排 |
@@ -66,4 +73,4 @@
 
 ## ADR 摘要指针
 
-长期架构决策正文见 `baseline/architecture/00–07`；MVP-5.0 过程表决见 release 内 `05`；MVP-5.1 增量 ADR 过程件见 [releases/MVP-5.1/specs/ADR-011至014](../../releases/MVP-5.1/specs/ADR-011至014-MVP-5.1增量.md)（合入 baseline 00–07 由穹顶按需推进，非本表职责）。
+长期架构决策正文见 `baseline/architecture/00–07`；MVP-5.0 过程表决见 release 内 `05`；MVP-5.1 增量 ADR 见 [releases/MVP-5.1/specs/ADR-011至014](../../releases/MVP-5.1/specs/ADR-011至014-MVP-5.1增量.md)；MVP-5.2 过程规格见 [releases/MVP-5.2/specs](../../releases/MVP-5.2/specs/)（合入 baseline 00–07 由穹顶按需推进，非本表职责）。

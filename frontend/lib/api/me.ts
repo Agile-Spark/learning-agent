@@ -15,6 +15,9 @@ import {
   type Profile,
   type ProfileChatTurnResponse,
   profileChatTurnResponseSchema,
+  type ProfileConfirmRequest,
+  type ProfileConfirmResponse,
+  profileConfirmResponseSchema,
   type ProfileRegenerateResponse,
   profileRegenerateResponseSchema,
   type ProfileRolePut,
@@ -117,6 +120,18 @@ export async function postProfileRegenerate(
       method: 'POST',
     }
   );
+}
+
+/** POST /me/profile/confirm — merge pending draft (N-02). */
+export async function postProfileConfirm(
+  body: ProfileConfirmRequest = {},
+  options: ApiFetchOptions = {}
+): Promise<ProfileConfirmResponse> {
+  return apiFetch(`${BASE}/me/profile/confirm`, profileConfirmResponseSchema, {
+    ...options,
+    method: 'POST',
+    body,
+  });
 }
 
 export async function postLogout(options: ApiFetchOptions = {}): Promise<void> {

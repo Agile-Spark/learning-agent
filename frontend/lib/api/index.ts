@@ -1,6 +1,7 @@
 export {
   classroomEventsUrl,
   createClassroomThread,
+  getClassroomHistory,
   getClassroomThread,
   parseClassroomSseData,
   requestClassroomHelp,
@@ -35,6 +36,7 @@ export {
   postLogin,
   postLogout,
   postProfileChatTurn,
+  postProfileConfirm,
   postProfileRegenerate,
   postRegister,
   putProfileRole,

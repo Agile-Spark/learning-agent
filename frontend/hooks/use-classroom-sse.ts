@@ -10,6 +10,8 @@ const RECONNECT_MAX_MS = 12_000;
 type Options = {
   threadId: string | null | undefined;
   enabled?: boolean;
+  /** Seed Last-Event-ID after history hydrate so SSE only receives deltas. */
+  initialLastEventId?: string | null;
   /** Called for every parsed SSE envelope (including snapshot_hint). */
   onEvent: (event: ClassroomSseEnvelope) => void;
   onConnectionError?: (error: unknown) => void;
@@ -18,16 +20,18 @@ type Options = {
 /**
  * Classroom SSE subscription via fetch stream + credentials.
  * Resumes with Last-Event-ID query; reconnects with backoff after disconnect.
+ * Enable only after N-03 history hydrate completes (not during restoring).
  */
 export function useClassroomSse({
   threadId,
   enabled = true,
+  initialLastEventId = null,
   onEvent,
   onConnectionError,
 }: Options): void {
   const onEventRef = useRef(onEvent);
   const onErrorRef = useRef(onConnectionError);
-  const lastEventIdRef = useRef<string | null>(null);
+  const lastEventIdRef = useRef<string | null>(initialLastEventId);
 
   useEffect(() => {
     onEventRef.current = onEvent;
@@ -36,6 +40,10 @@ export function useClassroomSse({
   useEffect(() => {
     onErrorRef.current = onConnectionError;
   }, [onConnectionError]);
+
+  useEffect(() => {
+    lastEventIdRef.current = initialLastEventId ?? null;
+  }, [initialLastEventId, threadId]);
 
   useEffect(() => {
     if (!enabled || !threadId) {
@@ -114,5 +122,5 @@ export function useClassroomSse({
       clearReconnect();
       activeAbort?.abort();
     };
-  }, [threadId, enabled]);
+  }, [threadId, enabled, initialLastEventId]);
 }

@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Header, Request
 
 from app.api.v1.schemas import (
     BadgesResponse,
@@ -12,11 +12,14 @@ from app.api.v1.schemas import (
     MasteryMapResponse,
     MasteryNodeItem,
     MeResponse,
+    PendingDraftSummary,
     PointsResponse,
     ProfileChatModelMeta,
     ProfileChatTurnRequest,
     ProfileChatTurnResponse,
     ProfileChatUsage,
+    ProfileConfirmRequest,
+    ProfileConfirmResponse,
     ProfileRegenerateResponse,
     ProfileResponse,
     ProfileRolePutRequest,
@@ -29,7 +32,7 @@ from app.application.profile_service import (
     profile_to_response_dict,
 )
 from app.core.auth import Principal, require_user
-from app.core.errors import OPENAPI_ERROR_RESPONSES, ErrorResponse
+from app.core.errors import OPENAPI_ERROR_RESPONSES, ErrorResponse, get_request_id
 from app.core.users import get_user_store
 from app.domain.mastery.models import (
     ADVISORY_PROVISIONAL,
@@ -45,10 +48,18 @@ PROFILE_ERROR_RESPONSES: dict[int | str, dict[str, Any]] = {
         "model": ErrorResponse,
         "description": "Validation failed (`VALIDATION_ERROR`).",
     },
+    409: {
+        "model": ErrorResponse,
+        "description": (
+            "Idempotency conflict (`IDEMPOTENCY_CONFLICT`) or version conflict "
+            "(`VERSION_CONFLICT`)."
+        ),
+    },
     422: {
         "model": ErrorResponse,
         "description": (
-            "Role not set (`ROLE_REQUIRED`) or state transition denied "
+            "Role not set (`ROLE_REQUIRED`), no structured draft "
+            "(`NO_STRUCTURED_DRAFT`), or state transition denied "
             "(`STATE_TRANSITION_DENIED`)."
         ),
     },
@@ -59,6 +70,15 @@ PROFILE_ERROR_RESPONSES: dict[int | str, dict[str, Any]] = {
         ),
     },
 }
+
+IdempotencyKeyHeader = Annotated[
+    str,
+    Header(
+        alias="Idempotency-Key",
+        description="UUID idempotency key required for profile confirm.",
+        examples=["550e8400-e29b-41d4-a716-446655440000"],
+    ),
+]
 
 
 def _to_profile_response(user_id: str, service: ProfileService) -> ProfileResponse:
@@ -144,6 +164,9 @@ def post_me_profile_chat_turn(
     service: ProfileService = Depends(get_profile_service),
 ) -> ProfileChatTurnResponse:
     result = service.append_chat_turn(principal.user_id, body.message)
+    pending = None
+    if result.pending_draft is not None:
+        pending = PendingDraftSummary.model_validate(result.pending_draft)
     return ProfileChatTurnResponse(
         user_message=result.user_message,
         assistant_message=result.assistant_message,
@@ -153,8 +176,46 @@ def post_me_profile_chat_turn(
         model=ProfileChatModelMeta(
             gateway_role=result.gateway_role,
             model_policy_ref=result.model_policy_ref,
+            prompt_ref=result.prompt_ref,
         ),
         usage=ProfileChatUsage(budget_role=result.budget_role),
+        suggested_profile_updates=result.suggested_profile_updates,
+        pending_draft=pending,
+    )
+
+
+@router.post(
+    "/me/profile/confirm",
+    response_model=ProfileConfirmResponse,
+    responses=PROFILE_ERROR_RESPONSES,
+    summary="Confirm structured profile draft",
+    description=(
+        "Merges the latest structured pending draft into authoritative profile "
+        "fields and increments profile_version (MVP-5.2 N-02). "
+        "No structured draft → 422 NO_STRUCTURED_DRAFT. "
+        "Optional expected_profile_version → 409 VERSION_CONFLICT on mismatch. "
+        "Heuristic silent writes (A1) remain enabled on Chat; confirm is the "
+        "explicit finalize path. Requires Idempotency-Key and CSRF."
+    ),
+)
+def post_me_profile_confirm(
+    request: Request,
+    body: ProfileConfirmRequest,
+    idempotency_key: IdempotencyKeyHeader,
+    principal: Principal = Depends(require_user),
+    service: ProfileService = Depends(get_profile_service),
+) -> ProfileConfirmResponse:
+    result = service.confirm_profile(
+        principal.user_id,
+        idempotency_key=idempotency_key,
+        expected_profile_version=body.expected_profile_version,
+    )
+    return ProfileConfirmResponse(
+        profile=ProfileResponse.model_validate(
+            profile_to_response_dict(result.profile)
+        ),
+        confirmed=result.confirmed,
+        request_id=get_request_id(request),
     )
 
 

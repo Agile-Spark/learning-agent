@@ -5,6 +5,7 @@ import { useTranslations } from 'next-intl';
 import { AuthGateActions } from '@/components/auth/auth-gate-actions';
 import { ClarifyPanel } from '@/components/goals/clarify-panel';
 import { DiagnosticPanel } from '@/components/goals/diagnostic-panel';
+import { LearningProgressCard } from '@/components/goals/learning-progress-card';
 import { PlanPanel } from '@/components/goals/plan-panel';
 import { ProjectPanel } from '@/components/goals/project-panel';
 import { Link, usePathname } from '@/i18n/navigation';
@@ -190,7 +191,7 @@ export function GoalDetailPage({ goalId }: Props) {
         ) : null}
 
         {showActive ? (
-          <div className="grid gap-0">
+          <div className="grid gap-6">
             <div className="rounded-3xl bg-white p-6 shadow-sm">
               <h2 className="text-2xl">{t('phaseActive')}</h2>
               <p className="mt-3 text-[var(--muted)]">{t('planConfirmed')}</p>
@@ -206,6 +207,7 @@ export function GoalDetailPage({ goalId }: Props) {
                 </Link>
               ) : null}
             </div>
+            <LearningProgressCard progress={goal.learning_progress} />
             <ProjectPanel
               goalId={goal.id}
               enabled={canEnterClassroom(goal.status)}

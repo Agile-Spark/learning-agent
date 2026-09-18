@@ -2,10 +2,10 @@
 
 | 项目 | 内容 |
 | --- | --- |
-| 文档版本 | 0.3.1 |
-| 文档状态 | 联评合入（有条件）/ 待北辰确认产品项 |
-| 作者 | 穹顶（合入镇岳/灵枢联评） |
-| 日期 | 2026-09-16 |
+| 文档版本 | 0.3.2 |
+| 文档状态 | 联评合入（有条件）/ MVP-5.2 API 增量已回写 |
+| 作者 | 穹顶（合入镇岳/灵枢联评；5.2 增量穹顶） |
+| 日期 | 2026-09-16（5.2 增量 2026-09-18） |
 | 关联文档 | [00](./00-总体架构设计.md)、[01](./01-Agent与学习状态架构.md)、[03](./03-安全隐私与沙箱架构.md)、[合入纪要](../../releases/MVP-5.0/reviews/联评/联评合入纪要-穹顶.md)、[灵枢-T1.2 画像 Chat 规格](../../releases/MVP-5.0/specs/灵枢-T1.2-画像Chat规格.md) |
 
 ## 1. 目标
@@ -95,13 +95,13 @@
 | 403 | `FORBIDDEN` | 已认证但无资源权限 |
 | 404 | `NOT_FOUND` | 资源不存在，**或**对当前用户不可见（授权语义，见 §3.2） |
 | 409 | `VERSION_CONFLICT` / `IDEMPOTENCY_CONFLICT` | 版本或幂等冲突 |
-| 422 | `STATE_TRANSITION_DENIED` / `ROLE_REQUIRED` | 状态机不允许该操作；画像未选角色时 Chat/regenerate（见 [灵枢-T1.2](../../releases/MVP-5.0/specs/灵枢-T1.2-画像Chat规格.md)） |
+| 422 | `STATE_TRANSITION_DENIED` / `ROLE_REQUIRED` / `NO_STRUCTURED_DRAFT` | 状态机不允许该操作；画像未选角色时 Chat/regenerate；**画像 confirm 无可用结构（MVP-5.2）** |
 | 429 | `RATE_LIMITED` | 限流 |
 | 502 | `UPSTREAM_MODEL_ERROR` | 模型供应商失败（可重试类另标） |
 | 503 | `SANDBOX_UNAVAILABLE` | 沙箱不可用 |
 | 504 | `UPSTREAM_TIMEOUT` | 上游超时 |
 
-业务码补充：`GOAL_NOT_CONFIRMED`、`COURSE_VERSION_FROZEN`、`MASTERY_LOW_CONFIDENCE`、`QUOTA_EXCEEDED`、`DELETION_IN_PROGRESS`、`ROLE_REQUIRED`（画像 Chat 前置；HTTP 422）。
+业务码补充：`GOAL_NOT_CONFIRMED`、`COURSE_VERSION_FROZEN`、`MASTERY_LOW_CONFIDENCE`、`QUOTA_EXCEEDED`、`DELETION_IN_PROGRESS`、`ROLE_REQUIRED`（画像 Chat 前置；HTTP 422）、`NO_STRUCTURED_DRAFT`（画像 confirm 无结构；HTTP 422；MVP-5.2）。
 
 ## 5. 数据模型（权威实体）
 
@@ -199,9 +199,10 @@ Base path：`/api/v1`。下列均为 **proposed**。
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
 | GET | `/me` | 用户基础信息 |
-| GET | `/me/profile` | 画像摘要 |
+| GET | `/me/profile` | 画像摘要（可含 `pending_draft` CTA 投影；MVP-5.2） |
 | PUT | `/me/profile/role` | 设置角色（预置或自定义） |
-| POST | `/me/profile/chat/turns` | 画像 Chat 一轮（需已选角色；契约见 [灵枢-T1.2](../../releases/MVP-5.0/specs/灵枢-T1.2-画像Chat规格.md)） |
+| POST | `/me/profile/chat/turns` | 画像 Chat 一轮（需已选角色；契约见 [灵枢-T1.2](../../releases/MVP-5.0/specs/灵枢-T1.2-画像Chat规格.md)；MVP-5.2 可回显 `suggested_profile_updates` / `pending_draft`） |
+| POST | `/me/profile/confirm` | **MVP-5.2**：确认保存整份画像（合并 `pending_profile_draft` → 权威；升 `profile_version`；无结构 → `422 NO_STRUCTURED_DRAFT`）。确认前**保留**启发式/静默写（产品 A1） |
 | POST | `/me/profile/regenerate` | 重新生成画像（异步 Job 可；无角色 → `ROLE_REQUIRED`） |
 | GET | `/me/badges` | 徽章列表 |
 | GET | `/me/points` | 积分只读展示 |
@@ -215,7 +216,7 @@ Base path：`/api/v1`。下列均为 **proposed**。
 | --- | --- | --- |
 | POST | `/goals` | 创建目标草稿（Idempotency-Key） |
 | GET | `/goals` | 列表 |
-| GET | `/goals/{goal_id}` | 详情 |
+| GET | `/goals/{goal_id}` | 详情（MVP-5.2：存在课堂线程时可含 `learning_progress`；无线程 → `null`） |
 | POST | `/goals/{goal_id}/clarify` | 提交澄清回答 |
 | POST | `/goals/{goal_id}/diagnostic/answers` | 提交诊断答案 |
 | GET | `/goals/{goal_id}/plan` | 计划预览 |
@@ -226,10 +227,17 @@ Base path：`/api/v1`。下列均为 **proposed**。
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
 | POST | `/goals/{goal_id}/classroom/thread` | 确认后创建或获取线程 |
-| GET | `/classroom/threads/{thread_id}` | 快照（phase、节点、最近事件） |
-| POST | `/classroom/threads/{thread_id}/turns` | 提交用户回合（文字；语音待确认） |
+| GET | `/classroom/threads/{thread_id}` | 快照（phase、节点；**MVP-5.2** 可含 `learning_progress`） |
+| GET | `/classroom/threads/{thread_id}/history` | **MVP-5.2**：消息 hydrate（`user_message` / `assistant_message`）；重进课堂用；H3-a 验收绑定 PG 权威路径 |
+| POST | `/classroom/threads/{thread_id}/turns` | 提交用户回合（文字；语音待确认）；**MVP-5.2** 响应可含 `context_meta`（B2=`context_used`，B3=`reference_preview[]`）与 DEV-only `debug_context` |
 | POST | `/classroom/threads/{thread_id}/actions/help` | 显式求助 → Dial 归零路径 |
 | GET | `/classroom/threads/{thread_id}/events` | SSE 订阅 |
+
+**MVP-5.2 读模型要点（极短）**：
+
+- `learning_progress`：共享 DTO；算法 `path_index_v1`（路径索引代理完成数；**禁止**读掌握投影）；挂载于 thread 与 goal。
+- 历史权威：`learning_event` 追加；hydrate 后再用 SSE `Last-Event-ID` 追增量。
+- 字段名以 OpenAPI 为准（见 [MVP-5.2 specs/01](../../releases/MVP-5.2/specs/01-API契约与数据模型增量.md) 与 [ERRATA E-01](../../releases/MVP-5.2/ERRATA.md)）。
 
 ### 6.5 练习 / Playground
 
@@ -344,3 +352,4 @@ Outbox 与业务同事务写入；Worker 至少一次投递，消费者幂等。
 | 0.2 | 2026-09-16 | 联评回写：会话决策表、404 授权语义、练习场事件、RAG owner | 有条件接受 |
 | 0.3 | 2026-09-16 | 合入镇岳/灵枢：OIDC+PKCE+BFF/CSRF/吊销/SSE 同主体；向量 ACL 禁止先检索后过滤；RLS 灰度门禁；事务后发 SSE；导出鉴权下载 | 联评合入（有条件） |
 | 0.3.1 | 2026-09-16 | 指针：`ROLE_REQUIRED` + §6.2 指向 [灵枢-T1.2](../../releases/MVP-5.0/specs/灵枢-T1.2-画像Chat规格.md) | 联评合入（有条件） |
+| 0.3.2 | 2026-09-18 | **MVP-5.2**：§6.2 `POST /me/profile/confirm`；§6.4 `GET .../history` + turns `context_meta`；goal/thread `learning_progress`；错误码 `NO_STRUCTURED_DRAFT` | baseline 增量（本地狗粮；**非**生产就绪） |

@@ -35,6 +35,7 @@ export const ERROR_CODE_I18N_KEYS: Record<string, string> = {
   CSRF_FAILED: 'csrf',
   NOT_FOUND: 'notFound',
   VERSION_CONFLICT: 'versionConflict',
+  NO_STRUCTURED_DRAFT: 'noStructuredDraft',
   STATE_TRANSITION_DENIED: 'stateTransitionDenied',
   ROLE_REQUIRED: 'roleRequired',
   RATE_LIMITED: 'rateLimited',

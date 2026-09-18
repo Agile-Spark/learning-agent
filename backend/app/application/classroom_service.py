@@ -55,6 +55,11 @@ from app.domain.classroom.models import (
     LearningEvent,
     utc_now,
 )
+from app.domain.classroom.path_progress import project_path_index_v1
+from app.domain.classroom.reply_context import (
+    DISPLAY_EVENT_TYPES,
+    assemble_reply_context,
+)
 from app.domain.classroom.status import (
     ClassroomPhase,
     assert_phase_transition_allowed,
@@ -77,6 +82,8 @@ CREATE_THREAD_ROUTE = "POST /goals/{goal_id}/classroom/thread"
 SUBMIT_TURN_ROUTE = "POST /classroom/threads/{thread_id}/turns"
 HELP_ROUTE = "POST /classroom/threads/{thread_id}/actions/help"
 RECENT_EVENTS_LIMIT = 20
+# Enough events for ≥6 user/assistant pairs plus dial / opening noise (N-01).
+REPLY_CONTEXT_EVENTS_LIMIT = 100
 # Dial HTTP fixture when turn has no rule_eval (T4.2 / T5.1). Prefer rule engine.
 CHECK_PASS_MARKER = "__CHECK_PASS__"
 CLASSROOM_CAN_DO_EVENT = "classroom.check_result_recorded"
@@ -117,6 +124,15 @@ class TurnResult:
     decision: DecideResult
     request_id: str
     turn_id: str
+    context_meta: dict[str, Any] | None = None
+
+
+@dataclass
+class HistoryResult:
+    thread: ClassroomThread
+    events: list[dict[str, Any]]
+    has_more: bool
+    request_id: str
 
 
 @dataclass
@@ -401,6 +417,70 @@ class ClassroomService:
         ensure_owner(thread.owner_user_id, principal)
         return thread
 
+    def get_history(
+        self,
+        principal: Principal,
+        thread_id: str,
+        *,
+        request_id: str,
+        limit: int = 200,
+        before_seq: int | None = None,
+    ) -> HistoryResult:
+        """REST hydrate of UI-displayable turns (N-03). Memory OK for CI; H3-a = PG only."""
+        thread = self.get_thread(principal, thread_id)
+        capped = max(1, min(int(limit), 500))
+        list_page = getattr(self._threads, "list_events_page", None)
+        if callable(list_page):
+            page, has_more = list_page(
+                thread_id, limit=capped * 3, before_seq=before_seq
+            )
+        else:
+            page = self._threads.list_events_after(thread_id, None)
+            if before_seq is not None:
+                page = [e for e in page if (e.seq or 0) < before_seq]
+            has_more = False
+
+        display: list[dict[str, Any]] = []
+        for event in page:
+            if event.event_type not in DISPLAY_EVENT_TYPES:
+                continue
+            data: dict[str, Any] = {"text": event.payload.get("text")}
+            if event.event_type == "assistant_message":
+                if event.payload.get("kind") == "opening":
+                    data["kind"] = "opening"
+                if isinstance(event.payload.get("context_meta"), dict):
+                    data["context_meta"] = dict(event.payload["context_meta"])
+            display.append(
+                {
+                    "event_id": event.id,
+                    "seq": int(event.seq or 0),
+                    "type": event.event_type,
+                    "occurred_at": event.created_at,
+                    "data": data,
+                }
+            )
+
+        # list_events_page may over-fetch for filtering; trim to limit ascending.
+        has_more_filtered = len(display) > capped
+        events_out = display[-capped:] if capped else []
+        return HistoryResult(
+            thread=thread,
+            events=events_out,
+            has_more=has_more or has_more_filtered,
+            request_id=request_id,
+        )
+
+    def learning_progress_for_thread(
+        self, thread: ClassroomThread
+    ) -> dict[str, Any] | None:
+        goal = self._goals.get(thread.goal_id)
+        plan = goal.plan_json if goal is not None else None
+        return project_path_index_v1(
+            phase=thread.phase,
+            current_node_id=thread.current_node_id,
+            plan_json=plan,
+        ).to_dict()
+
     def load_checkpoint_state(self, checkpoint_ref: str) -> GraphStateV1:
         """Restore runnable state only — never mastery/profile."""
         record = self._checkpoints.get(checkpoint_ref)
@@ -558,6 +638,11 @@ class ClassroomService:
                     decision=decision,
                     request_id=request_id,
                     turn_id=str(existing.response_body.get("turn_id") or "turn_replay"),
+                    context_meta=(
+                        dict(existing.response_body["context_meta"])
+                        if isinstance(existing.response_body.get("context_meta"), dict)
+                        else None
+                    ),
                 ),
                 200,
             )
@@ -721,6 +806,23 @@ class ClassroomService:
             thread.updated_at = utc_now()
             thread = self._threads.put(thread)
 
+            # N-01: assemble prior ≤6 turns; never fail the whole turn on history errors.
+            recent_turns: list[dict[str, Any]] = []
+            assembly_failed = False
+            degrade_reason: str | None = None
+            try:
+                events = self._threads.list_events(
+                    thread.id, limit=REPLY_CONTEXT_EVENTS_LIMIT
+                )
+                assembled = assemble_reply_context(
+                    user_message=text,
+                    events=events,
+                )
+                recent_turns = list(assembled.recent_turns_truncated)
+            except Exception as exc:  # noqa: BLE001 — degrade path per 灵枢 §1.3
+                assembly_failed = True
+                degrade_reason = f"recent_turns_assembly_failed:{type(exc).__name__}"
+
             reply = self._orchestrator.reply(
                 ReplyRequest(
                     request_id=request_id,
@@ -730,6 +832,10 @@ class ClassroomService:
                     graph_state_snapshot=new_state.to_dict(),
                     script_excerpt=excerpt,
                     model_policy_ref=teaching_policy_ref("teaching_reply"),
+                    user_message=text,
+                    recent_turns_truncated=recent_turns,
+                    recent_turns_assembly_failed=assembly_failed,
+                    recent_turns_degrade_reason=degrade_reason,
                 )
             )
             self._threads.append_event(
@@ -740,6 +846,7 @@ class ClassroomService:
                     payload={
                         "text": reply.assistant_message,
                         "decision_id": decision.decision_id,
+                        "context_meta": reply.context_meta,
                     },
                     created_at=utc_now(),
                 )
@@ -764,6 +871,7 @@ class ClassroomService:
                 decision=decision,
                 request_id=request_id,
                 turn_id=turn_id,
+                context_meta=reply.context_meta,
             )
             self._threads.put_idempotency(
                 ClassroomIdempotencyRecord(
@@ -777,6 +885,7 @@ class ClassroomService:
                         "assistant_message": result.assistant_message,
                         "decision": decision.to_dict(),
                         "turn_id": turn_id,
+                        "context_meta": result.context_meta,
                     },
                 )
             )
@@ -1168,6 +1277,7 @@ def thread_to_response(
     thread: ClassroomThread,
     *,
     opening_message: str | None = None,
+    learning_progress: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     recent = list(thread.event_ids[-RECENT_EVENTS_LIMIT:])
     payload: dict[str, Any] = {
@@ -1186,10 +1296,24 @@ def thread_to_response(
         "help_pending_retest": thread.help_pending_retest,
         "dial": thread.dial,
         "script_level": thread.script_level,
+        "learning_progress": learning_progress,
     }
     if opening_message is not None:
         payload["opening_message"] = opening_message
     return payload
+
+
+def history_to_response(result: HistoryResult) -> dict[str, Any]:
+    return {
+        "thread_id": result.thread.id,
+        "phase": result.thread.phase.value
+        if isinstance(result.thread.phase, ClassroomPhase)
+        else str(result.thread.phase),
+        "current_node_id": result.thread.current_node_id,
+        "events": list(result.events),
+        "has_more": result.has_more,
+        "request_id": result.request_id,
+    }
 
 
 def help_to_response(result: HelpResult) -> dict[str, Any]:
@@ -1210,6 +1334,34 @@ def help_to_response(result: HelpResult) -> dict[str, Any]:
 
 
 def turn_to_response(result: TurnResult) -> dict[str, Any]:
+    from app.core.config import get_settings
+
+    raw_meta = dict(result.context_meta) if result.context_meta else None
+    context_meta: dict[str, Any] | None = None
+    debug_context: dict[str, Any] | None = None
+    if raw_meta is not None:
+        context_meta = {
+            "context_used": bool(raw_meta.get("context_used")),
+            "recent_turns_injected": int(raw_meta.get("recent_turns_injected") or 0),
+            "truncated": bool(raw_meta.get("truncated")),
+            "current_message_included": bool(
+                raw_meta.get("current_message_included", True)
+            ),
+            "reference_preview": list(raw_meta.get("reference_preview") or []),
+            "degraded": bool(raw_meta.get("degraded")),
+            "degrade_reason": raw_meta.get("degrade_reason"),
+        }
+        env = (get_settings().app_env or "").strip().lower()
+        if env in {"local", "development", "dev"}:
+            debug_context = {
+                "recent_turns_count": context_meta["recent_turns_injected"],
+                "truncated": context_meta["truncated"],
+                "degraded": context_meta["degraded"],
+                "degrade_reason": context_meta["degrade_reason"],
+                "prompt_ref": raw_meta.get("prompt_ref"),
+                "model_policy_ref": raw_meta.get("model_policy_ref"),
+            }
+
     return {
         "assistant_message": result.assistant_message,
         "phase": result.thread.phase.value
@@ -1222,4 +1374,6 @@ def turn_to_response(result: TurnResult) -> dict[str, Any]:
         "thread_id": result.thread.id,
         "current_node_id": result.thread.current_node_id,
         "course_version_id": result.thread.course_version_id,
+        "context_meta": context_meta,
+        "debug_context": debug_context,
     }

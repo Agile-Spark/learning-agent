@@ -18,6 +18,7 @@ export type LearningAgentEventMap = {
       | 'profile-role'
       | 'profile-chat'
       | 'profile-regenerate'
+      | 'profile-confirm'
       | 'goal-create'
       | 'goal-clarify'
       | 'goal-diagnostic-answer'

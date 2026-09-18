@@ -39,6 +39,39 @@ export type ClassroomDecisionPayload = z.infer<
   typeof classroomDecisionPayloadSchema
 >;
 
+/** N-04 path_index_v1 — shared by Goal + Thread (OpenAPI LearningProgressPayload). */
+export const learningProgressSchema = z.object({
+  current_node_id: z.string().nullable().optional(),
+  current_node_title: z.string().nullable().optional(),
+  phase: z.string(),
+  completed_count: z.number().int().nonnegative(),
+  total_count: z.number().int().nonnegative(),
+  projection: z.string().optional().default('path_index_v1'),
+});
+
+export type LearningProgress = z.infer<typeof learningProgressSchema>;
+
+/** N-01 B2/B3 — OpenAPI ContextMetaPayload (`context_used` drives B2). */
+export const contextMetaReferencePreviewSchema = z.object({
+  role: z.string(),
+  text_preview: z.string(),
+});
+
+export const contextMetaSchema = z.object({
+  context_used: z.boolean().optional().default(false),
+  recent_turns_injected: z.number().int().nonnegative().optional().default(0),
+  truncated: z.boolean().optional().default(false),
+  current_message_included: z.boolean().optional().default(true),
+  reference_preview: z
+    .array(contextMetaReferencePreviewSchema)
+    .optional()
+    .default([]),
+  degraded: z.boolean().optional().default(false),
+  degrade_reason: z.string().nullable().optional(),
+});
+
+export type ContextMeta = z.infer<typeof contextMetaSchema>;
+
 export const classroomThreadResponseSchema = z.object({
   id: z.string().min(1),
   goal_id: z.string().min(1),
@@ -54,6 +87,7 @@ export const classroomThreadResponseSchema = z.object({
   help_pending_retest: z.boolean().nullable().optional(),
   schema_version: z.number().int().nullable().optional(),
   opening_message: z.string().nullable().optional(),
+  learning_progress: learningProgressSchema.nullable().optional(),
 });
 
 export type ClassroomThreadResponse = z.infer<
@@ -76,9 +110,35 @@ export const classroomTurnResponseSchema = z.object({
   thread_id: z.string(),
   current_node_id: z.string().nullable().optional(),
   course_version_id: z.string().nullable().optional(),
+  context_meta: contextMetaSchema.nullable().optional(),
+  debug_context: z.record(z.string(), z.unknown()).nullable().optional(),
 });
 
 export type ClassroomTurnResponse = z.infer<typeof classroomTurnResponseSchema>;
+
+/** GET /classroom/threads/{id}/history — N-03 hydrate. */
+export const classroomHistoryEventSchema = z.object({
+  event_id: z.string(),
+  seq: z.number().int().positive(),
+  type: z.string(),
+  occurred_at: z.string(),
+  data: z.record(z.string(), z.unknown()).optional().default({}),
+});
+
+export type ClassroomHistoryEvent = z.infer<typeof classroomHistoryEventSchema>;
+
+export const classroomHistoryResponseSchema = z.object({
+  thread_id: z.string(),
+  phase: classroomPhaseSchema,
+  current_node_id: z.string().nullable().optional(),
+  events: z.array(classroomHistoryEventSchema).optional().default([]),
+  has_more: z.boolean().optional().default(false),
+  request_id: z.string(),
+});
+
+export type ClassroomHistoryResponse = z.infer<
+  typeof classroomHistoryResponseSchema
+>;
 
 export const classroomHelpResponseSchema = z.object({
   thread_id: z.string(),
@@ -113,7 +173,58 @@ export type ClassroomChatMessage = {
   role: ClassroomChatRole;
   text: string;
   occurredAt?: string;
+  /** N-01 B2/B3 — only from Turn REST (or history payload), never inferred from bubble count. */
+  contextMeta?: ContextMeta | null;
+  /** Transient B1 failure bubble (local only). */
+  turnError?: boolean;
+  /** Pending text for retry after B1 failure. */
+  retryText?: string;
 };
+
+/** Map history events → chat bubbles (user / assistant only). */
+export function historyEventsToMessages(
+  events: ClassroomHistoryEvent[]
+): ClassroomChatMessage[] {
+  const messages: ClassroomChatMessage[] = [];
+  for (const event of events) {
+    if (event.type !== 'user_message' && event.type !== 'assistant_message') {
+      continue;
+    }
+    const text = event.data.text;
+    if (typeof text !== 'string' || !text.trim()) {
+      continue;
+    }
+    let contextMeta: ContextMeta | null | undefined;
+    if (event.type === 'assistant_message') {
+      const raw = event.data.context_meta;
+      if (raw && typeof raw === 'object') {
+        const parsed = contextMetaSchema.safeParse(raw);
+        contextMeta = parsed.success ? parsed.data : null;
+      }
+    }
+    messages.push({
+      id: event.event_id,
+      role: event.type === 'user_message' ? 'user' : 'assistant',
+      text,
+      occurredAt: event.occurred_at,
+      contextMeta,
+    });
+  }
+  return messages;
+}
+
+/** Display label for「学到哪」— prefer title over bare node id. */
+export function learningProgressNodeLabel(
+  progress: LearningProgress | null | undefined,
+  fallbackNodeId?: string | null
+): string | null {
+  const title = progress?.current_node_title?.trim();
+  if (title) {
+    return title;
+  }
+  const id = progress?.current_node_id ?? fallbackNodeId;
+  return id?.trim() ? id : null;
+}
 
 /** Normalize intensity for read-only display; unknown → null. */
 export function normalizeIntensity(

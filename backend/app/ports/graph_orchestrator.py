@@ -83,6 +83,12 @@ class ReplyRequest:
     graph_state_snapshot: dict[str, Any]
     script_excerpt: ScriptExcerpt
     model_policy_ref: str = "teaching_reply_v0_fake"
+    # MVP-5.2 N-01: current turn + truncated prior pairs (assembled by Service).
+    user_message: str = ""
+    recent_turns_truncated: list[dict[str, Any]] = field(default_factory=list)
+    learner_summary: dict[str, Any] | None = None
+    recent_turns_assembly_failed: bool = False
+    recent_turns_degrade_reason: str | None = None
 
 
 @dataclass
@@ -93,6 +99,7 @@ class ReplyResult:
         default_factory=lambda: PromptRef(id="teaching_reply_v0_fake", version="0.1.0")
     )
     usage: TokenUsage | None = None
+    context_meta: dict[str, Any] | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -100,6 +107,7 @@ class ReplyResult:
             "content_format": self.content_format,
             "prompt_ref": self.prompt_ref.to_dict(),
             "usage": self.usage.to_dict() if self.usage is not None else None,
+            "context_meta": dict(self.context_meta) if self.context_meta else None,
         }
 
 

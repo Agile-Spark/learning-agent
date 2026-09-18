@@ -1,0 +1,72 @@
+# LearningAgent · staging / 类生产 Compose 参考（非正式生产）
+#
+# 禁止：当作 prod 真理源；禁止默认弱口令；禁止在本文件内起 postgres/redis。
+# 正式生产：托管平台 + Secret Store（平台选型待定；见 docs/baseline/architecture/04）。
+# 用法（切勿直接用本机开发 `.env` 冒充 staging）：
+#   cp docker-compose.staging.example.yml /tmp/compose.staging.yml   # 可选
+#   export DATABASE_URL=... REDIS_URL=... MODEL_API_KEY=...         # Secret Store
+#   docker compose -f docker-compose.staging.example.yml --env-file /path/to/staging.env up -d --build
+# 注意：Compose 会自动读取项目根 `.env`；跑本文件前请用 staging 专用 env-file，避免本地密钥混入。
+
+# 无 web 服务；副本 / LB / 备份不在此伪造。
+
+services:
+  api:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+      target: runtime
+    environment:
+      APP_ENV: staging
+      DATABASE_URL: ${DATABASE_URL:?set DATABASE_URL from secret store}
+      REDIS_URL: ${REDIS_URL:?set REDIS_URL from secret store}
+      PERSISTENCE_STRICT: ${PERSISTENCE_STRICT:-true}
+      MODEL_GATEWAY_MODE: ${MODEL_GATEWAY_MODE:-live}
+      MODEL_PROVIDER: ${MODEL_PROVIDER:-openai_compatible}
+      MODEL_BASE_URL: ${MODEL_BASE_URL:-}
+      MODEL_API_KEY: ${MODEL_API_KEY:-}
+      MODEL_NAME: ${MODEL_NAME:-}
+      SANDBOX_BACKEND: ${SANDBOX_BACKEND:-mock}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      SERVICE_NAME: api
+      METRICS_ENABLED: ${METRICS_ENABLED:-true}
+      OTEL_ENABLED: ${OTEL_ENABLED:-false}
+      OTEL_SERVICE_NAME: ${OTEL_SERVICE_NAME:-learningagent-api}
+      OTEL_EXPORTER: ${OTEL_EXPORTER:-none}
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+    ports:
+      - "${API_PORT:-3001}:3001"
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:3001/api/v1/health/live', timeout=3)\"",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+    command:
+      [
+        "uvicorn",
+        "app.main:app",
+        "--host",
+        "0.0.0.0",
+        "--port",
+        "3001",
+      ]
+
+  worker:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+      target: runtime
+    environment:
+      APP_ENV: staging
+      DATABASE_URL: ${DATABASE_URL:?set DATABASE_URL from secret store}
+      REDIS_URL: ${REDIS_URL:?set REDIS_URL from secret store}
+      PERSISTENCE_STRICT: ${PERSISTENCE_STRICT:-true}
+      MODEL_GATEWAY_MODE: ${MODEL_GATEWAY_MODE:-live}
+      SANDBOX_BACKEND: ${SANDBOX_BACKEND:-mock}
+      SERVICE_NAME: worker
+    command: ["python", "-m", "app.workers.runner"]

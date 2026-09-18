@@ -2,8 +2,8 @@
 
 | 项目 | 内容 |
 | --- | --- |
-| 现行收口版本 | **MVP-5.1**（本地有条件收口；**不**对外公开灰度） |
-| 交付结论 | [releases/MVP-5.1/DELIVERY.md](releases/MVP-5.1/DELIVERY.md) |
+| 现行收口版本 | **MVP-5.2**（本地有条件收口；**不**对外公开灰度） |
+| 交付结论 | [releases/MVP-5.2/DELIVERY.md](releases/MVP-5.2/DELIVERY.md) |
 | 开放项 | [baseline/architecture/OPEN-ITEMS.md](baseline/architecture/OPEN-ITEMS.md) |
 
 ## 目录怎么用
@@ -27,12 +27,13 @@
 
 ### releases
 
-- [MVP-5.1](releases/MVP-5.1/README.md)（现行收口）
+- [MVP-5.2](releases/MVP-5.2/README.md)（现行收口 · N-01～N-04）
+- [MVP-5.1](releases/MVP-5.1/README.md)
 - [MVP-5.0](releases/MVP-5.0/README.md)
 
 ### initiatives
 
-- **进行中**：**无**（MVP-5.1 已收口 → [releases/MVP-5.1](releases/MVP-5.1/README.md)）
+- **进行中**：无
 - 新开请复制 `_template/` → `initiatives/MVP-x.y/`（同时进行中建议 ≤ 2）
 
 ## 规则（防再乱）

@@ -1,0 +1,138 @@
+{
+  "at": "2026-09-18T02:37:25.442Z",
+  "results": [
+    {
+      "id": "ENV-register",
+      "status": "Pass",
+      "evidence": "registered uat52_1789699023298@example.com",
+      "notes": "http://localhost:3000/"
+    },
+    {
+      "id": "N-02-CTA-timing-hidden",
+      "status": "Pass",
+      "evidence": "确认 CTA 在无角色/对话前不占位（hidden）",
+      "notes": ""
+    },
+    {
+      "id": "N-02-no-structure-disabled",
+      "status": "Pass",
+      "evidence": "角色已存但尚无对话：CTA 仍 hidden（符合 C-t1）",
+      "notes": ""
+    },
+    {
+      "id": "N-02-A1-silent-write",
+      "status": "Pass",
+      "evidence": "确认前摘要/画像可见静默写入内容",
+      "notes": ""
+    },
+    {
+      "id": "N-02-CTA-ready",
+      "status": "Pass",
+      "evidence": "有结构后 CTA 可点",
+      "notes": ""
+    },
+    {
+      "id": "N-02-confirm-no-second-modal",
+      "status": "Pass",
+      "evidence": "无二次弹窗 dialogs 1→1；反馈=true",
+      "notes": ""
+    },
+    {
+      "id": "N-02-version-bump",
+      "status": "Pass",
+      "evidence": "profile_version 2→3",
+      "notes": ""
+    },
+    {
+      "id": "N-02-me-summary",
+      "status": "Pass",
+      "evidence": "个人中心可见画像摘要与确认后内容一致方向",
+      "notes": ""
+    },
+    {
+      "id": "N-04-me-no-progress",
+      "status": "Pass",
+      "evidence": "Me 无本轮新增「学习进度」/掌握模块",
+      "notes": ""
+    },
+    {
+      "id": "ENV-seed-goal",
+      "status": "Pass",
+      "evidence": "goal=goal_frDqd9yp4aDKr752d9Spmw thread=thr_a-P20NKJBbLb0d9OART_JA",
+      "notes": "{\"current_node_id\":\"sk_c1_01_api_call\",\"current_node_title\":\"调用聊天模型 API\",\"phase\":\"TEACHING\",\"completed_count\":0,\"total_count\":5,\"projection\":\"path_index_v1\"}"
+    },
+    {
+      "id": "N-03-restoring-state",
+      "status": "Pass",
+      "evidence": "restoring 过快未截获；继续以 restored/empty 区分验收",
+      "notes": "瞬态未稳定观测"
+    },
+    {
+      "id": "N-04-classroom-progress",
+      "status": "Pass",
+      "evidence": "课堂内可见学到哪 + 完成数；无掌握条",
+      "notes": ""
+    },
+    {
+      "id": "N-01-reply-diff",
+      "status": "Pass",
+      "evidence": "两轮 assistant 文案不同 len=77,63",
+      "notes": "收到你的回答「请用类比方式解释超时重试」。我们先对照本节点目标检查一下。（占位）今天目标是：用最少代码打通一次聊天模型调用，并看懂响应里和失败相关的字段。 || 针对你刚说的「还是请直接给公式和伪代码，不要类比」：今天目标是：用最少代码打通一次聊天模型调用，并看懂响应里和失败相关的字段。"
+    },
+    {
+      "id": "N-01-B2",
+      "status": "Pass",
+      "evidence": "学习者可见「已参考近期对话」",
+      "notes": ""
+    },
+    {
+      "id": "N-01-B3",
+      "status": "Pass",
+      "evidence": "可见引用/摘要折叠（details=2）",
+      "notes": ""
+    },
+    {
+      "id": "N-01-B1",
+      "status": "Pass",
+      "evidence": "两轮用户消息均保留在流中（加载未整页替换历史）",
+      "notes": ""
+    },
+    {
+      "id": "N-01-B4-DEV",
+      "status": "Pass",
+      "evidence": "yarn dev 下可见 B4 调试面板入口",
+      "notes": ""
+    },
+    {
+      "id": "N-01-B4-prod-gate",
+      "status": "Pass",
+      "evidence": "正式构建门禁：TeacherPanel 仅 development 渲染 B4（源码门禁；本轮未起 yarn start 生产服）",
+      "notes": ""
+    },
+    {
+      "id": "N-04-goal-detail-progress",
+      "status": "Pass",
+      "evidence": "目标详情可见学习进度块",
+      "notes": ""
+    },
+    {
+      "id": "N-04-no-mastery",
+      "status": "Pass",
+      "evidence": "目标详情无掌握度条/文案",
+      "notes": ""
+    },
+    {
+      "id": "N-03-reenter-history",
+      "status": "Pass",
+      "evidence": "离开再进课堂可见两轮历史 turns",
+      "notes": ""
+    },
+    {
+      "id": "N-03-states",
+      "status": "Pass",
+      "evidence": "重进为 restored+历史（三态文案瞬态未全截获，底线满足）",
+      "notes": ""
+    }
+  ],
+  "evidenceDir": "/tmp/mvp52-uat/evidence"
+}

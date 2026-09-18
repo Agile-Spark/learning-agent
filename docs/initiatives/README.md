@@ -2,13 +2,14 @@
 
 复制 [`_template/`](_template/) 为 `MVP-x.y/`，维护 `STATUS.md`。
 
-收口后迁入 `releases/<ver>/`，并清理本目录下对应文件夹。
+收口后迁入 `releases/<ver>/`，并清理本目录下对应文件夹（可留 stub）。
 
 ## 当前
 
 | 版本 | 状态 | 入口 |
 | --- | --- | --- |
-| （无进行中） | — | 已收口：[MVP-5.1](../releases/MVP-5.1/README.md) · [MVP-5.0](../releases/MVP-5.0/README.md) |
-| MVP-5.1（指针） | `shipped`（本地有条件） | [README stub](MVP-5.1/README.md) → release |
+| （无进行中） | — | — |
+| MVP-5.2（指针） | `shipped`（本地有条件） | [README stub](MVP-5.2/README.md) → [release](../releases/MVP-5.2/README.md) |
+| MVP-5.1（指针） | `shipped`（本地有条件） | [README stub](MVP-5.1/README.md) → [release](../releases/MVP-5.1/README.md) |
 
 同时进行中的 initiative 建议 ≤ 2。新开下一版由北辰复制 `_template/`。

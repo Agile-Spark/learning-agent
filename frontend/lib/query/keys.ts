@@ -13,6 +13,8 @@ export const queryKeys = {
     ['classroom', 'bootstrap', goalId] as const,
   classroomThread: (threadId: string) =>
     ['classroom', 'thread', threadId] as const,
+  classroomHistory: (threadId: string) =>
+    ['classroom', 'history', threadId] as const,
   practices: ['practices'] as const,
   practice: (practiceId: string) => ['practices', practiceId] as const,
   practiceRun: (practiceId: string, runId: string) =>

@@ -4,6 +4,8 @@ import { useTranslations } from 'next-intl';
 import {
   type ClassroomPhase,
   isPrimaryClassroomPhase,
+  type LearningProgress,
+  learningProgressNodeLabel,
   normalizeIntensity,
 } from '@/lib/schemas/classroom';
 
@@ -13,7 +15,12 @@ type Props = {
   scriptLevel: string | null | undefined;
   currentNodeId: string | null | undefined;
   helpPendingRetest?: boolean | null;
+  learningProgress?: LearningProgress | null;
+  /** DEV-only B4 payload; must be null/undefined in production builds. */
+  debugContext?: Record<string, unknown> | null;
 };
+
+const isDevBuild = process.env.NODE_ENV === 'development';
 
 export function TeacherPanel({
   phase,
@@ -21,6 +28,8 @@ export function TeacherPanel({
   scriptLevel,
   currentNodeId,
   helpPendingRetest,
+  learningProgress,
+  debugContext,
 }: Props) {
   const t = useTranslations('classroom');
   const brand = useTranslations();
@@ -33,6 +42,12 @@ export function TeacherPanel({
   const intensityText = normalized
     ? t(`intensity.${normalized}` as 'intensity.explain')
     : t('intensityUnknown');
+
+  const nodeDisplay = learningProgressNodeLabel(
+    learningProgress,
+    currentNodeId
+  );
+  const showDevDebug = isDevBuild && debugContext != null;
 
   return (
     <aside
@@ -54,28 +69,53 @@ export function TeacherPanel({
 
       <dl className="grid grid-cols-2 gap-3 text-sm">
         <div>
-          <dt className="text-[var(--muted)]">{t('phaseLabel')}</dt>
-          <dd className="mt-1 font-medium">{phaseText}</dd>
+          <dt className="text-xs text-[var(--muted)]">{t('phaseLabel')}</dt>
+          <dd className="mt-1 text-sm text-[var(--foreground)]">{phaseText}</dd>
         </div>
         <div>
-          <dt className="text-[var(--muted)]">{t('intensityLabel')}</dt>
-          <dd className="mt-1 font-medium">{intensityText}</dd>
+          <dt className="text-xs text-[var(--muted)]">{t('intensityLabel')}</dt>
+          <dd className="mt-1 text-sm text-[var(--foreground)]">
+            {intensityText}
+          </dd>
         </div>
         {scriptLevel ? (
           <div>
-            <dt className="text-[var(--muted)]">{t('scriptLevelLabel')}</dt>
-            <dd className="mt-1 font-medium">{scriptLevel}</dd>
+            <dt className="text-xs text-[var(--muted)]">
+              {t('scriptLevelLabel')}
+            </dt>
+            <dd className="mt-1 text-sm text-[var(--foreground)]">
+              {scriptLevel}
+            </dd>
           </div>
         ) : null}
-        {currentNodeId ? (
+        {nodeDisplay ? (
           <div>
-            <dt className="text-[var(--muted)]">{t('nodeLabel')}</dt>
-            <dd className="mt-1 truncate font-medium" title={currentNodeId}>
-              {currentNodeId}
+            <dt className="text-xs text-[var(--muted)]">
+              {learningProgress ? t('learnedWhereLabel') : t('nodeLabel')}
+            </dt>
+            <dd
+              className="mt-1 truncate text-sm text-[var(--foreground)]"
+              title={nodeDisplay}
+            >
+              {nodeDisplay}
             </dd>
           </div>
         ) : null}
       </dl>
+
+      {learningProgress ? (
+        <div className="flex items-baseline justify-between gap-3">
+          <span className="text-xs text-[var(--muted)]">
+            {t('completedLabel')}
+          </span>
+          <span className="text-sm text-[var(--foreground)] tabular-nums">
+            {t('completedCount', {
+              completed: learningProgress.completed_count,
+              total: learningProgress.total_count,
+            })}
+          </span>
+        </div>
+      ) : null}
 
       {helpPendingRetest ? (
         <p
@@ -84,6 +124,17 @@ export function TeacherPanel({
         >
           {t('helpPendingHint')}
         </p>
+      ) : null}
+
+      {showDevDebug ? (
+        <details className="mt-auto border-t border-black/8 pt-3">
+          <summary className="cursor-pointer font-mono text-xs text-[var(--muted)] outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]">
+            {t('devDebugLabel')} · {t('devDebugExpand')}
+          </summary>
+          <pre className="mt-2 max-h-40 overflow-auto rounded-xl bg-[var(--background)] p-2 font-mono text-[10px] leading-relaxed text-[var(--muted)]">
+            {JSON.stringify(debugContext, null, 2)}
+          </pre>
+        </details>
       ) : null}
     </aside>
   );

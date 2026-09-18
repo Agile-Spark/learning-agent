@@ -9,14 +9,14 @@ FastAPI 模块化单体（API + Worker 共用代码库）。
 - Python `>=3.12`
 - [uv](https://docs.astral.sh/uv/)
 
-## 本地启动（MVP-5.1 完整运行）
+## 本地启动（MVP-5.2 / H3-a）
 
-先在仓库根目录起真实依赖，并复制 env（无真实密钥）：
+先在仓库根复制 env，并确认 **本机 Postgres + Redis** 已按 `.env` 可连（无真实密钥进仓库）：
 
 ```bash
 # 仓库根
-cp .env.example .env   # 保留 DATABASE_URL / REDIS_URL / PERSISTENCE_STRICT=true
-docker compose up -d postgres redis
+cp .env.example .env   # DATABASE_URL / REDIS_URL → 127.0.0.1；PERSISTENCE_STRICT=true
+# 默认不起 Compose 库容器（H3-a）。可选 deps（≠ 签字）：见根 README / docker-compose.deps.yml
 ```
 
 在 `backend/` 目录下：
@@ -44,7 +44,7 @@ curl -sS http://127.0.0.1:3001/api/v1/health/ready
 ### 数据库迁移
 
 ```bash
-# 需 DATABASE_URL 指向可写 Postgres（Compose postgres）
+# 需 DATABASE_URL 指向可写 Postgres（宿主或可选 deps 映射端口）
 export DATABASE_URL=postgresql+psycopg://learning:learning@127.0.0.1:5432/learning_agent
 uv run alembic upgrade head
 uv run alembic current

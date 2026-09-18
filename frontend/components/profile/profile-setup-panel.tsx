@@ -10,11 +10,13 @@ import {
 } from '@/lib/profile-display-hooks';
 import {
   useProfileChatMutation,
+  useProfileConfirmMutation,
   useProfileQuery,
   useProfileRegenerateMutation,
   usePutProfileRoleMutation,
 } from '@/lib/query/hooks';
 import type { ProfileRolePreset } from '@/lib/schemas/profile';
+import { resolveProfileConfirmCtaState } from '@/lib/schemas/profile';
 
 type ChatLine = {
   role: 'user' | 'assistant';
@@ -57,6 +59,11 @@ export function ProfileSetupPanel({ open, profile, onClose }: Props) {
   const [chat, setChat] = useState<ChatLine[]>([]);
   const [toast, setToast] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [confirmError, setConfirmError] = useState<string | null>(null);
+  const [confirmedHold, setConfirmedHold] = useState(false);
+  const confirmHoldTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
+    null
+  );
 
   const profileQuery = useProfileQuery(true);
   const currentProfile = profileQuery.data;
@@ -64,6 +71,7 @@ export function ProfileSetupPanel({ open, profile, onClose }: Props) {
   const putRole = usePutProfileRoleMutation();
   const chatTurn = useProfileChatMutation();
   const regenerateProfile = useProfileRegenerateMutation();
+  const confirmProfile = useProfileConfirmMutation();
 
   const busy = putRole.isPending
     ? 'role'
@@ -71,7 +79,17 @@ export function ProfileSetupPanel({ open, profile, onClose }: Props) {
       ? 'chat'
       : regenerateProfile.isPending
         ? 'regen'
-        : null;
+        : confirmProfile.isPending
+          ? 'confirm'
+          : null;
+
+  const ctaState = resolveProfileConfirmCtaState({
+    profile: currentProfile,
+    busy: busy !== null && busy !== 'confirm',
+    saving: confirmProfile.isPending,
+    confirmedHold,
+    error: confirmError,
+  });
 
   useEffect(() => {
     const el = dialogRef.current;
@@ -85,6 +103,14 @@ export function ProfileSetupPanel({ open, profile, onClose }: Props) {
     }
   }, [open]);
 
+  useEffect(() => {
+    return () => {
+      if (confirmHoldTimerRef.current) {
+        clearTimeout(confirmHoldTimerRef.current);
+      }
+    };
+  }, []);
+
   const showToast = useCallback((text: string) => {
     setToast(text);
     window.setTimeout(() => setToast(null), 2800);
@@ -92,6 +118,7 @@ export function ProfileSetupPanel({ open, profile, onClose }: Props) {
 
   const handleClose = () => {
     setError(null);
+    setConfirmError(null);
     onClose();
   };
 
@@ -119,6 +146,7 @@ export function ProfileSetupPanel({ open, profile, onClose }: Props) {
 
   const sendChat = () => {
     setError(null);
+    setConfirmError(null);
     if (!hasRole) {
       setError(t('chatDisabledNoRole'));
       return;
@@ -158,7 +186,49 @@ export function ProfileSetupPanel({ open, profile, onClose }: Props) {
     });
   };
 
+  const confirmSave = () => {
+    if (ctaState !== 'ready' && ctaState !== 'ready_with_error') {
+      return;
+    }
+    setConfirmError(null);
+    confirmProfile.mutate(
+      {
+        expected_profile_version: currentProfile?.profile_version ?? null,
+      },
+      {
+        onSuccess: () => {
+          showToast(t('confirmSuccess'));
+          setConfirmedHold(true);
+          if (confirmHoldTimerRef.current) {
+            clearTimeout(confirmHoldTimerRef.current);
+          }
+          confirmHoldTimerRef.current = setTimeout(() => {
+            setConfirmedHold(false);
+          }, 1800);
+        },
+        onError: (err) => {
+          setConfirmError(apiErrorMessage(err) || t('confirmError'));
+        },
+      }
+    );
+  };
+
   const summary = currentProfile ? profileSummaryText(currentProfile) : null;
+
+  const confirmButtonLabel =
+    ctaState === 'saving'
+      ? t('confirmSaving')
+      : ctaState === 'confirmed'
+        ? t('confirmSaved')
+        : t('confirmSave');
+
+  const confirmDisabled =
+    ctaState === 'disabled_no_structure' ||
+    ctaState === 'saving' ||
+    ctaState === 'confirmed' ||
+    busy === 'role' ||
+    busy === 'chat' ||
+    busy === 'regen';
 
   return (
     <dialog
@@ -239,6 +309,51 @@ export function ProfileSetupPanel({ open, profile, onClose }: Props) {
           ) : null}
         </section>
 
+        {summary ? (
+          <section>
+            <div className="flex flex-wrap items-baseline gap-2">
+              <h3 className="text-sm tracking-wide text-[var(--muted)]">
+                {t('summaryTitle')}
+              </h3>
+              {ctaState === 'confirmed' ? (
+                <span className="text-xs text-[var(--muted)]">
+                  {t('confirmedBadge')}
+                </span>
+              ) : null}
+            </div>
+            <p className="mt-2 text-sm leading-relaxed">{summary}</p>
+
+            {ctaState !== 'hidden' ? (
+              <div className="mt-4">
+                {ctaState === 'ready_with_error' && confirmError ? (
+                  <p
+                    className="mb-3 rounded-2xl bg-red-50 px-4 py-3 text-sm text-red-800"
+                    role="alert"
+                  >
+                    {confirmError}
+                  </p>
+                ) : null}
+                <button
+                  type="button"
+                  className={`min-h-11 w-full rounded-full bg-[var(--accent)] px-5 py-2.5 text-white ${
+                    confirmDisabled ? 'opacity-50' : ''
+                  }`}
+                  onClick={confirmSave}
+                  disabled={confirmDisabled}
+                  aria-busy={ctaState === 'saving'}
+                >
+                  {confirmButtonLabel}
+                </button>
+                {ctaState === 'disabled_no_structure' ? (
+                  <p className="mt-2 text-sm text-[var(--muted)]" role="status">
+                    {t('confirmDisabledHint')}
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
+          </section>
+        ) : null}
+
         <section aria-labelledby="profile-step-chat">
           <h3
             id="profile-step-chat"
@@ -303,15 +418,6 @@ export function ProfileSetupPanel({ open, profile, onClose }: Props) {
             </button>
           </div>
         </section>
-
-        {summary ? (
-          <section>
-            <h3 className="text-sm tracking-wide text-[var(--muted)]">
-              {t('summaryTitle')}
-            </h3>
-            <p className="mt-2 text-sm leading-relaxed">{summary}</p>
-          </section>
-        ) : null}
 
         {error ? (
           <p

@@ -13,6 +13,7 @@ from app.api.v1.classroom_sse import (
 )
 from app.api.v1.schemas import (
     ClassroomHelpResponse,
+    ClassroomHistoryResponse,
     ClassroomThreadResponse,
     ClassroomTurnRequest,
     ClassroomTurnResponse,
@@ -21,6 +22,7 @@ from app.application.classroom_service import (
     ClassroomService,
     get_classroom_service,
     help_to_response,
+    history_to_response,
     thread_to_response,
     turn_to_response,
 )
@@ -94,7 +96,40 @@ def get_classroom_thread(
     service: ClassroomService = Depends(get_classroom_service),
 ) -> ClassroomThreadResponse:
     thread = service.get_thread(principal, thread_id)
-    return ClassroomThreadResponse.model_validate(thread_to_response(thread))
+    progress = service.learning_progress_for_thread(thread)
+    return ClassroomThreadResponse.model_validate(
+        thread_to_response(thread, learning_progress=progress)
+    )
+
+
+@router.get(
+    "/classroom/threads/{thread_id}/history",
+    response_model=ClassroomHistoryResponse,
+    responses=CLASSROOM_ERROR_RESPONSES,
+    summary="Classroom history hydrate (N-03)",
+    description=(
+        "REST replay of UI-displayable turns (user_message / assistant_message). "
+        "Authoritative for H3-a only when ThreadStore is Postgres; Memory may "
+        "return data but must not be used for restart-acceptance sign-off. "
+        "After hydrate, resume SSE with Last-Event-ID. Cross-user → 404."
+    ),
+)
+def get_classroom_history(
+    thread_id: str,
+    request: Request,
+    limit: Annotated[int, Query(ge=1, le=500)] = 200,
+    before_seq: Annotated[int | None, Query(ge=1)] = None,
+    principal: Principal = Depends(require_user),
+    service: ClassroomService = Depends(get_classroom_service),
+) -> ClassroomHistoryResponse:
+    result = service.get_history(
+        principal,
+        thread_id,
+        request_id=get_request_id(request),
+        limit=limit,
+        before_seq=before_seq,
+    )
+    return ClassroomHistoryResponse.model_validate(history_to_response(result))
 
 
 @router.post(

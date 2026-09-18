@@ -1,4 +1,8 @@
-import { createClassroomThread, getClassroomThread } from '@/lib/api/classroom';
+import {
+  createClassroomThread,
+  getClassroomHistory,
+  getClassroomThread,
+} from '@/lib/api/classroom';
 import { getDiagnostic, getGoal, getPlan, listGoals } from '@/lib/api/goals';
 import { getBadges, getMe, getPoints, getProfile } from '@/lib/api/me';
 import { getPractice, listMyPractices } from '@/lib/api/practices';
@@ -33,6 +37,19 @@ export function classroomThreadQueryOptions(
     queryFn: ({ signal }) => getClassroomThread(threadId, { signal, cookie }),
     retry: shouldRetryQuery,
     refetchInterval: 30_000,
+  });
+}
+
+/** N-03 history hydrate — run once before enabling SSE. */
+export function classroomHistoryQueryOptions(
+  threadId: string,
+  { cookie }: CookieOpts = {}
+) {
+  return queryOptions({
+    queryKey: queryKeys.classroomHistory(threadId),
+    queryFn: ({ signal }) => getClassroomHistory(threadId, { signal, cookie }),
+    retry: shouldRetryQuery,
+    staleTime: Number.POSITIVE_INFINITY,
   });
 }
 

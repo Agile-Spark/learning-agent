@@ -1,58 +1,28 @@
-# LearningAgent local stack (T0.1 + MVP-5.1 T-OPS)
-# Ports: API 3001 | Postgres 5432 | Redis 6379
-# Same image, different CMD for api vs worker (see backend/Dockerfile).
+# LearningAgent · 本地默认 Compose（MVP-5.2 / H3-a）
 #
-# 完整运行主路径：postgres + redis 为真实依赖；禁止「声称已接通」下静默 Memory / ready 假绿。
-# 路径 A（无冲突时）：仅起 postgres/redis，宿主 uv + yarn，.env 用 127.0.0.1 URL。
-# 路径 B（宿主 5432/6379/3001 冲突时优先）：再起 api；容器内 URL 固定 Compose DNS。
-# 宿主映射端口可 remap：见 .env.compose-path-b.example 与 W3 冒烟 runbook。
-# 沙箱本轮保持 mock（≠ 真隔离）。不含 staging/prod 部署；无 Compose web 服务。
+# 默认：不起 postgres / redis。真依赖来自宿主 `.env` 的 DATABASE_URL / REDIS_URL。
+# H3-a 签字路径：宿主已有 PG/Redis +（优先）宿主 `uv run` API；本文件仅可选容器化 api。
+# 可选一键起库（≠ H3-a）：见 docker-compose.deps.yml
+# 类生产参考（非正式 prod）：见 docker-compose.staging.example.yml
+# 无 Compose web；沙箱默认 mock。
+#
+# 容器化 api 连宿主库时：
+#   - Docker Desktop / 现代 Compose：extra_hosts 已加 host.docker.internal → host-gateway
+#   - `.env` 中请用 host.docker.internal，勿用 127.0.0.1（容器内 127.0.0.1 指向容器自身）
+#   - 宿主进程 API：继续用 127.0.0.1（见 .env.example）
 
 services:
-  postgres:
-    image: pgvector/pgvector:pg16
-    container_name: learningagent-postgres
-    environment:
-      POSTGRES_USER: ${POSTGRES_USER:-learning}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-learning}
-      POSTGRES_DB: ${POSTGRES_DB:-learning_agent}
-    ports:
-      - "${POSTGRES_PORT:-5432}:5432"
-    volumes:
-      - learningagent_pgdata:/var/lib/postgresql/data
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-learning} -d ${POSTGRES_DB:-learning_agent}"]
-      interval: 5s
-      timeout: 5s
-      retries: 10
-
-  redis:
-    image: redis:7-alpine
-    container_name: learningagent-redis
-    ports:
-      - "${REDIS_PORT:-6379}:6379"
-    healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
-      interval: 5s
-      timeout: 3s
-      retries: 10
-
   api:
     build:
       context: ./backend
       dockerfile: Dockerfile
       target: runtime
     container_name: learningagent-api
-    # Compose 自动读取根目录 `.env` 做变量替换；未创建时使用下方默认值。
-    # Path B：硬编码 Compose DNS + 默认账号（与下方 postgres 默认一致）。
-    # 禁止 ${DATABASE_URL}/${REDIS_URL}（宿主 .env 为 127.0.0.1）；亦禁止 ${POSTGRES_USER}
-    # 插值（宿主 shell 常有 POSTGRES_USER=postgres，会污染 URL）。
-    # 若改 POSTGRES_* 非默认，须同步改本处 DATABASE_URL。
+    # 读根目录 `.env`；未设置时无占位（连不上则 ready 诚实失败，禁止假绿）
     environment:
-      DATABASE_URL: postgresql+psycopg://learning:learning@postgres:5432/learning_agent
-      REDIS_URL: redis://redis:6379/0
+      DATABASE_URL: ${DATABASE_URL:-postgresql+psycopg://learning:learning@host.docker.internal:5432/learning_agent}
+      REDIS_URL: ${REDIS_URL:-redis://host.docker.internal:6379/0}
       APP_ENV: ${APP_ENV:-local}
-      # MVP-5.1：与 ready 诚实探测对齐（应用侧 T-BE-4）；strict 禁止静默 Memory
       PERSISTENCE_STRICT: ${PERSISTENCE_STRICT:-true}
       MODEL_GATEWAY_MODE: ${MODEL_GATEWAY_MODE:-live}
       MODEL_PROVIDER: ${MODEL_PROVIDER:-openai_compatible}
@@ -68,17 +38,10 @@ services:
       OTEL_EXPORTER: ${OTEL_EXPORTER:-none}
       OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
       OTEL_TRACES_SAMPLER_ARG: ${OTEL_TRACES_SAMPLER_ARG:-1.0}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     ports:
       - "${API_PORT:-3001}:3001"
-    # Metrics: curl -s http://127.0.0.1:3001/metrics
-    # Optional: add a Prometheus sidecar later; T0.3 accepts stdout JSON + /metrics scrape.
-    # Do not commit cloud SaaS API keys for Datadog/etc.
-    depends_on:
-      postgres:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
-    # live = 进程存活（不因 DB/Redis 失败）；依赖就绪看应用 GET /health/ready（T-BE-4）
     healthcheck:
       test:
         [
@@ -99,7 +62,6 @@ services:
         "3001",
       ]
 
-  # Optional worker placeholder — same image, different entry (Outbox/Job consumers).
   worker:
     profiles: ["worker"]
     build:
@@ -108,19 +70,13 @@ services:
       target: runtime
     container_name: learningagent-worker
     environment:
-      DATABASE_URL: postgresql+psycopg://learning:learning@postgres:5432/learning_agent
-      REDIS_URL: redis://redis:6379/0
+      DATABASE_URL: ${DATABASE_URL:-postgresql+psycopg://learning:learning@host.docker.internal:5432/learning_agent}
+      REDIS_URL: ${REDIS_URL:-redis://host.docker.internal:6379/0}
       APP_ENV: ${APP_ENV:-local}
       PERSISTENCE_STRICT: ${PERSISTENCE_STRICT:-true}
       MODEL_GATEWAY_MODE: ${MODEL_GATEWAY_MODE:-live}
       SANDBOX_BACKEND: ${SANDBOX_BACKEND:-mock}
-    depends_on:
-      postgres:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
-    # Same image, worker entry (stub idle loop until Job/Outbox consumers land).
+      SERVICE_NAME: ${SERVICE_NAME:-worker}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     command: ["python", "-m", "app.workers.runner"]
-
-volumes:
-  learningagent_pgdata:
