@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { defineConfig } from 'vitest/config';
+import { configDefaults, defineConfig } from 'vitest/config';
 import { devtools } from '@tanstack/devtools-vite';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
@@ -49,5 +49,6 @@ export default defineConfig({
       NODE_ENV: 'development',
     },
     include: ['**/*.{test,spec}.{ts,tsx}'],
+    exclude: [...configDefaults.exclude, 'e2e/**'],
   },
 });

@@ -40,5 +40,9 @@ export default defineConfig(
     '**/.next-docs/**',
     '**/.turbo/**',
     '**/.claude/**',
+    'e2e/**',
+    'playwright.config.ts',
+    'test-results/**',
+    'playwright-report/**',
   ]
 );

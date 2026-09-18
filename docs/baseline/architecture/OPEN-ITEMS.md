@@ -2,12 +2,14 @@
 
 | 项目 | 内容 |
 | --- | --- |
-| 现行收口版本 | **MVP-5.2**（本地有条件收口；**不**对外公开灰度） |
-| 进行中 initiative | **无**（≤2 建议；新开复制 `_template/`） |
+| 现行收口版本 | **MVP-5.3**（本地验证补齐收口；**不**对外公开灰度；**不**宣称工程 `ready_to_ship`） |
+| 进行中 initiative | **无** |
+| 交付结论（5.3） | [DELIVERY](../../releases/MVP-5.3/DELIVERY.md) |
 | 交付结论（5.2） | [DELIVERY](../../releases/MVP-5.2/DELIVERY.md) |
 | 交付结论（5.1） | [DELIVERY](../../releases/MVP-5.1/DELIVERY.md) |
 | 交付结论（5.0） | [DELIVERY](../../releases/MVP-5.0/DELIVERY.md) |
 | 权威过程表（5.0） | [05 全量（冻结）](../../releases/MVP-5.0/specs/05-ADR任务拆分风险与验收.md) |
+| 5.3 过程规格 | [releases/MVP-5.3/specs](../../releases/MVP-5.3/specs/) |
 | 5.2 过程规格 | [releases/MVP-5.2/specs](../../releases/MVP-5.2/specs/) |
 | 5.1 过程规格 | [releases/MVP-5.1/specs](../../releases/MVP-5.1/specs/) |
 
@@ -15,7 +17,7 @@
 
 ---
 
-## 本版明确不做（产品范围 · 沿用 5.0 / 5.1 / 5.2）
+## 本版明确不做（产品范围 · 沿用 5.0 / 5.1 / 5.2 / 5.3）
 
 | 项 | 说明 |
 | --- | --- |
@@ -34,29 +36,28 @@
 
 | 项 | 说明 | 状态 |
 | --- | --- | --- |
-| 浏览器主路径 E2E | 无产品级套件入库 | **仍开**（与下轮待收录 **N-06** 同轨；5.2 仅一次性产品 UAT） |
+| 浏览器主路径 E2E | 本地套件已入库 | **已关闭（5.3 N-06）**：`yarn test:e2e:product`；**不进 CI**（CI 远程实跑行仍开） |
 | 进程内 Store → 多实例权威 | Session/Goal/Job/Project 等 | **部分关闭**：用户 → PG、会话 → Redis、最小集合（画像/目标/课堂等）已按 5.1+5.2 推进；掌握/练习/项目/徽章等**仍延后** |
 | 契约 IDOR 套件 | 仍有 skip | **仍开** |
 | CI 远程实跑 / 镜像扫描 | 待启用 | **仍开**；CI Fake LLM 为正式策略 |
 | 前端缺口 | 权威掌握文案全面消费等 | **部分推进**：英文 i18n + Query 规范已交付（有条件）；掌握文案全面消费可能残留 |
 | 本地仅有 `dev/login` | 5.0 诚实边界 | **已关闭（5.1）** |
-| DB 未接线 / Fake LLM 默认 | 5.0 诚实边界 | **部分关闭（5.1/5.2）**：本地真实 PG/Redis；画像+课堂可走真 LLM；缺钥可诊断；CI/UAT 可 Fake。**真钥正式签字 → 见下轮待收录 N-05** |
+| DB 未接线 / Fake LLM 默认 | 5.0 诚实边界 | **部分关闭（5.1/5.2/5.3）**：本地真实 PG/Redis；画像+课堂可走真 LLM；缺钥可诊断；CI/UAT 可 Fake。**真钥产品狗粮已签字（5.3 N-05）**，不等于工程 `ready_to_ship`；拔钥 503 未抽检 |
 | AC-06 会话固定自动化等 | 明镜 D-04 | **仍开** |
 | next-intl deprecated warnings | 明镜 D-05 | **仍开**（信息） |
 
 ---
 
-## 下轮待收录需求（候选 · 未开 initiative）
+## 已关闭 · 留痕（MVP-5.3 · 2026-09-18）
 
-> 来源：MVP-5.2 收口「验证缺口」。**不回开**已关闭的 N-01～N-04；是否纳入下一版由北辰在新开 `initiatives/MVP-x.y` 需求收集时与用户确认。  
-> 登记日：2026-09-18。
+原「验证缺口 N-05～N-08」表已从本文件删除。关闭结论见 [releases/MVP-5.3/DELIVERY.md](../../releases/MVP-5.3/DELIVERY.md)。
 
-| ID | 一句话 | 建议验收要点 | 备注 |
-| --- | --- | --- | --- |
-| **N-05** | 真钥 LLM 正式狗粮签字 | 本地有效密钥下跑通画像 Chat + 课堂 `teaching_reply`（至少覆盖 5.2 产品 UAT 等价路径）；记录非 Fake 模型痕迹；密钥不入库 | 5.2 UAT/H3-a 用 Fake；与工程债「真钥正式签字」同轨 |
-| **N-06** | 产品级浏览器 E2E 回归套件入库 | 主路径可重复跑：注册登录 → 画像确认 → 课堂多轮 → 重进恢复 → 目标/课堂进度；进 CI 或明确本地门禁命令 | 与工程债「浏览器主路径 E2E」同轨；5.2 仅一次性 Playwright UAT |
-| **N-07** | B4 正式构建无调试面板抽检 | `yarn build && yarn start`（或等价生产构建）下课堂 DOM **无** DEV `debug_context` / B4 调试区；DEV 构建仍可见 | 5.2 采信源码 `NODE_ENV` 门禁，未起生产服抽检 |
-| **N-08** | N-03 恢复失败 / 空历史三态验收 | 人为注入或可复现路径下，UI 可区分 **restoring / restore_failed / 真·空历史**（文案与可操作性不同）；成功重进路径回归不回退 | 5.2 已验成功重进 + H3-a；故障态未专门注入 |
+| ID | 一句话 | 关闭说明 |
+| --- | --- | --- |
+| **N-05** | 真钥 LLM 正式狗粮签字 | 产品狗粮简表已签；明镜无钥复核 Pass。**不是**工程 `ready_to_ship` |
+| **N-06** | 产品级浏览器 E2E 本地门禁 | `yarn test:e2e:product` 已入库并跑通；**不进 CI** |
+| **N-07** | B4 正式构建无调试面板 | 正式包 DOM 无 B4；DEV 仍可见 |
+| **N-08** | 恢复三态验收 | restoring / restore_failed / 真·空可区分；成功重进不回退 |
 
 ---
 
@@ -87,4 +88,4 @@
 
 ## ADR 摘要指针
 
-长期架构决策正文见 `baseline/architecture/00–07`；MVP-5.0 过程表决见 release 内 `05`；MVP-5.1 增量 ADR 见 [releases/MVP-5.1/specs/ADR-011至014](../../releases/MVP-5.1/specs/ADR-011至014-MVP-5.1增量.md)；MVP-5.2 过程规格见 [releases/MVP-5.2/specs](../../releases/MVP-5.2/specs/)（合入 baseline 00–07 由穹顶按需推进，非本表职责）。
+长期架构决策正文见 `baseline/architecture/00–07`；MVP-5.0 过程表决见 release 内 `05`；MVP-5.1 增量 ADR 见 [releases/MVP-5.1/specs/ADR-011至014](../../releases/MVP-5.1/specs/ADR-011至014-MVP-5.1增量.md)；MVP-5.2 过程规格见 [releases/MVP-5.2/specs](../../releases/MVP-5.2/specs/)；MVP-5.3 过程规格见 [releases/MVP-5.3/specs](../../releases/MVP-5.3/specs/)（合入 baseline 00–07 由穹顶按需推进，非本表职责）。

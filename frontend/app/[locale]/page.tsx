@@ -18,19 +18,26 @@ export default async function Home() {
   const cookieHeader = cookieStore.toString();
   const hasSession = cookieStore.has(SESSION_COOKIE);
 
-  void queryClient.query(healthQueryOptions()).catch(() => undefined);
-
+  // Await so dehydrated state is success/error, not pending. Pending queries
+  // stream to the client as resolved data while SSR still painted the loading
+  // branch, which fails hydration.
+  const prefetches: Array<Promise<unknown>> = [
+    queryClient.query(healthQueryOptions()).catch(() => undefined),
+  ];
   if (hasSession) {
-    void queryClient
-      .query(meQueryOptions({ cookie: cookieHeader }))
-      .catch(() => undefined);
-    void queryClient
-      .query(profileQueryOptions({ cookie: cookieHeader }))
-      .catch(() => undefined);
-    void queryClient
-      .query(pointsQueryOptions({ cookie: cookieHeader }))
-      .catch(() => undefined);
+    prefetches.push(
+      queryClient
+        .query(meQueryOptions({ cookie: cookieHeader }))
+        .catch(() => undefined),
+      queryClient
+        .query(profileQueryOptions({ cookie: cookieHeader }))
+        .catch(() => undefined),
+      queryClient
+        .query(pointsQueryOptions({ cookie: cookieHeader }))
+        .catch(() => undefined)
+    );
   }
+  await Promise.all(prefetches);
 
   return (
     <HydrationBoundary state={dehydrate(queryClient)}>

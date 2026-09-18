@@ -8,7 +8,7 @@
 
 | 版本 | 状态 | 入口 |
 | --- | --- | --- |
-| （无进行中） | — | — |
+| **MVP-5.3（指针）** | `shipped`（本地验证补齐） | [README stub](MVP-5.3/README.md) → [release](../releases/MVP-5.3/README.md) |
 | MVP-5.2（指针） | `shipped`（本地有条件） | [README stub](MVP-5.2/README.md) → [release](../releases/MVP-5.2/README.md) |
 | MVP-5.1（指针） | `shipped`（本地有条件） | [README stub](MVP-5.1/README.md) → [release](../releases/MVP-5.1/README.md) |
 

@@ -49,7 +49,10 @@ export function classroomHistoryQueryOptions(
     queryKey: queryKeys.classroomHistory(threadId),
     queryFn: ({ signal }) => getClassroomHistory(threadId, { signal, cookie }),
     retry: shouldRetryQuery,
+    // Stay quiet while the page is open (SSE owns live updates), but always
+    // refetch when the classroom screen mounts again after leaving.
     staleTime: Number.POSITIVE_INFINITY,
+    refetchOnMount: 'always',
   });
 }
 

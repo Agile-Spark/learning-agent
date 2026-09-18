@@ -8,7 +8,8 @@
     "start": "next start",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:e2e:product": "playwright test --config=playwright.config.ts"
   },
   "dependencies": {
     "@heroui/react": "3.2.5",
@@ -29,6 +30,7 @@
   },
   "devDependencies": {
     "@hyperse/eslint-config-hyperse": "^1.7.4",
+    "@playwright/test": "^1.63.0",
     "@tanstack/devtools-event-client": "0.5.0",
     "@tanstack/devtools-vite": "0.8.5",
     "@tanstack/react-devtools": "0.10.12",
