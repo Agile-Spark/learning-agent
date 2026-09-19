@@ -39,7 +39,7 @@ curl -sS http://127.0.0.1:3001/api/v1/health/ready
 # 不得再永久 database=skipped 假绿；依赖失败 → 503
 ```
 
-沙箱本轮：`SANDBOX_BACKEND=mock`（≠ E2B 真隔离）。CI 显式 `MODEL_GATEWAY_MODE=fake` + `PERSISTENCE_STRICT=false`。
+沙箱产品默认：`SANDBOX_BACKEND=e2b`。没有 `E2B_API_KEY` 时 fail-closed（`503 SANDBOX_UNAVAILABLE`），不把未隔离执行记为通过。CI 显式 `MODEL_GATEWAY_MODE=fake` + `PERSISTENCE_STRICT=false`。
 
 ### 数据库迁移
 
@@ -212,8 +212,8 @@ curl -s -b /tmp/la_cookies -X POST http://127.0.0.1:3001/api/v1/me/deletion \
 Worker（沙箱 Job，T6.1）:
 
 ```bash
-# 默认 SANDBOX_BACKEND=mock：API 进程内 inline drain（与 T6.2 同步 202 兼容）
-# staging E2B：SANDBOX_BACKEND=e2b + E2B_API_KEY（仅 Worker 持有）+ SANDBOX_INLINE_WORKER=false
+# 产品默认 SANDBOX_BACKEND=e2b。没有 E2B_API_KEY 时 fail-closed，不在 API 进程里执行代码。
+# 有密钥：SANDBOX_INLINE_WORKER=false，由独立 Worker 调用 E2B。
 uv run python -m app.workers.runner
 ```
 
@@ -221,8 +221,8 @@ uv run python -m app.workers.runner
 
 | 模式 | 配置 | 行为 |
 | --- | --- | --- |
-| local / dogfood | `SANDBOX_BACKEND=mock`（默认） | `MockSandboxAdapter`；不执行用户代码；入队后 inline Worker 推进到终态 |
-| staging E2B | `SANDBOX_BACKEND=e2b` + `E2B_API_KEY` | 真供应商；API 只入队 202/`queued`；独立 Worker 领取租约并调用 E2B（强制禁网、销毁、stdout 不可信） |
+| local / dogfood | `SANDBOX_BACKEND=e2b`（默认）+ `E2B_API_KEY` | 独立 Worker 调用 E2B（强制禁网、销毁、stdout 不可信）。无密钥则为下一行 |
+| staging E2B | `SANDBOX_BACKEND=e2b` + `E2B_API_KEY` | 同上。本轮不因此关闭对外灰度 |
 | 无密钥 E2B | `SANDBOX_BACKEND=e2b` 且 `E2B_API_KEY` 空 | **fail-closed** → `503 SANDBOX_UNAVAILABLE`；**不**降级 Docker/mock |
 | 关新任务 | `SANDBOX_NEW_JOBS_ENABLED=false` | 拒绝入队 `SANDBOX_UNAVAILABLE` |
 
@@ -288,7 +288,7 @@ bash .cursor/hooks/backend-quality.sh
 | `OTEL_EXPORTER` | `none` / `console` / `otlp` | `none` |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | OTLP HTTP traces URL | 空 |
 | `OTEL_SERVICE_NAME` | OTel `service.name` | `learningagent-api` |
-| `SANDBOX_BACKEND` | `mock` / `e2b` | `mock` |
+| `SANDBOX_BACKEND` | `e2b`（产品默认）/ `mock`（仅测试夹具） | `e2b` |
 | `SANDBOX_PROVIDER` | 同上别名 | 未设置 |
 | `E2B_API_KEY` | E2B Token（空则 e2b 不可用） | 空 |
 | `SANDBOX_NEW_JOBS_ENABLED` | 是否允许新入队 | `true` |

@@ -88,6 +88,8 @@ export const classroomThreadResponseSchema = z.object({
   schema_version: z.number().int().nullable().optional(),
   opening_message: z.string().nullable().optional(),
   learning_progress: learningProgressSchema.nullable().optional(),
+  /** Saved node script when the thread is bound to a confirmed plan. */
+  lesson_script: z.string().nullable().optional(),
 });
 
 export type ClassroomThreadResponse = z.infer<

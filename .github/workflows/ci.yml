@@ -108,6 +108,7 @@ jobs:
       APP_ENV: test
       MODEL_GATEWAY_MODE: fake
       PERSISTENCE_STRICT: "false"
+      # mock is not the product pass gate; APP_ENV=test does not require a live sandbox
       SANDBOX_BACKEND: mock
     defaults:
       run:

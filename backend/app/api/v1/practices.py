@@ -14,6 +14,8 @@ from app.api.v1.schemas import (
     PracticeResponse,
     PracticeRunRequest,
     PracticeRunResponse,
+    PracticeSnapshotListResponse,
+    PracticeSnapshotSource,
 )
 from app.application.practice_service import (
     PracticeService,
@@ -144,7 +146,38 @@ def get_practice(
     service: PracticeService = Depends(get_practice_service),
 ) -> PracticeResponse:
     session = service.get_practice(principal, practice_id)
-    return PracticeResponse.model_validate(practice_to_response(session))
+    payload = practice_to_response(session)
+    payload["source"] = service.latest_source(principal, session)
+    return PracticeResponse.model_validate(payload)
+
+
+@router.get(
+    "/practices/{practice_id}/snapshots",
+    response_model=PracticeSnapshotListResponse,
+    responses=PRACTICE_ERROR_RESPONSES,
+    summary="List saved code snapshots",
+    description=(
+        "Owner-only history for one practice, newest first. "
+        "Each save keeps an immutable snapshot. Cross-user → 404."
+    ),
+)
+def list_practice_snapshots(
+    practice_id: str,
+    principal: Principal = Depends(require_user),
+    service: PracticeService = Depends(get_practice_service),
+) -> PracticeSnapshotListResponse:
+    snaps = service.list_snapshot_sources(principal, practice_id)
+    return PracticeSnapshotListResponse(
+        items=[
+            PracticeSnapshotSource(
+                id=snap.id,
+                language=snap.language,
+                content=snap.content,
+                created_at=snap.created_at,
+            )
+            for snap in snaps
+        ]
+    )
 
 
 @router.put(

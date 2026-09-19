@@ -19,6 +19,8 @@ from app.api.v1.schemas import (
     PlanConfirmRequest,
     PlanConfirmResponse,
     PlanPreviewResponse,
+    PlanPutRequest,
+    PlanRefineRequest,
     PlanReviseRequest,
     PlanReviseResponse,
 )
@@ -261,6 +263,27 @@ def submit_diagnostic_answer(
     return DiagnosticAnswerResponse.model_validate(payload)
 
 
+@router.post(
+    "/goals/{goal_id}/diagnostic/finish",
+    response_model=GoalResponse,
+    status_code=202,
+    responses=GOAL_ERROR_RESPONSES,
+    summary="Finish diagnostic and generate a syllabus",
+)
+def finish_diagnostic(
+    goal_id: str,
+    response: Response,
+    idempotency_key: IdempotencyKeyHeader,
+    principal: Principal = Depends(require_user),
+    service: GoalService = Depends(get_goal_service),
+) -> GoalResponse:
+    goal, status = service.finish_diagnostic(
+        principal, goal_id, idempotency_key=idempotency_key
+    )
+    response.status_code = status
+    return _to_goal_response(goal)
+
+
 @router.get(
     "/goals/{goal_id}/plan",
     response_model=PlanPreviewResponse,
@@ -283,6 +306,94 @@ def get_plan(
     view = service.get_or_preview_plan(principal, goal_id)
     payload = plan_preview_to_response(view, request_id=get_request_id(request))
     return PlanPreviewResponse.model_validate(payload)
+
+
+@router.put(
+    "/goals/{goal_id}/plan",
+    response_model=PlanPreviewResponse,
+    responses=GOAL_ERROR_RESPONSES,
+    summary="Hand-edit the same syllabus draft",
+)
+def put_plan(
+    goal_id: str,
+    body: PlanPutRequest,
+    request: Request,
+    idempotency_key: IdempotencyKeyHeader,
+    principal: Principal = Depends(require_user),
+    service: GoalService = Depends(get_goal_service),
+) -> PlanPreviewResponse:
+    view, _status = service.put_plan_draft(
+        principal, goal_id, draft=body.draft, idempotency_key=idempotency_key
+    )
+    payload = plan_preview_to_response(view, request_id=get_request_id(request))
+    return PlanPreviewResponse.model_validate(payload)
+
+
+@router.post(
+    "/goals/{goal_id}/plan/refine",
+    response_model=PlanPreviewResponse,
+    responses=GOAL_ERROR_RESPONSES,
+    summary="Optimize the same draft (method C)",
+)
+def refine_plan(
+    goal_id: str,
+    body: PlanRefineRequest,
+    request: Request,
+    idempotency_key: IdempotencyKeyHeader,
+    principal: Principal = Depends(require_user),
+    service: GoalService = Depends(get_goal_service),
+) -> PlanPreviewResponse:
+    view, _status = service.refine_plan(
+        principal,
+        goal_id,
+        message=body.message,
+        locale=body.locale,
+        idempotency_key=idempotency_key,
+    )
+    payload = plan_preview_to_response(view, request_id=get_request_id(request))
+    return PlanPreviewResponse.model_validate(payload)
+
+
+@router.post(
+    "/goals/{goal_id}/plan/abandon",
+    response_model=GoalResponse,
+    status_code=202,
+    responses=GOAL_ERROR_RESPONSES,
+    summary="Invalidate the draft and regenerate from the same diagnosis",
+)
+def abandon_plan(
+    goal_id: str,
+    response: Response,
+    idempotency_key: IdempotencyKeyHeader,
+    principal: Principal = Depends(require_user),
+    service: GoalService = Depends(get_goal_service),
+) -> GoalResponse:
+    goal, status = service.abandon_plan(
+        principal, goal_id, idempotency_key=idempotency_key
+    )
+    response.status_code = status
+    return _to_goal_response(goal)
+
+
+@router.post(
+    "/goals/{goal_id}/plan/retry",
+    response_model=GoalResponse,
+    status_code=202,
+    responses=GOAL_ERROR_RESPONSES,
+    summary="Retry syllabus generation after failure",
+)
+def retry_plan(
+    goal_id: str,
+    response: Response,
+    idempotency_key: IdempotencyKeyHeader,
+    principal: Principal = Depends(require_user),
+    service: GoalService = Depends(get_goal_service),
+) -> GoalResponse:
+    goal, status = service.retry_plan(
+        principal, goal_id, idempotency_key=idempotency_key
+    )
+    response.status_code = status
+    return _to_goal_response(goal)
 
 
 @router.post(
@@ -313,6 +424,7 @@ def confirm_plan(
         course_version_id=body.course_version_id,
         client_confirm_id=body.client_confirm_id,
         idempotency_key=idempotency_key,
+        plan_version=body.plan_version,
     )
     response.status_code = status
     payload = plan_confirm_to_response(view, request_id=get_request_id(request))

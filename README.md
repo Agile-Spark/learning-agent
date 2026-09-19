@@ -27,7 +27,7 @@ cp .env.example .env
 # 完整画像/课堂路径需本地填写 MODEL_*（勿提交真实密钥）
 ```
 
-`.env` 仅本地使用。沙箱本轮：`SANDBOX_BACKEND=mock`（**不是** E2B 真隔离）。
+`.env` 仅本地使用。产品默认 `SANDBOX_BACKEND=e2b`。没有 `E2B_API_KEY` 时练习返回 `503 SANDBOX_UNAVAILABLE`，不会降级成未隔离执行，也不会把结果记成通过。
 
 ### 2. 真实依赖（Postgres + Redis）
 

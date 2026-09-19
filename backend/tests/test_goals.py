@@ -69,7 +69,7 @@ def test_create_list_get_and_idor(client: TestClient) -> None:
     )
     assert created.status_code == 201
     body = created.json()
-    assert body["status"] == "draft"
+    assert body["status"] == "diagnosing"
     assert body["owner_user_id"] == "usr_owner_a"
     assert body["raw_text"] == "Learn RAG with Python in 4 weeks"
     goal_id = body["id"]
@@ -166,8 +166,18 @@ def test_clarify_marks_ambiguity_without_invention(client: TestClient) -> None:
     )
     assert created.status_code == 201
     body = created.json()
-    assert body["status"] == "draft"
-    # Vague text → no invented tech/outcome/level/timeline.
+    assert body["status"] == "diagnosing"
+    goal_id = body["id"]
+    store = get_goal_store()
+    seeded = store.get(goal_id)
+    assert seeded is not None
+    seeded.status = GoalStatus.draft
+    store.put(seeded)
+    got = client.get(f"/api/v1/goals/{goal_id}")
+    assert got.status_code == 200
+    body = got.json()
+    # Vague text → no invented tech/outcome/level/timeline. Clarify is off the
+    # product path; this test only covers the leftover draft route.
     assert body["parsed_fields"]["confirmed"] == {}
     assert set(body["parsed_fields"]["ambiguities"]) == {
         "tech_topic",
@@ -205,6 +215,10 @@ def test_clarify_idempotent_and_state_denied_after_illegal(client: TestClient) -
         json={"raw_text": "Learn Python"},
     )
     goal_id = created.json()["id"]
+    seeded = get_goal_store().get(goal_id)
+    assert seeded is not None
+    seeded.status = GoalStatus.draft
+    get_goal_store().put(seeded)
     key = _idem_key()
     payload = {"answers": {"current_level": "beginner"}, "message": None}
 

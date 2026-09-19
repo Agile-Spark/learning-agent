@@ -1,0 +1,160 @@
+"""durable_record — process memory is not the product store.
+
+Hydrates on startup when DATABASE_URL is set. Tests without a database stay
+in memory (PERSISTENCE_STRICT=false).
+"""
+
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Any
+
+from sqlalchemy import delete, select
+
+from app.adapters.db.engine import get_session_factory, session_scope
+from app.adapters.db.models import DurableRecord
+from app.core.logging import get_logger
+
+logger = get_logger("learningagent.durable")
+
+_bound = False
+
+
+def upsert_durable(
+    *,
+    kind: str,
+    doc_id: str,
+    owner_user_id: str,
+    payload: dict[str, Any],
+    content: bytes | None = None,
+) -> None:
+    factory = get_session_factory()
+    if factory is None:
+        return
+    with session_scope() as session:
+        row = session.get(DurableRecord, {"kind": kind, "doc_id": doc_id})
+        if row is None:
+            session.add(
+                DurableRecord(
+                    kind=kind,
+                    doc_id=doc_id,
+                    owner_user_id=owner_user_id,
+                    payload=payload,
+                    content=content,
+                )
+            )
+        else:
+            row.owner_user_id = owner_user_id
+            row.payload = payload
+            row.content = content
+            row.updated_at = datetime.now().astimezone()
+
+
+def list_durable(
+    kind: str | None = None,
+) -> list[tuple[str, str, str, dict[str, Any], bytes | None]]:
+    factory = get_session_factory()
+    if factory is None:
+        return []
+    with session_scope() as session:
+        stmt = select(DurableRecord)
+        if kind is not None:
+            stmt = stmt.where(DurableRecord.kind == kind)
+        copied: list[tuple[str, str, str, dict[str, Any], bytes | None]] = []
+        for row in session.scalars(stmt).all():
+            copied.append(
+                (
+                    row.kind,
+                    row.doc_id,
+                    row.owner_user_id,
+                    dict(row.payload or {}),
+                    bytes(row.content) if row.content is not None else None,
+                )
+            )
+        return copied
+
+
+def delete_durable_for_user(user_id: str) -> int:
+    factory = get_session_factory()
+    if factory is None:
+        return 0
+    with session_scope() as session:
+        result = session.execute(
+            delete(DurableRecord).where(DurableRecord.owner_user_id == user_id)
+        )
+        return int(getattr(result, "rowcount", 0) or 0)
+
+
+def bind_durable_records(*, database_url: str | None) -> None:
+    """Load existing rows into memory stores, then write through on mutation."""
+    global _bound
+    if not database_url or get_session_factory() is None:
+        _bound = False
+        return
+    if _bound:
+        return
+    _hydrate()
+    _install_hooks()
+    _bound = True
+
+
+def reset_durable_binding_for_tests() -> None:
+    global _bound
+    _bound = False
+
+
+def _hydrate() -> None:
+    from app.adapters.db.durable_codec import apply_row
+
+    for kind, _doc_id, _owner, payload, content in list_durable():
+        try:
+            apply_row(kind, payload, content)
+        except Exception:
+            logger.exception("durable_hydrate_skip", extra={"kind": kind})
+
+
+def _install_hooks() -> None:
+    from app.adapters.db.durable_codec import remember_result
+    from app.core.badges import get_badge_store
+    from app.core.data_rights import get_data_rights_store
+    from app.core.evidence import get_evidence_store
+    from app.core.jobs import get_job_store
+    from app.core.mastery import get_mastery_unit
+    from app.core.practice import get_practice_store
+    from app.core.project import get_project_store
+
+    def wrap(obj: object, name: str, kind: str) -> None:
+        original = getattr(obj, name)
+        if getattr(original, "_durable_wrapped", False):
+            return
+
+        def wrapped(*args: Any, **kwargs: Any) -> Any:
+            result = original(*args, **kwargs)
+            remember_result(kind, result, args, kwargs)
+            return result
+
+        wrapped._durable_wrapped = True  # type: ignore[attr-defined]
+        setattr(obj, name, wrapped)
+
+    practice = get_practice_store()
+    wrap(practice, "put_session", "practice_session")
+    wrap(practice, "put_snapshot", "practice_snapshot")
+    wrap(practice, "put_run", "practice_run")
+
+    unit = get_mastery_unit()
+    wrap(unit.evidence, "append", "mastery_evidence")
+    wrap(unit.projections, "upsert", "mastery_projection")
+
+    wrap(get_evidence_store(), "put", "evidence")
+    wrap(get_badge_store(), "put_if_absent", "badge")
+    wrap(get_project_store(), "put_project", "project")
+    wrap(get_project_store(), "put_stage", "project_stage")
+
+    wrap(get_data_rights_store(), "put", "data_request")
+    wrap(get_data_rights_store().objects, "put", "export_object")
+
+    jobs = get_job_store()
+    wrap(jobs, "enqueue_typed", "job")
+    wrap(jobs, "complete", "job")
+    wrap(jobs, "mark_running", "job")
+    wrap(jobs, "lease_next", "job")

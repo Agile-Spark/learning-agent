@@ -87,3 +87,29 @@ def resolve_project_template(course_version_id: str) -> ProjectTemplate:
     if template is not None:
         return template
     return PROJECT_TEMPLATES[DEFAULT_COURSE_VERSION_ID]
+
+
+def template_for_goal(goal: object) -> ProjectTemplate | None:
+    """Personal locked syllabus wins. Catalog fallback only for legacy seeds."""
+    from app.domain.classroom.personal_script import locked_personal_draft
+
+    draft = locked_personal_draft(goal)  # type: ignore[arg-type]
+    if draft is not None:
+        text = str(draft.get("completion_project") or "").strip()
+        if not text:
+            return None
+        course_version_id = getattr(goal, "course_version_id", None) or (
+            f"personal:{getattr(goal, 'id', '')}"
+        )
+        title = str(draft.get("title") or "完成项目")
+        return ProjectTemplate(
+            theme="personal",
+            course_version_id=str(course_version_id),
+            title=title[:80],
+            completion_project=text,
+            stages=_shared_stages(theme="personal"),
+        )
+    course_version_id = getattr(goal, "course_version_id", None)
+    if not course_version_id:
+        return None
+    return resolve_project_template(str(course_version_id))

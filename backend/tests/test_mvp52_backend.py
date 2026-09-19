@@ -74,12 +74,6 @@ def _seed_active_goal(client: TestClient, csrf: str) -> str:
     )
     assert created.status_code == 201
     goal_id = str(created.json()["id"])
-    clarify = client.post(
-        f"/api/v1/goals/{goal_id}/clarify",
-        headers={CSRF_HEADER: csrf, "Idempotency-Key": _idem()},
-        json={"answers": {"tech_topic": "LLM prompt"}},
-    )
-    assert clarify.status_code == 200
 
     store = get_goal_store()
     goal = store.get(goal_id)

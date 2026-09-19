@@ -46,6 +46,13 @@ export const ERROR_CODE_MAP: Record<string, keyof typeof zh.errors> = {
   INVALID_CREDENTIALS: 'invalidCredentials',
   ACCOUNT_DISABLED: 'accountDisabled',
   MODEL_CONFIG_MISSING: 'modelConfigMissing',
+  UPSTREAM_MODEL_ERROR: 'upstreamModelError',
+  UPSTREAM_TIMEOUT: 'upstreamTimeout',
+  SANDBOX_UNAVAILABLE: 'sandboxUnavailable',
+  PLAN_NOT_CONFIRMABLE: 'planNotConfirmable',
+  PLAN_INCOMPLETE: 'planIncomplete',
+  PLAN_GENERATION_FAILED: 'planGenerationFailed',
+  REFINE_LIMIT_REACHED: 'refineLimitReached',
 };
 
 /** Map API error.code → zh fallback (non-React). Prefer `useApiErrorMessage` in UI. */

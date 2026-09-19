@@ -9,7 +9,10 @@ from collections.abc import Iterator
 import pytest
 from fastapi.testclient import TestClient
 
-from app.adapters.sandbox.factory import clear_sandbox_adapter_cache
+from app.adapters.sandbox.factory import (
+    clear_sandbox_adapter_cache,
+    reset_sandbox_adapter_for_tests,
+)
 from app.application.classroom_service import (
     ClassroomService,
     reset_classroom_service_for_tests,
@@ -32,6 +35,7 @@ from app.core.session import MemorySessionStore, reset_session_store_for_tests
 from app.core.users import reset_user_store_for_tests
 from app.main import create_app
 from tests.helpers.auth import login_as
+from tests.helpers.sandbox_double import IsolatedFixtureSandbox
 
 
 @pytest.fixture()
@@ -42,11 +46,12 @@ def client() -> Iterator[TestClient]:
     os.environ["PERSISTENCE_STRICT"] = "false"
     os.environ.pop("REDIS_URL", None)
     os.environ.pop("DATABASE_URL", None)
-    os.environ["SANDBOX_BACKEND"] = "mock"
-    os.environ.pop("SANDBOX_INLINE_WORKER", None)
-    os.environ.pop("E2B_API_KEY", None)
+    os.environ["SANDBOX_BACKEND"] = "e2b"
+    os.environ["E2B_API_KEY"] = "test-injected"
+    os.environ["SANDBOX_INLINE_WORKER"] = "true"
     get_settings.cache_clear()
     clear_sandbox_adapter_cache()
+    reset_sandbox_adapter_for_tests(IsolatedFixtureSandbox())
     reset_session_store_for_tests(MemorySessionStore())
     reset_user_store_for_tests()
     reset_profile_store_for_tests()
@@ -119,6 +124,7 @@ def test_put_code_creates_immutable_snapshot(client: TestClient) -> None:
     got = client.get(f"/api/v1/practices/{practice_id}")
     assert got.status_code == 200
     assert got.json()["latest_snapshot_id"] == body["id"]
+    assert got.json()["source"] == "print(42)\n"
 
     # Second put → new immutable snapshot
     put2 = client.put(
@@ -129,6 +135,12 @@ def test_put_code_creates_immutable_snapshot(client: TestClient) -> None:
     assert put2.status_code == 200
     assert put2.json()["id"] != body["id"]
     assert put2.json()["checksum"] != body["checksum"]
+
+    listed = client.get(f"/api/v1/practices/{practice_id}/snapshots")
+    assert listed.status_code == 200
+    items = listed.json()["items"]
+    assert [item["content"] for item in items] == ["print(99)\n", "print(42)\n"]
+    assert items[0]["id"] == put2.json()["id"]
 
 
 def test_put_code_idempotent(client: TestClient) -> None:
@@ -239,9 +251,8 @@ def test_fixed_strategy_from_snapshot_only(client: TestClient) -> None:
         json={},
     )
     assert run.status_code == 202
-    assert run.json()["status"] == "succeeded"
-    assert run.json()["event_type"] == "practice.sandbox_result_recorded"
-    assert run.json()["evidence_candidate_id"]
+    assert run.json()["status"] == "failed"
+    assert run.json()["verdict"]["passed"] is False
 
 
 def test_me_practices_list_cursor_and_isolation(client: TestClient) -> None:
@@ -291,6 +302,9 @@ def test_cross_user_practice_404(client: TestClient) -> None:
     csrf_b = _login(client, "usr_intruder")
     assert (
         client.get(f"/api/v1/practices/{practice_id}").status_code == 404
+    )
+    assert (
+        client.get(f"/api/v1/practices/{practice_id}/snapshots").status_code == 404
     )
     assert (
         client.put(
@@ -349,3 +363,5 @@ def test_stdout_not_treated_as_instructions(client: TestClient) -> None:
     assert stored is not None
     assert stored.result_json.get("streams_untrusted") is True
     assert "grant mastery" in (stored.result_json.get("stdout") or "")
+    assert "grant mastery" in run.json()["stdout"]
+    assert run.json()["mastery_updated"] is False

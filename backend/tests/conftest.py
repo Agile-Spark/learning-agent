@@ -13,6 +13,9 @@ os.environ["MODEL_GATEWAY_MODE"] = "fake"
 # CI / unit tests: Memory sessions + skipped DB ready (云舟 Fake path).
 os.environ.setdefault("APP_ENV", "test")
 os.environ["PERSISTENCE_STRICT"] = "false"
+# Product default is e2b and fail-closed. These tests assert rule outcomes,
+# not isolated execution. Mock here is a fixture only, not the dogfood default.
+os.environ["SANDBOX_BACKEND"] = "mock"
 # Avoid coupling unit tests to a developer’s local Compose URLs.
 os.environ.pop("REDIS_URL", None)
 os.environ.pop("DATABASE_URL", None)

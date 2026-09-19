@@ -13,6 +13,8 @@ class GoalStatus(StrEnum):
     draft = "draft"
     clarifying = "clarifying"
     diagnosing = "diagnosing"
+    generating = "generating"
+    generation_failed = "generation_failed"
     plan_ready = "plan_ready"
     awaiting_confirmation = "awaiting_confirmation"
     active = "active"
@@ -29,6 +31,11 @@ ALLOWED_TRANSITIONS: frozenset[tuple[GoalStatus, GoalStatus]] = frozenset(
         (GoalStatus.draft, GoalStatus.diagnosing),
         (GoalStatus.clarifying, GoalStatus.diagnosing),
         (GoalStatus.diagnosing, GoalStatus.plan_ready),
+        (GoalStatus.diagnosing, GoalStatus.generating),
+        (GoalStatus.generating, GoalStatus.awaiting_confirmation),
+        (GoalStatus.generating, GoalStatus.generation_failed),
+        (GoalStatus.generation_failed, GoalStatus.generating),
+        (GoalStatus.awaiting_confirmation, GoalStatus.generating),
         (GoalStatus.plan_ready, GoalStatus.awaiting_confirmation),
         (GoalStatus.awaiting_confirmation, GoalStatus.plan_ready),
         (GoalStatus.awaiting_confirmation, GoalStatus.active),

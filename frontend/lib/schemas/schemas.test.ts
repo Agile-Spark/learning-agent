@@ -201,11 +201,13 @@ describe('goal schemas', () => {
   });
 
   it('goalUiPhase 按状态机映射', () => {
-    expect(goalUiPhase('draft')).toBe('clarify');
-    expect(goalUiPhase('clarifying')).toBe('clarify');
+    expect(goalUiPhase('draft')).toBe('other');
+    expect(goalUiPhase('clarifying')).toBe('other');
     expect(goalUiPhase('diagnosing')).toBe('diagnostic');
-    expect(goalUiPhase('plan_ready')).toBe('plan');
-    expect(goalUiPhase('awaiting_confirmation')).toBe('plan');
+    expect(goalUiPhase('generating')).toBe('generating');
+    expect(goalUiPhase('generation_failed')).toBe('generation_failed');
+    expect(goalUiPhase('plan_ready')).toBe('other');
+    expect(goalUiPhase('awaiting_confirmation')).toBe('confirm');
     expect(goalUiPhase('active')).toBe('active');
     expect(goalUiPhase('paused')).toBe('other');
   });
@@ -216,30 +218,64 @@ describe('goal schemas', () => {
     expect(canEnterClassroom('plan_ready')).toBe(false);
   });
 
-  it('解析计划预览并保留全量节点', () => {
+  it('解析计划预览：生成中与失败都不可确认', () => {
+    const generating = planPreviewResponseSchema.parse({
+      goal_id: 'goal_1',
+      goal_status: 'generating',
+      phase: 'generating',
+      plan: null,
+      confirmable: false,
+      request_id: 'req_1',
+    });
+    expect(generating.plan).toBeNull();
+    expect(generating.confirmable).toBe(false);
+
+    const failed = planPreviewResponseSchema.parse({
+      goal_id: 'goal_1',
+      goal_status: 'generation_failed',
+      phase: 'generation_failed',
+      plan: {
+        title: '旧稿',
+        nodes: [
+          {
+            node_id: 'n1',
+            order: 1,
+            title: '旧节点',
+            lesson_script: '这是已经放弃的课堂稿，不应再出现在确认页。',
+          },
+        ],
+        completion_project: '旧项目',
+      },
+      confirmable: true,
+      request_id: 'req_2',
+    });
+    expect(failed.plan).toBeNull();
+    expect(failed.confirmable).toBe(false);
+  });
+
+  it('解析待确认草稿且不含目录课', () => {
     const parsed = planPreviewResponseSchema.parse({
       goal_id: 'goal_1',
       goal_status: 'awaiting_confirmation',
+      phase: 'awaiting_confirmation',
       plan: {
-        course_version_id: 'cv_mock_c1_llm_v0',
-        course_slug: 'c1',
-        course_title: 'LLM 入门',
-        path: {
-          node_count: 2,
-          nodes: [
-            { node_id: 'n1', order: 1, title: '基础' },
-            { node_id: 'n2', order: 2, title: '实践' },
-          ],
-        },
-        explanation: '全路径学习',
-        disclaimer: '仅供参考',
-        diagnostic_advisory: {},
+        title: '学 API',
+        nodes: [
+          {
+            node_id: 'n1',
+            order: 1,
+            title: '请求',
+            lesson_script: '讲清一次 HTTP 请求怎么发出、怎么读状态码。',
+          },
+        ],
+        completion_project: '写一个会处理错误状态的小客户端。',
       },
-      can_confirm: true,
+      confirmable: true,
       request_id: 'req_1',
     });
-    expect(parsed.plan.path.nodes).toHaveLength(2);
-    expect(parsed.plan.path.nodes.every((n) => n.skipped === false)).toBe(true);
+    expect(parsed.plan?.nodes).toHaveLength(1);
+    expect(parsed.plan?.title).toBe('学 API');
+    expect(JSON.stringify(parsed.plan)).not.toContain('mock');
   });
 });
 

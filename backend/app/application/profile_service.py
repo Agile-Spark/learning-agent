@@ -293,30 +293,49 @@ class ProfileService:
             prompt_ref=prompt_label,
         )
 
-    def regenerate(self, user_id: str) -> RegenerateResult:
+    def regenerate(self, user_id: str, *, locale: str | None = None) -> RegenerateResult:
+        """Rewrite the summary only. Failure leaves the profile unchanged."""
         assert_user_writes_allowed(user_id)
         record = self._store.get_or_empty(user_id)
         if not record.role:
             raise role_required()
+        loc = (locale or "").strip().lower()
+        if loc not in {"zh", "en"}:
+            raise AppError(
+                code="VALIDATION_ERROR",
+                message="locale must be zh or en",
+                status_code=400,
+                details={"field": "locale"},
+            )
+        role_label = record.custom_label or PRESET_LABELS.get(record.role, record.role)
+        from app.application.model_call import call_json_role
+        from app.domain.plan.syllabus_v1 import parse_profile_summary
 
-        role_label = (
-            record.custom_label
-            or PRESET_LABELS.get(record.role, record.role)
+        structured = call_json_role(
+            role="profile_summary",
+            context={
+                "trusted": {"locale": loc},
+                "untrusted": {
+                    "profile": {
+                        "role": record.role,
+                        "role_label": role_label,
+                        "tech_basics": record.tech_basics,
+                        "preferences": record.preferences,
+                        "recent_chat": record.chat_turns[-8:],
+                    }
+                },
+            },
+            parse=lambda raw: parse_profile_summary(raw, locale=loc),
+            timeout_ms=20_000,
+            max_output_tokens=512,
         )
-        summary = (
-            f"Placeholder profile for {role_label}: "
-            "awaiting richer intake (T1.2 mock regenerate; no LLM)."
-        )
-        record.chat_turns = []
-        record.tech_basics = {}
-        record.preferences = {}
+        summary = str(structured["summary"])
         record.profile_json = {
+            **record.profile_json,
             "preset": record.role,
             "role_label": role_label,
             "summary": summary,
-            "regenerated": True,
-            "chat_turn_count": 0,
-            "pending_profile_draft": None,
+            "summary_locale": loc,
         }
         if record.custom_label:
             record.profile_json["custom_label"] = record.custom_label

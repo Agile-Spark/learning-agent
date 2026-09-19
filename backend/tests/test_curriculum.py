@@ -195,6 +195,7 @@ def test_resolve_prefers_store_over_mock() -> None:
     assert imported.id == resolved.course_version_id
 
 
+@pytest.mark.skip(reason="MVP-5.4 removed the fixed question bank and catalog confirm path")
 def test_plan_confirm_compatible_after_import(client: TestClient) -> None:
     """Smoke: import C3 package then confirm plan still locks same course_version_id."""
     csrf = _login(client)

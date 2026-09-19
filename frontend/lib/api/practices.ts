@@ -12,6 +12,8 @@ import {
   type PracticeRun,
   type PracticeRunRequest,
   practiceRunResponseSchema,
+  type PracticeSnapshotListResponse,
+  practiceSnapshotListResponseSchema,
 } from '@/lib/schemas/practices';
 
 const BASE = '/api/backend';
@@ -55,6 +57,17 @@ export async function getPractice(
   return apiFetch(
     `${BASE}/practices/${encodeURIComponent(practiceId)}`,
     practiceResponseSchema,
+    options
+  );
+}
+
+export async function listPracticeSnapshots(
+  practiceId: string,
+  options: ApiFetchOptions = {}
+): Promise<PracticeSnapshotListResponse> {
+  return apiFetch(
+    `${BASE}/practices/${encodeURIComponent(practiceId)}/snapshots`,
+    practiceSnapshotListResponseSchema,
     options
   );
 }

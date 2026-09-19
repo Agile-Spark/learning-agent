@@ -17,6 +17,8 @@ export const queryKeys = {
     ['classroom', 'history', threadId] as const,
   practices: ['practices'] as const,
   practice: (practiceId: string) => ['practices', practiceId] as const,
+  practiceSnapshots: (practiceId: string) =>
+    ['practices', practiceId, 'snapshots'] as const,
   practiceRun: (practiceId: string, runId: string) =>
     ['practices', practiceId, 'runs', runId] as const,
 };

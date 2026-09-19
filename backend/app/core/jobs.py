@@ -14,6 +14,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 JOB_TYPE_SANDBOX_EXECUTE = "sandbox.execute"
+JOB_TYPE_PLAN_GENERATE = "plan.generate"
 
 JOB_STATUS_PENDING = "pending"
 JOB_STATUS_LEASED = "leased"
@@ -114,6 +115,36 @@ class InMemoryJobStore:
                 self._by_run_id[run_id] = job.job_id
             self._by_token[token] = job.job_id
             return replace(job, payload=dict(job.payload))
+
+    def enqueue_typed(
+        self,
+        *,
+        job_type: str,
+        payload: dict[str, Any],
+        execution_token: str | None = None,
+    ) -> SandboxJobRecord:
+        token = execution_token or new_execution_token()
+        with self._lock:
+            job = SandboxJobRecord(
+                job_id=new_job_id(),
+                job_type=job_type,
+                status=JOB_STATUS_PENDING,
+                execution_token=token,
+                payload=dict(payload),
+            )
+            self._jobs[job.job_id] = job
+            self._by_token[token] = job.job_id
+            return replace(job, payload=dict(job.payload))
+
+    def restore(self, job: SandboxJobRecord) -> None:
+        """Rehydrate a previously persisted job without minting a new id."""
+        with self._lock:
+            stored = replace(job, payload=dict(job.payload))
+            self._jobs[stored.job_id] = stored
+            self._by_token[stored.execution_token] = stored.job_id
+            run_id = str((stored.payload or {}).get("run_id") or "")
+            if run_id:
+                self._by_run_id[run_id] = stored.job_id
 
     def lease_next(
         self,
@@ -276,6 +307,22 @@ class InMemoryJobStore:
                     visible_after=now,
                     last_error="lease_expired",
                 )
+
+    def delete_for_user(self, user_id: str) -> int:
+        with self._lock:
+            doomed = [
+                jid
+                for jid, job in self._jobs.items()
+                if str((job.payload or {}).get("owner_user_id") or "") == user_id
+                or str((job.payload or {}).get("user_id") or "") == user_id
+            ]
+            for jid in doomed:
+                job = self._jobs.pop(jid)
+                self._by_token.pop(job.execution_token, None)
+                run_id = str((job.payload or {}).get("run_id") or "")
+                if run_id:
+                    self._by_run_id.pop(run_id, None)
+            return len(doomed)
 
     def clear(self) -> None:
         with self._lock:

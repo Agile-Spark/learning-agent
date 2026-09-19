@@ -40,10 +40,10 @@ alwaysApply: true
 | 角色 | 文档义务 |
 | --- | --- |
 | 北辰 | 开/关 initiative、维护 STATUS 与范围、写 DELIVERY、拍板是否进下一版 |
-| 流光 / 丹青 | 增量进 `initiatives/.../design/`；合入后回写 `baseline/interaction/` |
+| 流光 / 丹青 | 增量进 `initiatives/.../design/`；合入后回写 `baseline/interaction/`。视觉权威为 [DESIGN.md](../../docs/baseline/interaction/DESIGN.md) |
 | 穹顶 | ADR / 00–07 增量回写 `baseline/architecture/`；过程拆分进 initiative `specs/` |
 | 灵枢 / 镇岳 / 云舟 | 规格与评审进 initiative `specs/` 或 `reviews/`；收口迁入 release |
-| 玄武 / 织梦 | 实现前读 baseline + 当前 initiative；不私自新建平行文档树 |
+| 玄武 / 织梦 | 实现前读 baseline + 当前 initiative；不私自新建平行文档树。织梦视觉以 [DESIGN.md](../../docs/baseline/interaction/DESIGN.md) 为准 |
 | 明镜 | 质量结论进 initiative/release `specs/`；不替代 DELIVERY 产品口径 |
 
 ## 新开一轮检查清单

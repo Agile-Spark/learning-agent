@@ -33,7 +33,7 @@ def normalize_sandbox_backend(raw: str) -> str:
 def resolve_sandbox_backend(settings: Settings | None = None) -> str:
     cfg = settings or get_settings()
     # Prefer SANDBOX_BACKEND; fall back to legacy SANDBOX_PROVIDER alias.
-    raw = cfg.sandbox_backend or cfg.sandbox_provider or "mock"
+    raw = cfg.sandbox_backend or cfg.sandbox_provider or "e2b"
     return normalize_sandbox_backend(raw)
 
 
@@ -42,8 +42,8 @@ def assert_backend_allowed(backend: str) -> None:
         raise AppError(
             code="SANDBOX_UNAVAILABLE",
             message=(
-                "Weak-isolation sandbox backends are permanently rejected "
-                "(not production-safe). Use mock (local) or e2b (staging)."
+                "Weak-isolation sandbox backends are rejected. "
+                "A strong-isolation executor is required."
             ),
             status_code=503,
             details={"sandbox_backend": backend, "rejected": True},
@@ -54,6 +54,20 @@ def assert_backend_allowed(backend: str) -> None:
             message=f"Unknown sandbox backend: {backend}",
             status_code=503,
             details={"sandbox_backend": backend, "allowed": ["mock", "e2b"]},
+        )
+
+
+def assert_local_sandbox_startup(settings: Settings | None = None) -> None:
+    """local/dev without a configured strong isolation must not start."""
+    cfg = settings or get_settings()
+    if cfg.app_env not in {"local", "development", "dev"}:
+        return
+    backend = normalize_sandbox_backend(cfg.effective_sandbox_backend)
+    key = (cfg.e2b_api_key or "").strip()
+    if backend != "e2b" or not key:
+        raise RuntimeError(
+            "SANDBOX_UNAVAILABLE: local startup requires E2B_API_KEY "
+            "and SANDBOX_BACKEND=e2b"
         )
 
 
@@ -74,8 +88,7 @@ def build_sandbox_adapter(
         raise AppError(
             code="SANDBOX_UNAVAILABLE",
             message=(
-                "E2B sandbox backend requires E2B_API_KEY; refusing to start "
-                "or silently degrade to weak isolation / mock"
+                "Strong-isolation sandbox is not configured; refusing to run"
             ),
             status_code=503,
             details={"sandbox_backend": "e2b", "missing": "E2B_API_KEY"},

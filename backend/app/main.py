@@ -94,6 +94,11 @@ ERROR_CODE_ENUM: list[str] = [
     "MODEL_BUDGET_EXCEEDED",
     "UPSTREAM_MODEL_ERROR",
     "SANDBOX_UNAVAILABLE",
+    "PLAN_INCOMPLETE",
+    "PLAN_NOT_CONFIRMABLE",
+    "PLAN_GENERATION_FAILED",
+    "REFINE_LIMIT_REACHED",
+    "MODEL_OUTPUT_REJECTED",
     "UPSTREAM_TIMEOUT",
     "GOAL_NOT_CONFIRMED",
     "COURSE_VERSION_FROZEN",
@@ -115,6 +120,11 @@ def _init_runtime_stores() -> None:
     init_profile_store(database_url=settings.database_url)
     init_goal_store(database_url=settings.database_url)
     init_classroom_stores(database_url=settings.database_url)
+    from app.adapters.db.durable import bind_durable_records
+    from app.adapters.sandbox.factory import assert_local_sandbox_startup
+
+    bind_durable_records(database_url=settings.database_url)
+    assert_local_sandbox_startup(settings)
     init_session_store(
         redis_url=settings.redis_url,
         persistence_strict=settings.is_persistence_strict,
@@ -129,8 +139,23 @@ def _init_runtime_stores() -> None:
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    from app.workers.handlers.plan_generate import (
+        start_plan_job_pump,
+        stop_plan_job_pump,
+    )
+    from app.workers.handlers.sandbox_execute import (
+        start_sandbox_job_pump,
+        stop_sandbox_job_pump,
+    )
+
     _init_runtime_stores()
-    yield
+    start_plan_job_pump()
+    start_sandbox_job_pump()
+    try:
+        yield
+    finally:
+        stop_plan_job_pump()
+        stop_sandbox_job_pump()
 
 
 def create_app() -> FastAPI:

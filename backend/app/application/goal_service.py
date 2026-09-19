@@ -18,36 +18,20 @@ from app.core.goals import (
 )
 from app.domain.diagnostic.bank_v0_mock import (
     BANK_REF,
-    BANK_VERSION,
     QUESTIONS_BY_ID,
     REQUIRED_QUESTION_COUNT,
 )
 from app.domain.diagnostic.engine import (
-    aggregate_capability,
     expected_question_id,
-    grade_answer,
-    misconceptions_for_result,
     question_to_public,
 )
-from app.domain.diagnostic.models import AnswerRecord, DiagnosticSnapshot
+from app.domain.diagnostic.models import DiagnosticSnapshot
 from app.domain.goal.clarify import apply_clarify_answers, initial_parse
 from app.domain.goal.models import GoalEntity, utc_now
 from app.domain.goal.status import (
     GoalStatus,
     assert_clarify_allowed,
-    assert_diagnostic_answer_allowed,
-    assert_diagnostic_enter_allowed,
-    assert_plan_confirm_allowed,
-    assert_plan_get_allowed,
-    assert_plan_revise_allowed,
     assert_transition,
-)
-from app.domain.plan.catalog_v0_mock import get_published_course
-from app.domain.plan.engine import (
-    generate_plan_document,
-    mark_plan_locked,
-    mark_plan_stale,
-    plan_needs_regeneration,
 )
 
 CREATE_ROUTE = "POST /goals"
@@ -106,8 +90,11 @@ class DiagnosticAnswerView:
 @dataclass(frozen=True, slots=True)
 class PlanPreviewView:
     goal: GoalEntity
-    plan: dict[str, Any]
+    plan: dict[str, Any] | None
     can_confirm: bool
+    phase: str | None = None
+    confirmable: bool = False
+    error_code: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -224,11 +211,14 @@ class GoalService:
             id=new_goal_id(),
             owner_user_id=principal.user_id,
             raw_text=text,
-            status=GoalStatus.draft,
+            status=GoalStatus.diagnosing,
             parsed_fields=snap.to_parsed_fields(),
             created_at=now,
             updated_at=now,
         )
+        from app.application.mvp54_goal import attach_opening
+
+        attach_opening(goal, text)
         stored = self._store.put(goal)
         self._store.put_idempotency(
             IdempotencyRecord(
@@ -350,45 +340,33 @@ class GoalService:
         self,
         principal: Principal,
         goal_id: str,
+        *,
+        locale: str = "zh",
     ) -> DiagnosticSessionView:
-        """GET diagnostic: enter diagnosing when allowed, else return progress."""
+        """GET diagnostic: one model follow-up when none is pending. Does not use the bank."""
+        from app.application.mvp54_goal import diagnostic_view, ensure_pending_question
+
         goal = self.get_goal(principal, goal_id)
-
-        if goal.status == GoalStatus.diagnosing:
-            snapshot = _load_snapshot(goal)
-            if snapshot is None:
-                # Recover empty session without resetting answered progress.
-                snapshot = DiagnosticSnapshot.new_session()
-                goal.apply_diagnostic_snapshot(snapshot)
-                goal = self._store.put(goal)
-            return DiagnosticSessionView(
-                goal=goal,
-                snapshot=snapshot,
-                current_item=_current_public_item(snapshot),
-            )
-
-        if goal.status == GoalStatus.plan_ready:
+        if goal.status != GoalStatus.diagnosing:
             raise AppError(
                 code="STATE_TRANSITION_DENIED",
-                message="Re-diagnosis is not allowed after plan_ready (T2.2)",
+                message="Diagnostic is only available while diagnosing",
                 status_code=422,
                 details={"from": goal.status.value},
             )
-
-        assert_diagnostic_enter_allowed(goal.status)
-        _require_tech_topic(goal)
-
-        target = GoalStatus.diagnosing
-        assert_transition(goal.status, target)
-        goal.status = target
-        goal.updated_at = utc_now()
-        snapshot = DiagnosticSnapshot.new_session()
-        goal.apply_diagnostic_snapshot(snapshot)
-        stored = self._store.put(goal)
+        stored = ensure_pending_question(goal, self._store, locale=locale)
+        view = diagnostic_view(stored)
+        session_status = str(view["session_status"])
+        snapshot = DiagnosticSnapshot(
+            bank_ref="",
+            bank_version="mvp54",
+            session_status=session_status,  # type: ignore[arg-type]
+            answers=[],
+        )
         return DiagnosticSessionView(
             goal=stored,
             snapshot=snapshot,
-            current_item=_current_public_item(snapshot),
+            current_item=view["current_item"],
         )
 
     def submit_diagnostic_answer(
@@ -400,246 +378,46 @@ class GoalService:
         answer: dict[str, Any],
         client_answer_id: str | None,
         idempotency_key: str,
+        locale: str = "zh",
     ) -> tuple[DiagnosticAnswerView, int]:
-        """POST diagnostic answer; last required item → plan_ready."""
-        key = idempotency_key.strip()
-        if not key:
-            raise AppError(
-                code="VALIDATION_ERROR",
-                message="Idempotency-Key must be a non-empty string",
-                status_code=400,
-                details={"header": "Idempotency-Key"},
-            )
-
-        body_hash = hash_request_body(
-            {
-                "question_id": question_id,
-                "answer": answer,
-                "client_answer_id": client_answer_id,
-            }
-        )
-        existing = self._store.get_idempotency(principal.user_id, key)
-        if existing is not None:
-            if existing.route != DIAGNOSTIC_ANSWER_ROUTE or existing.goal_id != goal_id:
-                raise AppError(
-                    code="IDEMPOTENCY_CONFLICT",
-                    message="Idempotency-Key already used for a different operation",
-                    status_code=409,
-                    details={"key": key, "route": existing.route},
-                )
-            if existing.request_hash != body_hash:
-                raise AppError(
-                    code="IDEMPOTENCY_CONFLICT",
-                    message="Idempotency-Key reused with a different request body",
-                    status_code=409,
-                    details={"key": key},
-                )
-            goal = self.get_goal(principal, existing.goal_id)
-            snapshot = _load_snapshot(goal)
-            if snapshot is None:
-                raise AppError(
-                    code="NOT_FOUND",
-                    message="Resource not found",
-                    status_code=404,
-                )
-            record = next(
-                (a for a in snapshot.answers if a.question_id == question_id),
-                None,
-            )
-            if record is None:
-                raise AppError(
-                    code="NOT_FOUND",
-                    message="Resource not found",
-                    status_code=404,
-                )
-            next_item = _current_public_item(snapshot)
-            return (
-                DiagnosticAnswerView(
-                    goal=goal,
-                    snapshot=snapshot,
-                    question_id=question_id,
-                    result=record.result.to_dict(),
-                    next_item=next_item,
-                    misconceptions_incremental=[
-                        m.to_dict()
-                        for m in misconceptions_for_result(
-                            question_id, record.result
-                        )
-                    ],
-                ),
-                200,
-            )
+        """POST diagnostic answer. Blank and model failures do not increment the count."""
+        _ = client_answer_id
+        from app.application.mvp54_goal import submit_answer
 
         goal = self.get_goal(principal, goal_id)
-        assert_diagnostic_answer_allowed(goal.status)
-
-        snapshot = _load_snapshot(goal)
-        if snapshot is None or snapshot.bank_ref != BANK_REF:
-            raise AppError(
-                code="STATE_TRANSITION_DENIED",
-                message="Diagnostic session is not active; call GET /diagnostic first",
-                status_code=422,
-                details={"goal_status": goal.status.value},
-            )
-        if snapshot.session_status == "completed":
-            raise AppError(
-                code="STATE_TRANSITION_DENIED",
-                message="Diagnostic session already completed",
-                status_code=422,
-                details={"session_status": snapshot.session_status},
-            )
-
-        expected = expected_question_id(snapshot.answered_count)
-        if expected is None:
-            raise AppError(
-                code="STATE_TRANSITION_DENIED",
-                message="No remaining diagnostic questions",
-                status_code=422,
-            )
-        if question_id != expected:
-            raise AppError(
-                code="STATE_TRANSITION_DENIED",
-                message="Answers must follow strict question order",
-                status_code=422,
-                details={"expected_question_id": expected, "got": question_id},
-            )
-
-        question = QUESTIONS_BY_ID.get(question_id)
-        if question is None:
-            raise AppError(
-                code="VALIDATION_ERROR",
-                message="Unknown question_id for current bank",
-                status_code=400,
-                details={"question_id": question_id},
-            )
-
-        kind = str(answer.get("kind") or "")
-        option_id = answer.get("option_id")
-        text = answer.get("text")
-
-        if question.item_type == "mcq":
-            if kind != "mcq":
-                raise AppError(
-                    code="VALIDATION_ERROR",
-                    message="answer.kind must be mcq for this question",
-                    status_code=400,
-                    details={"field": "answer.kind"},
-                )
-            if not isinstance(option_id, str) or not option_id.strip():
-                raise AppError(
-                    code="VALIDATION_ERROR",
-                    message="option_id is required for mcq answers",
-                    status_code=400,
-                    details={"field": "answer.option_id"},
-                )
-            option_id = option_id.strip()
-            valid_ids = {o.id for o in (question.options or ())}
-            if option_id not in valid_ids:
-                raise AppError(
-                    code="VALIDATION_ERROR",
-                    message="option_id is not a valid choice for this question",
-                    status_code=400,
-                    details={"field": "answer.option_id"},
-                )
-            result = grade_answer(
-                question, kind="mcq", option_id=option_id, text=None
-            )
-            stored_answer = {
-                "kind": "mcq",
-                "option_id": option_id,
-                "text": None,
-            }
-        elif question.item_type == "short_text":
-            if kind != "short_text":
-                raise AppError(
-                    code="VALIDATION_ERROR",
-                    message="answer.kind must be short_text for this question",
-                    status_code=400,
-                    details={"field": "answer.kind"},
-                )
-            if not isinstance(text, str):
-                raise AppError(
-                    code="VALIDATION_ERROR",
-                    message="text is required for short_text answers",
-                    status_code=400,
-                    details={"field": "answer.text"},
-                )
-            cleaned = text.strip()
-            if not cleaned:
-                raise AppError(
-                    code="VALIDATION_ERROR",
-                    message="text must not be blank",
-                    status_code=400,
-                    details={"field": "answer.text"},
-                )
-            if len(cleaned) > 2000:
-                raise AppError(
-                    code="VALIDATION_ERROR",
-                    message="text exceeds maxLength 2000",
-                    status_code=400,
-                    details={"field": "answer.text"},
-                )
-            result = grade_answer(
-                question, kind="short_text", option_id=None, text=cleaned
-            )
-            stored_answer = {
-                "kind": "short_text",
-                "option_id": None,
-                "text": cleaned,
-            }
-        else:
-            raise AppError(
-                code="INTERNAL_ERROR",
-                message="Unsupported item_type in bank",
-                status_code=500,
-            )
-
-        record = AnswerRecord(
+        text = str((answer or {}).get("text") or "")
+        payload, status = submit_answer(
+            self._store,
+            principal,
+            goal,
             question_id=question_id,
-            answer=stored_answer,
-            result=result,
-            client_answer_id=client_answer_id,
+            text=text,
+            idempotency_key=idempotency_key,
+            locale=locale,
         )
-        snapshot.answers.append(record)
-
-        out_next_item: dict[str, Any] | None
-        if snapshot.answered_count >= REQUIRED_QUESTION_COUNT:
-            summary, candidates = aggregate_capability(snapshot.answers)
-            snapshot.capability_summary = summary
-            snapshot.misconceptions_candidates = candidates
-            snapshot.session_status = "completed"
-            assert_transition(goal.status, GoalStatus.plan_ready)
-            goal.status = GoalStatus.plan_ready
-            goal.updated_at = utc_now()
-            out_next_item = None
-        else:
-            out_next_item = _current_public_item(snapshot)
-
-        goal.apply_diagnostic_snapshot(snapshot)
-        stored = self._store.put(goal)
-        self._store.put_idempotency(
-            IdempotencyRecord(
-                owner_user_id=principal.user_id,
-                key=key,
-                request_hash=body_hash,
-                route=DIAGNOSTIC_ANSWER_ROUTE,
-                goal_id=stored.id,
-                response_status=200,
-            )
+        stored = payload["goal"]
+        session_status = str(payload["session_status"])
+        snapshot = DiagnosticSnapshot(
+            bank_ref="",
+            bank_version="mvp54",
+            session_status=session_status,  # type: ignore[arg-type]
+            answers=[],
         )
-        out_snap = _load_snapshot(stored) or snapshot
         return (
             DiagnosticAnswerView(
                 goal=stored,
-                snapshot=out_snap,
+                snapshot=snapshot,
                 question_id=question_id,
-                result=result.to_dict(),
-                next_item=out_next_item,
-                misconceptions_incremental=[
-                    m.to_dict() for m in misconceptions_for_result(question_id, result)
-                ],
+                result={
+                    "verdict": "partial",
+                    "score": 0.0,
+                    "misconception_ids": [],
+                    "feedback_short": "",
+                },
+                next_item=payload["current_item"],
+                misconceptions_incremental=[],
             ),
-            200,
+            status,
         )
 
     def get_or_preview_plan(
@@ -647,80 +425,24 @@ class GoalService:
         principal: Principal,
         goal_id: str,
     ) -> PlanPreviewView:
-        """GET plan: sidecar plan_ready→awaiting_confirmation; else read-only."""
+        """GET plan phase. Never falls back to course_catalog_v0_mock."""
+        from app.application.mvp54_goal import plan_payload
+        from app.core.goals import get_goal_store
+
         goal = self.get_goal(principal, goal_id)
-        assert_plan_get_allowed(goal.status)
-
-        snapshot = _load_snapshot(goal)
-        if (
-            snapshot is None
-            or snapshot.session_status != "completed"
-            or snapshot.capability_summary is None
-        ):
-            raise AppError(
-                code="STATE_TRANSITION_DENIED",
-                message=(
-                    "Plan requires a completed diagnostic snapshot on the goal "
-                    "(read diagnostic_json; do not call GET /diagnostic)"
-                ),
-                status_code=422,
-                details={"goal_status": goal.status.value},
-            )
-
-        if goal.status == GoalStatus.active:
-            plan = goal.plan_json
-            if plan is None or not plan.get("locked"):
-                raise AppError(
-                    code="STATE_TRANSITION_DENIED",
-                    message="Active goal is missing a locked plan document",
-                    status_code=422,
-                    details={"goal_status": goal.status.value},
-                )
-            return PlanPreviewView(
-                goal=goal,
-                plan=dict(plan),
-                can_confirm=False,
-            )
-
-        if goal.status == GoalStatus.awaiting_confirmation:
-            plan = goal.plan_json
-            if plan is None or plan_needs_regeneration(plan):
-                # Should not normally happen; regenerate without status churn.
-                plan = self._generate_plan_for_goal(goal, snapshot)
-                goal.apply_plan_json(plan)
-                goal = self._store.put(goal)
-            return PlanPreviewView(
-                goal=goal,
-                plan=dict(goal.plan_json or plan),
-                can_confirm=not bool((goal.plan_json or {}).get("locked")),
-            )
-
-        # plan_ready → generate + sidecar awaiting_confirmation
-        assert_transition(goal.status, GoalStatus.awaiting_confirmation)
-        try:
-            plan = self._generate_plan_for_goal(goal, snapshot)
-        except RuntimeError as exc:
-            raise AppError(
-                code="INTERNAL_ERROR",
-                message="Course catalog is unavailable for plan generation",
-                status_code=500,
-                details={"reason": str(exc)},
-            ) from exc
-        except ValueError as exc:
-            raise AppError(
-                code="STATE_TRANSITION_DENIED",
-                message=str(exc),
-                status_code=422,
-            ) from exc
-
-        goal.status = GoalStatus.awaiting_confirmation
-        goal.apply_plan_json(plan)
-        # Q4 default: do not write Goal.course_version_id until confirm.
-        stored = self._store.put(goal)
+        # Persist a lost-job recovery if plan_payload flipped status in memory.
+        payload = plan_payload(goal)
+        if goal.status.value != self.get_goal(principal, goal_id).status.value:
+            get_goal_store().put(goal)
+            goal = self.get_goal(principal, goal_id)
+            payload = plan_payload(goal)
         return PlanPreviewView(
-            goal=stored,
-            plan=dict(stored.plan_json or plan),
-            can_confirm=True,
+            goal=goal,
+            plan=payload["plan"],
+            can_confirm=bool(payload["can_confirm"]),
+            phase=payload["phase"],
+            confirmable=bool(payload["confirmable"]),
+            error_code=payload["error_code"],
         )
 
     def confirm_plan(
@@ -728,112 +450,25 @@ class GoalService:
         principal: Principal,
         goal_id: str,
         *,
-        course_version_id: str,
+        course_version_id: str | None,
         client_confirm_id: str | None,
         idempotency_key: str,
+        plan_version: int | None = None,
     ) -> tuple[PlanConfirmView, int]:
-        """POST plan/confirm: awaiting_confirmation → active + lock version."""
-        key = idempotency_key.strip()
-        if not key:
-            raise AppError(
-                code="VALIDATION_ERROR",
-                message="Idempotency-Key must be a non-empty string",
-                status_code=400,
-                details={"header": "Idempotency-Key"},
-            )
-
-        body_hash = hash_request_body(
-            {
-                "course_version_id": course_version_id,
-                "client_confirm_id": client_confirm_id,
-            }
-        )
-        existing = self._store.get_idempotency(principal.user_id, key)
-        if existing is not None:
-            if existing.route != PLAN_CONFIRM_ROUTE or existing.goal_id != goal_id:
-                raise AppError(
-                    code="IDEMPOTENCY_CONFLICT",
-                    message="Idempotency-Key already used for a different operation",
-                    status_code=409,
-                    details={"key": key, "route": existing.route},
-                )
-            if existing.request_hash != body_hash:
-                raise AppError(
-                    code="IDEMPOTENCY_CONFLICT",
-                    message="Idempotency-Key reused with a different request body",
-                    status_code=409,
-                    details={"key": key},
-                )
-            goal = self.get_goal(principal, existing.goal_id)
-            plan = goal.plan_json
-            if plan is None:
-                raise AppError(
-                    code="NOT_FOUND",
-                    message="Resource not found",
-                    status_code=404,
-                )
-            return (
-                PlanConfirmView(goal=goal, plan=dict(plan), classroom_thread_id=None),
-                200,
-            )
+        """Lock the personal draft. Does not call get_published_course."""
+        from app.application.mvp54_goal import confirm_plan_mvp54
 
         goal = self.get_goal(principal, goal_id)
-        assert_plan_confirm_allowed(goal.status)
-
-        plan = goal.plan_json
-        if plan is None or not plan.get("course_version_id"):
-            raise AppError(
-                code="STATE_TRANSITION_DENIED",
-                message="Plan document missing; call GET /plan before confirm",
-                status_code=422,
-                details={"goal_status": goal.status.value},
-            )
-
-        preview_cv = str(plan["course_version_id"])
-        if course_version_id != preview_cv:
-            raise AppError(
-                code="VERSION_CONFLICT",
-                message="course_version_id does not match the previewed plan",
-                status_code=409,
-                details={
-                    "expected": preview_cv,
-                    "got": course_version_id,
-                },
-            )
-
-        published = get_published_course(preview_cv)
-        if published is None:
-            raise AppError(
-                code="INTERNAL_ERROR",
-                message="Plan course_version_id is not published in catalog",
-                status_code=500,
-                details={"course_version_id": preview_cv},
-            )
-
-        assert_transition(goal.status, GoalStatus.active)
-        locked = mark_plan_locked(plan)
-        goal.status = GoalStatus.active
-        goal.course_version_id = preview_cv
-        goal.apply_plan_json(locked)
-        stored = self._store.put(goal)
-        self._store.put_idempotency(
-            IdempotencyRecord(
-                owner_user_id=principal.user_id,
-                key=key,
-                request_hash=body_hash,
-                route=PLAN_CONFIRM_ROUTE,
-                goal_id=stored.id,
-                response_status=200,
-            )
+        _ = course_version_id
+        stored, draft, status = confirm_plan_mvp54(
+            self._store,
+            principal,
+            goal,
+            plan_version=plan_version,
+            idempotency_key=idempotency_key,
+            client_confirm_id=client_confirm_id,
         )
-        return (
-            PlanConfirmView(
-                goal=stored,
-                plan=dict(stored.plan_json or locked),
-                classroom_thread_id=None,
-            ),
-            200,
-        )
+        return PlanConfirmView(goal=stored, plan=draft, classroom_thread_id=None), status
 
     def revise_plan(
         self,
@@ -843,91 +478,116 @@ class GoalService:
         reason: str | None,
         idempotency_key: str,
     ) -> tuple[PlanReviseView, int]:
-        """POST plan/revise: awaiting_confirmation → plan_ready; mark plan stale."""
-        key = idempotency_key.strip()
-        if not key:
-            raise AppError(
-                code="VALIDATION_ERROR",
-                message="Idempotency-Key must be a non-empty string",
-                status_code=400,
-                details={"header": "Idempotency-Key"},
-            )
+        """Disabled. Abandon is the regeneration path; revise must not hit the catalog."""
+        _ = (principal, goal_id, reason, idempotency_key)
+        raise AppError(
+            code="STATE_TRANSITION_DENIED",
+            message="plan/revise is disabled; use plan/abandon",
+            status_code=422,
+            details={"route": "plan/revise"},
+        )
 
-        # reason is audit-only; truncate and include in hash for conflict detection.
-        reason_norm = (reason or "").strip()[:200] or None
-        body_hash = hash_request_body({"reason": reason_norm})
-        existing = self._store.get_idempotency(principal.user_id, key)
-        if existing is not None:
-            if existing.route != PLAN_REVISE_ROUTE or existing.goal_id != goal_id:
-                raise AppError(
-                    code="IDEMPOTENCY_CONFLICT",
-                    message="Idempotency-Key already used for a different operation",
-                    status_code=409,
-                    details={"key": key, "route": existing.route},
-                )
-            if existing.request_hash != body_hash:
-                raise AppError(
-                    code="IDEMPOTENCY_CONFLICT",
-                    message="Idempotency-Key reused with a different request body",
-                    status_code=409,
-                    details={"key": key},
-                )
-            goal = self.get_goal(principal, existing.goal_id)
-            plan = goal.plan_json or {}
-            return (
-                PlanReviseView(goal=goal, plan=dict(plan), can_confirm=False),
-                200,
-            )
+    def retry_plan(
+        self, principal: Principal, goal_id: str, *, idempotency_key: str
+    ) -> tuple[GoalEntity, int]:
+        from app.application.mvp54_goal import retry_plan
 
         goal = self.get_goal(principal, goal_id)
-        assert_plan_revise_allowed(goal.status)
-        assert_transition(goal.status, GoalStatus.plan_ready)
+        return retry_plan(self._store, principal, goal, idempotency_key=idempotency_key)
 
-        previous = goal.plan_json
-        if previous is None:
-            raise AppError(
-                code="STATE_TRANSITION_DENIED",
-                message="No plan to revise; call GET /plan first",
-                status_code=422,
-                details={"goal_status": goal.status.value},
-            )
-        stale = mark_plan_stale(previous)
-        goal.status = GoalStatus.plan_ready
-        goal.apply_plan_json(stale)
-        # Do not mutate diagnostic_json (PLAN-REV-3).
-        stored = self._store.put(goal)
-        self._store.put_idempotency(
-            IdempotencyRecord(
-                owner_user_id=principal.user_id,
-                key=key,
-                request_hash=body_hash,
-                route=PLAN_REVISE_ROUTE,
-                goal_id=stored.id,
-                response_status=200,
-            )
-        )
-        return (
-            PlanReviseView(
-                goal=stored,
-                plan=dict(stored.plan_json or {}),
-                can_confirm=False,
-            ),
-            200,
-        )
+    def abandon_plan(
+        self, principal: Principal, goal_id: str, *, idempotency_key: str
+    ) -> tuple[GoalEntity, int]:
+        from app.application.mvp54_goal import abandon_plan
 
-    def _generate_plan_for_goal(
+        goal = self.get_goal(principal, goal_id)
+        return abandon_plan(self._store, principal, goal, idempotency_key=idempotency_key)
+
+    def put_plan_draft(
         self,
-        goal: GoalEntity,
-        snapshot: DiagnosticSnapshot,
-    ) -> dict[str, Any]:
-        snap = goal.clarify_snapshot()
-        tech_topic = snap.confirmed.get("tech_topic")
-        expected_timeline = snap.confirmed.get("expected_timeline")
-        return generate_plan_document(
-            diagnostic=snapshot,
-            tech_topic=tech_topic,
-            expected_timeline=expected_timeline,
+        principal: Principal,
+        goal_id: str,
+        *,
+        draft: dict[str, Any],
+        idempotency_key: str,
+    ) -> tuple[PlanPreviewView, int]:
+        from app.application.mvp54_goal import put_plan
+
+        goal = self.get_goal(principal, goal_id)
+        payload, status = put_plan(
+            self._store, principal, goal, draft=draft, idempotency_key=idempotency_key
         )
+        stored = self.get_goal(principal, goal_id)
+        return (
+            PlanPreviewView(
+                goal=stored,
+                plan=payload["plan"],
+                can_confirm=bool(payload["can_confirm"]),
+                phase=payload.get("phase"),
+                confirmable=bool(payload["confirmable"]),
+                error_code=payload.get("error_code"),
+            ),
+            status,
+        )
+
+    def refine_plan(
+        self,
+        principal: Principal,
+        goal_id: str,
+        *,
+        message: str,
+        locale: str,
+        idempotency_key: str,
+    ) -> tuple[PlanPreviewView, int]:
+        from app.application.mvp54_goal import refine_plan
+
+        goal = self.get_goal(principal, goal_id)
+        payload, status = refine_plan(
+            self._store,
+            principal,
+            goal,
+            message=message,
+            locale=locale,
+            idempotency_key=idempotency_key,
+        )
+        stored = self.get_goal(principal, goal_id)
+        view = PlanPreviewView(
+            goal=stored,
+            plan=payload["plan"],
+            can_confirm=bool(payload["can_confirm"]),
+            phase=payload.get("phase"),
+            confirmable=bool(payload["confirmable"]),
+            error_code=payload.get("error_code"),
+        )
+        return _with_message(view, payload.get("assistant_message")), status
+
+    def finish_diagnostic(
+        self,
+        principal: Principal,
+        goal_id: str,
+        *,
+        idempotency_key: str,
+    ) -> tuple[GoalEntity, int]:
+        from app.application.mvp54_goal import finish_diagnostic
+
+        goal = self.get_goal(principal, goal_id)
+        return finish_diagnostic(self._store, principal, goal, idempotency_key=idempotency_key)
+
+
+def _with_message(view: PlanPreviewView, message: str | None) -> PlanPreviewView:
+    if not message:
+        return view
+    plan = dict(view.plan or {})
+    plan["assistant_message"] = message
+    return PlanPreviewView(
+        goal=view.goal,
+        plan=plan,
+        can_confirm=view.can_confirm,
+        phase=view.phase,
+        confirmable=view.confirmable,
+        error_code=view.error_code,
+    )
+
 
 
 _goal_service = GoalService()
@@ -946,7 +606,12 @@ def diagnostic_session_to_response(
     *,
     request_id: str,
 ) -> dict[str, Any]:
+    from app.domain.diagnostic.followup_session import answer_cap, load_session
+
     snap = view.snapshot
+    session = load_session(view.goal.diagnostic_json)
+    answered = int(session["counted_answers"]) if session else snap.answered_count
+    required = answer_cap(session) if session else REQUIRED_QUESTION_COUNT
     summary = (
         snap.capability_summary.to_dict()
         if snap.capability_summary is not None
@@ -955,18 +620,26 @@ def diagnostic_session_to_response(
     return {
         "goal_id": view.goal.id,
         "goal_status": view.goal.status.value,
-        "bank_ref": snap.bank_ref,
-        "bank_version": snap.bank_version or BANK_VERSION,
-        "session_status": snap.session_status,
-        "answered_count": snap.answered_count,
-        "required_question_count": REQUIRED_QUESTION_COUNT,
+        "bank_ref": "",
+        "bank_version": "mvp54",
+        "session_status": (
+            "completed" if session and session.get("finished") else snap.session_status
+        ),
+        "answered_count": answered,
+        "required_question_count": required,
         "current_item": view.current_item,
-        "progress": {"answered_ids": snap.answered_ids},
+        "progress": {
+            "answered_ids": [f"turn_{i}" for i in range(answered)],
+        },
         "capability_summary": summary,
-        "misconceptions_candidates": [
-            m.to_dict() for m in snap.misconceptions_candidates
-        ],
-        "model": dict(DIAGNOSTIC_MODEL_META),
+        "misconceptions_candidates": [],
+        "model": {
+            "gateway_role": "diagnostic_followup",
+            "prompt_ref": {"id": "diagnostic_followup", "version": "0.1.0"},
+            "model_policy_ref": "diagnostic_followup",
+            "response_schema": "DiagnosticFollowupV1",
+            "risk_tier": "low",
+        },
         "request_id": request_id,
     }
 
@@ -977,6 +650,11 @@ def diagnostic_answer_to_response(
     request_id: str,
 ) -> dict[str, Any]:
     snap = view.snapshot
+    from app.domain.diagnostic.followup_session import answer_cap, load_session
+
+    session = load_session(view.goal.diagnostic_json)
+    answered = int(session["counted_answers"]) if session else snap.answered_count
+    required = answer_cap(session) if session else 6
     summary = (
         snap.capability_summary.to_dict()
         if snap.capability_summary is not None
@@ -990,11 +668,11 @@ def diagnostic_answer_to_response(
     return {
         "goal_id": view.goal.id,
         "goal_status": view.goal.status.value,
-        "bank_ref": snap.bank_ref,
+        "bank_ref": "",
         "question_id": view.question_id,
         "result": view.result,
-        "answered_count": snap.answered_count,
-        "required_question_count": REQUIRED_QUESTION_COUNT,
+        "answered_count": answered,
+        "required_question_count": required,
         "session_status": snap.session_status,
         "next_item": view.next_item,
         "capability_summary": summary,
@@ -1010,17 +688,25 @@ def plan_preview_to_response(
     *,
     request_id: str,
 ) -> dict[str, Any]:
-    plan = view.plan
-    # Preview: Goal column stays null until confirm; response surfaces plan id.
+    plan = dict(view.plan) if view.plan else None
+    assistant_message = None
+    if plan is not None and "assistant_message" in plan:
+        assistant_message = plan.pop("assistant_message")
     goal_cv = view.goal.course_version_id
-    return {
+    body = {
         "goal_id": view.goal.id,
         "goal_status": view.goal.status.value,
         "course_version_id": goal_cv,
         "plan": plan,
         "can_confirm": view.can_confirm,
+        "confirmable": view.confirmable,
+        "phase": view.phase,
+        "error_code": view.error_code,
         "request_id": request_id,
     }
+    if assistant_message:
+        body["assistant_message"] = assistant_message
+    return body
 
 
 def plan_confirm_to_response(

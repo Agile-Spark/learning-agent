@@ -65,7 +65,7 @@ def _evt(etype: str, text: str, eid: str) -> LearningEvent:
 
 
 def test_prompt_versions_bumped_to_0_3_0() -> None:
-    assert prompt_ref_for("teaching_reply").version == "0.3.0"
+    assert prompt_ref_for("teaching_reply").version == "0.4.0"
     assert prompt_ref_for("profile_chat").version == "0.3.0"
     assert "untrusted_user.message" in system_prompt_for("teaching_reply")
     assert "recent_turns_truncated" in system_prompt_for("teaching_reply")

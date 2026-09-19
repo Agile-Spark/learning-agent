@@ -1,0 +1,15 @@
+---
+description: 前端视觉规范。丹青定视觉、流光做原型、织梦实现时必须遵守 DESIGN.md。
+globs: frontend/**/*,docs/baseline/interaction/**/*,docs/initiatives/**/design/**/*
+alwaysApply: false
+---
+
+# 视觉规范
+
+权威文件：[docs/baseline/interaction/DESIGN.md](../../docs/baseline/interaction/DESIGN.md)。不要另写一套颜色、字号、圆角或间距。
+
+- 丹青：视觉方案、Token、组件状态对齐该文件。要偏离，先改 `DESIGN.md`，再出设计。
+- 流光：原型的密度、组件形态和反馈样式对齐该文件。任务流与状态机仍以同目录交互架构为准，不用视觉规范改流程。
+- 织梦：用现有 Tailwind / HeroUI 实现该规范，不另起视觉体系。
+
+冲突时：产品范围以 PRD 为准，交互流程以交互架构为准，视觉以 `DESIGN.md` 为准。

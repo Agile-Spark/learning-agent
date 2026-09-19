@@ -2,13 +2,15 @@
 
 | 项目 | 内容 |
 | --- | --- |
-| 现行收口版本 | **MVP-5.3**（本地验证补齐收口；**不**对外公开灰度；**不**宣称工程 `ready_to_ship`） |
+| 现行收口版本 | **MVP-5.4**（本地验证补齐收口；**不**对外公开灰度；**不**宣称工程 `ready_to_ship` 或沙箱已安全） |
 | 进行中 initiative | **无** |
+| 交付结论（5.4） | [DELIVERY](../../releases/MVP-5.4/DELIVERY.md) |
 | 交付结论（5.3） | [DELIVERY](../../releases/MVP-5.3/DELIVERY.md) |
 | 交付结论（5.2） | [DELIVERY](../../releases/MVP-5.2/DELIVERY.md) |
 | 交付结论（5.1） | [DELIVERY](../../releases/MVP-5.1/DELIVERY.md) |
 | 交付结论（5.0） | [DELIVERY](../../releases/MVP-5.0/DELIVERY.md) |
 | 权威过程表（5.0） | [05 全量（冻结）](../../releases/MVP-5.0/specs/05-ADR任务拆分风险与验收.md) |
+| 5.4 过程规格 | [releases/MVP-5.4/specs](../../releases/MVP-5.4/specs/) |
 | 5.3 过程规格 | [releases/MVP-5.3/specs](../../releases/MVP-5.3/specs/) |
 | 5.2 过程规格 | [releases/MVP-5.2/specs](../../releases/MVP-5.2/specs/) |
 | 5.1 过程规格 | [releases/MVP-5.1/specs](../../releases/MVP-5.1/specs/) |
@@ -37,7 +39,7 @@
 | 项 | 说明 | 状态 |
 | --- | --- | --- |
 | 浏览器主路径 E2E | 本地套件已入库 | **已关闭（5.3 N-06）**：`yarn test:e2e:product`；**不进 CI**（CI 远程实跑行仍开） |
-| 进程内 Store → 多实例权威 | Session/Goal/Job/Project 等 | **部分关闭**：用户 → PG、会话 → Redis、最小集合（画像/目标/课堂等）已按 5.1+5.2 推进；掌握/练习/项目/徽章等**仍延后** |
+| 进程内 Store → 多实例权威 | Session/Goal/Job/Project 等 | **部分关闭**：用户 → PG、会话 → Redis、最小集合（画像/目标/课堂等）已按 5.1+5.2 推进。掌握/练习/项目/徽章/证据/导出删除及文件/后台任务 **已关闭（5.4）**，见 [DELIVERY](../../releases/MVP-5.4/DELIVERY.md)。复习队列不在该版 |
 | 契约 IDOR 套件 | 仍有 skip | **仍开** |
 | CI 远程实跑 / 镜像扫描 | 待启用 | **仍开**；CI Fake LLM 为正式策略 |
 | 前端缺口 | 权威掌握文案全面消费等 | **部分推进**：英文 i18n + Query 规范已交付（有条件）；掌握文案全面消费可能残留 |
@@ -45,6 +47,17 @@
 | DB 未接线 / Fake LLM 默认 | 5.0 诚实边界 | **部分关闭（5.1/5.2/5.3）**：本地真实 PG/Redis；画像+课堂可走真 LLM；缺钥可诊断；CI/UAT 可 Fake。**真钥产品狗粮已签字（5.3 N-05）**，不等于工程 `ready_to_ship`；拔钥 503 未抽检 |
 | AC-06 会话固定自动化等 | 明镜 D-04 | **仍开** |
 | next-intl deprecated warnings | 明镜 D-05 | **仍开**（信息） |
+
+---
+
+## 已关闭 · 留痕（MVP-5.4 · 2026-09-19）
+
+本版落库项已从「进行中」删除。关闭结论见 [releases/MVP-5.4/DELIVERY.md](../../releases/MVP-5.4/DELIVERY.md)。
+
+| 项 | 一句话 | 关闭说明 |
+| --- | --- | --- |
+| 掌握 / 练习 / 项目 / 徽章 / 证据 / 导出删除及文件 / 后台任务 | 重启后属主仍能读到 | 明镜用临时 sqlite 清空内存后读回，并按属主删除。不是 Postgres 进程重启。不承诺备份已清空 |
+| D-54-1 | 缺内存上限或非 root 不得记通过 | 已知上限钉在 `base` 模板 512 MiB，用户为 `user`。缺了则为未知 |
 
 ---
 
@@ -79,7 +92,7 @@
 | 项 | 说明 |
 | --- | --- |
 | 生产 IdP | OIDC+PKCE+MFA（邮箱密码 **≠** 生产就绪） |
-| staging 真沙箱 AT | E2B 对抗实跑（本轮沙箱仍 mock） |
+| staging 真沙箱 AT | E2B 对抗实跑**仍开**。MVP-5.4 产品狗粮已改为隔离真执行，本地默认不再接受 mock 沙箱记通过；本前置不因该交付关闭。见 [MVP-5.4 技术设计](../../releases/MVP-5.4/specs/穹顶-MVP-5.4-技术设计.md) |
 | DPA / RLS / 03 §11 | 镇岳否决仍有效直至关闭 |
 | 生产级导出/删除闭环 | 备份残留与 72h 编排 |
 | 「已校准」掌握公开口径 | 标注集 / 正式教研 |
@@ -88,4 +101,4 @@
 
 ## ADR 摘要指针
 
-长期架构决策正文见 `baseline/architecture/00–07`；MVP-5.0 过程表决见 release 内 `05`；MVP-5.1 增量 ADR 见 [releases/MVP-5.1/specs/ADR-011至014](../../releases/MVP-5.1/specs/ADR-011至014-MVP-5.1增量.md)；MVP-5.2 过程规格见 [releases/MVP-5.2/specs](../../releases/MVP-5.2/specs/)；MVP-5.3 过程规格见 [releases/MVP-5.3/specs](../../releases/MVP-5.3/specs/)（合入 baseline 00–07 由穹顶按需推进，非本表职责）。
+长期架构决策正文见 `baseline/architecture/00–07`；MVP-5.0 过程表决见 release 内 `05`；MVP-5.1 增量 ADR 见 [releases/MVP-5.1/specs/ADR-011至014](../../releases/MVP-5.1/specs/ADR-011至014-MVP-5.1增量.md)；MVP-5.2 过程规格见 [releases/MVP-5.2/specs](../../releases/MVP-5.2/specs/)；MVP-5.3 过程规格见 [releases/MVP-5.3/specs](../../releases/MVP-5.3/specs/)；MVP-5.4 过程规格见 [releases/MVP-5.4/specs](../../releases/MVP-5.4/specs/)（合入 baseline 00–07 由穹顶按需推进，非本表职责）。

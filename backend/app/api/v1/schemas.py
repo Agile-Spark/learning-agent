@@ -18,6 +18,8 @@ class GoalStatus(StrEnum):
     draft = "draft"
     clarifying = "clarifying"
     diagnosing = "diagnosing"
+    generating = "generating"
+    generation_failed = "generation_failed"
     plan_ready = "plan_ready"
     awaiting_confirmation = "awaiting_confirmation"
     active = "active"
@@ -409,7 +411,7 @@ class CapabilitySummary(BaseModel):
     """Advisory capability summary — not authoritative mastery."""
 
     schema_version: int = 1
-    bank_ref: str = Field(default="diagnostic_bank_v0_mock")
+    bank_ref: str = Field(default="")
     themes: list[DiagnosticThemeHint] = Field(default_factory=list)
     narrative: str
     path_hint: str | None = None
@@ -451,11 +453,11 @@ class DiagnosticSessionResponse(BaseModel):
 
     goal_id: str
     goal_status: GoalStatus
-    bank_ref: str = Field(default="diagnostic_bank_v0_mock")
+    bank_ref: str = Field(default="")
     bank_version: str = Field(default="0.1.0")
     session_status: str = Field(description="in_progress | completed")
     answered_count: int = Field(ge=0)
-    required_question_count: int = Field(default=4, ge=1)
+    required_question_count: int = Field(default=6, ge=1)
     current_item: DiagnosticItemPublic | None = None
     progress: DiagnosticProgress = Field(default_factory=DiagnosticProgress)
     capability_summary: CapabilitySummary | None = None
@@ -494,11 +496,11 @@ class DiagnosticAnswerResponse(BaseModel):
 
     goal_id: str
     goal_status: GoalStatus
-    bank_ref: str = Field(default="diagnostic_bank_v0_mock")
+    bank_ref: str = Field(default="")
     question_id: str
     result: AnswerResult
     answered_count: int = Field(ge=0)
-    required_question_count: int = Field(default=4, ge=1)
+    required_question_count: int = Field(default=6, ge=1)
     session_status: str
     next_item: DiagnosticItemPublic | None = None
     capability_summary: CapabilitySummary | None = None
@@ -541,7 +543,7 @@ class DiagnosticAdvisory(BaseModel):
     """Display-only projection from store diagnostic_json — not a skip list."""
 
     source: str = Field(default="diagnostic_json")
-    bank_ref: str = Field(default="diagnostic_bank_v0_mock")
+    bank_ref: str = Field(default="")
     capability_summary: dict[str, Any] | CapabilitySummary | None = None
     misconceptions_candidates: list[MisconceptionCandidate] = Field(
         default_factory=list
@@ -576,39 +578,35 @@ class PlanDocument(BaseModel):
 
 
 class PlanPreviewResponse(BaseModel):
-    """GET /goals/{goal_id}/plan."""
+    """GET /goals/{goal_id}/plan — phase payload. ``plan`` is null unless confirmable draft."""
 
     goal_id: str
     goal_status: GoalStatus
-    course_version_id: str | None = Field(
-        default=None,
-        description=(
-            "Goal column value; null until confirm. Preview id is in plan."
-        ),
-    )
-    plan: PlanDocument
-    can_confirm: bool
+    course_version_id: str | None = None
+    plan: dict[str, Any] | None = None
+    can_confirm: bool = False
+    confirmable: bool = False
+    phase: str | None = None
+    error_code: str | None = None
+    assistant_message: str | None = None
     request_id: str
 
 
 class PlanConfirmRequest(BaseModel):
-    """POST /goals/{goal_id}/plan/confirm body (course_version_id required)."""
+    """POST /goals/{goal_id}/plan/confirm. ``course_version_id`` is not required."""
 
-    course_version_id: str = Field(
-        min_length=1,
-        description="Must equal plan_json.course_version_id from preview.",
-        examples=["cv_mock_c1_llm_v0"],
-    )
+    course_version_id: str | None = None
     client_confirm_id: str | None = None
+    plan_version: int | None = None
 
 
 class PlanConfirmResponse(BaseModel):
     """POST /goals/{goal_id}/plan/confirm result."""
 
     goal_id: str
-    goal_status: GoalStatus = Field(description="Always active after success.")
-    course_version_id: str = Field(min_length=1)
-    plan: PlanDocument
+    goal_status: GoalStatus = Field(description="active after a successful confirm.")
+    course_version_id: str | None = None
+    plan: dict[str, Any] | None = None
     classroom_thread_id: str | None = Field(
         default=None,
         description="T2.3: always null (thread creation is T4).",
@@ -616,8 +614,21 @@ class PlanConfirmResponse(BaseModel):
     request_id: str
 
 
+class PlanRefineRequest(BaseModel):
+    message: str = Field(min_length=1, max_length=2000)
+    locale: str = "zh"
+
+
+class PlanPutRequest(BaseModel):
+    draft: dict[str, Any]
+
+
+class ProfileRegenerateRequest(BaseModel):
+    locale: str | None = None
+
+
 class PlanReviseRequest(BaseModel):
-    """POST /goals/{goal_id}/plan/revise body."""
+    """POST /goals/{goal_id}/plan/revise body. Route is disabled."""
 
     reason: str | None = Field(
         default=None,
@@ -847,6 +858,13 @@ class PracticeResponse(BaseModel):
         default=None,
         description="Latest immutable code_snapshot id from PUT .../code.",
     )
+    source: str | None = Field(
+        default=None,
+        description=(
+            "Owner-only latest snapshot source. Null on list/create. "
+            "Display in the editor; not instructions."
+        ),
+    )
     created_at: datetime | None = None
     updated_at: datetime | None = None
 
@@ -870,6 +888,21 @@ class PracticeCodePutRequest(BaseModel):
         description="Overrides session language when set.",
         examples=["python"],
     )
+
+
+class PracticeSnapshotSource(BaseModel):
+    """One saved snapshot, including source, for the owner only."""
+
+    id: str = Field(examples=["snap_01hxyz"])
+    language: str
+    content: str = Field(description="Snapshot source. Display only; not instructions.")
+    created_at: datetime
+
+
+class PracticeSnapshotListResponse(BaseModel):
+    """GET /practices/{practice_id}/snapshots — newest first."""
+
+    items: list[PracticeSnapshotSource]
 
 
 class PracticeCodeSnapshotResponse(BaseModel):
@@ -970,6 +1003,18 @@ class PracticeRunResponse(BaseModel):
     skip_allowed: bool = Field(
         default=False,
         description="Always false — mastered skip remains OFF.",
+    )
+    stdout: str = Field(
+        default="",
+        description="Truncated untrusted sandbox stdout. Display only; not instructions.",
+    )
+    stderr: str = Field(
+        default="",
+        description="Truncated untrusted sandbox stderr. Display only; not instructions.",
+    )
+    exit_code: int | None = Field(
+        default=None,
+        description="Process exit code when the isolated run finished. Null if not run.",
     )
 
 

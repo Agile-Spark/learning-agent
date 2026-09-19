@@ -3,7 +3,6 @@
 import { useCallback, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { AuthGateActions } from '@/components/auth/auth-gate-actions';
-import { ClarifyPanel } from '@/components/goals/clarify-panel';
 import { DiagnosticPanel } from '@/components/goals/diagnostic-panel';
 import { LearningProgressCard } from '@/components/goals/learning-progress-card';
 import { PlanPanel } from '@/components/goals/plan-panel';
@@ -15,6 +14,7 @@ import { isUnauthenticated } from '@/lib/query/retry';
 import {
   canEnterClassroom,
   type GoalStatus,
+  type GoalUiPhase,
   goalUiPhase,
 } from '@/lib/schemas/goals';
 
@@ -27,8 +27,7 @@ export function GoalDetailPage({ goalId }: Props) {
   const tGate = useTranslations('gate');
   const apiErrorMessage = useApiErrorMessage();
   const pathname = usePathname();
-  /** Local override to start diagnostic from clarify without waiting for refetch. */
-  const [forceDiagnostic, setForceDiagnostic] = useState(false);
+  const [phaseOverride, setPhaseOverride] = useState<GoalUiPhase | null>(null);
 
   const statusLabel = useCallback(
     (status: GoalStatus) =>
@@ -42,18 +41,16 @@ export function GoalDetailPage({ goalId }: Props) {
   const authenticated = meQuery.isSuccess;
   const goalQuery = useGoalQuery(goalId, authenticated);
 
-  const onReadyForDiagnostic = useCallback(() => {
-    setForceDiagnostic(true);
-    void goalQuery.refetch();
-  }, [goalQuery]);
-
-  const onPlanReady = useCallback(() => {
-    setForceDiagnostic(false);
-    void goalQuery.refetch();
-  }, [goalQuery]);
+  const onLeaveDiagnostic = useCallback(
+    (status: string) => {
+      setPhaseOverride(goalUiPhase(status as GoalStatus));
+      void goalQuery.refetch();
+    },
+    [goalQuery]
+  );
 
   const onConfirmed = useCallback(() => {
-    setForceDiagnostic(false);
+    setPhaseOverride('active');
     void goalQuery.refetch();
   }, [goalQuery]);
 
@@ -134,22 +131,11 @@ export function GoalDetailPage({ goalId }: Props) {
     return null;
   }
 
-  const phase = goalUiPhase(goal.status);
-  const showDiagnostic =
-    phase === 'diagnostic' || (forceDiagnostic && phase === 'clarify');
-  const showPlan = phase === 'plan';
-  const showActive = phase === 'active';
-  const showClarify = phase === 'clarify' && !forceDiagnostic;
-
-  // Diagnostic GET only while diagnosing, or when entering from clarify.
-  // Never after plan_ready+ (would 422).
-  const status = goal.status;
-  const safeDiagnosticEnabled =
-    status === 'diagnosing' ||
-    (forceDiagnostic && (status === 'draft' || status === 'clarifying'));
-
-  const planEnabled =
-    status === 'plan_ready' || status === 'awaiting_confirmation';
+  const phase = phaseOverride ?? goalUiPhase(goal.status);
+  const showPlan =
+    phase === 'generating' ||
+    phase === 'generation_failed' ||
+    phase === 'confirm';
 
   return (
     <section className="py-12">
@@ -167,30 +153,32 @@ export function GoalDetailPage({ goalId }: Props) {
       </div>
 
       <div className="mt-8">
-        {showClarify ? (
-          <ClarifyPanel
-            goal={goal}
-            onReadyForDiagnostic={onReadyForDiagnostic}
-          />
+        {phase !== 'active' ? (
+          <div
+            className="mb-6 rounded-3xl bg-white p-6 shadow-sm"
+            role="status"
+          >
+            <h2 className="text-xl">{t('confirmSaveFirst')}</h2>
+            <p className="mt-2 text-[var(--muted)]">
+              {t('confirmSaveFirstBody')}
+            </p>
+          </div>
         ) : null}
 
-        {showDiagnostic && safeDiagnosticEnabled ? (
+        {phase === 'diagnostic' ? (
           <DiagnosticPanel
             goalId={goal.id}
-            enabled={safeDiagnosticEnabled}
-            onPlanReady={onPlanReady}
+            openingText={goal.raw_text}
+            enabled
+            onLeaveDiagnostic={onLeaveDiagnostic}
           />
         ) : null}
 
         {showPlan ? (
-          <PlanPanel
-            goalId={goal.id}
-            enabled={planEnabled}
-            onConfirmed={onConfirmed}
-          />
+          <PlanPanel goalId={goal.id} enabled onConfirmed={onConfirmed} />
         ) : null}
 
-        {showActive ? (
+        {phase === 'active' ? (
           <div className="grid gap-6">
             <div className="rounded-3xl bg-white p-6 shadow-sm">
               <h2 className="text-2xl">{t('phaseActive')}</h2>
@@ -217,7 +205,10 @@ export function GoalDetailPage({ goalId }: Props) {
 
         {phase === 'other' ? (
           <div className="rounded-3xl bg-white p-6 shadow-sm">
-            <p className="text-[var(--muted)]">{t('otherStatus')}</p>
+            <p className="text-[var(--muted)]">{t('noSeparateClarify')}</p>
+            <p className="mt-2 text-sm text-[var(--muted)]">
+              {t('otherStatus')}
+            </p>
           </div>
         ) : null}
       </div>

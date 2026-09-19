@@ -39,7 +39,10 @@ def run(poll_interval_seconds: float | None = None) -> None:
     )
     while not _shutdown:
         try:
+            from app.workers.handlers.plan_generate import drain_plan_jobs
+
             n = drain_sandbox_jobs(worker_id=worker_id)
+            n += drain_plan_jobs(worker_id=worker_id)
             if n == 0:
                 time.sleep(interval)
         except Exception:  # noqa: BLE001

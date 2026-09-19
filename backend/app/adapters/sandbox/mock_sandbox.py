@@ -113,12 +113,16 @@ def _fixed_strategy(request: SandboxExecuteRequest) -> SandboxExecuteResult:
             meta={"strategy": "fixed", "adapter": "mock"},
         )
     return SandboxExecuteResult(
-        status=SANDBOX_STATUS_SUCCEEDED,
+        status=SANDBOX_STATUS_FAILED,
         test_results=(
-            SandboxTestCaseResult(test_id="fixed_nonempty_source", passed=True),
+            SandboxTestCaseResult(
+                test_id="fixed_no_server_checks",
+                passed=False,
+                message="no server checks",
+            ),
         ),
         quota_units=request.quota_units,
-        detail="fixed_strategy_nonempty_source",
+        detail="no_server_checks",
         meta={
             "strategy": "fixed",
             "adapter": "mock",

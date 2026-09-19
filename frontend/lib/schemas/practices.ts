@@ -23,6 +23,24 @@ export function isTerminalRunStatus(status: string): boolean {
   return TERMINAL_RUN_STATUSES.has(status as PracticeRunStatus);
 }
 
+/**
+ * Timeout or isolation unavailable (503 / SANDBOX_UNAVAILABLE).
+ * Not used when code ran and checks failed.
+ */
+export function isPracticeSystemFault(input: {
+  httpStatus?: number;
+  code?: string | null;
+  runStatus?: string | null;
+}): boolean {
+  if (input.httpStatus === 503) {
+    return true;
+  }
+  if (input.code === 'SANDBOX_UNAVAILABLE') {
+    return true;
+  }
+  return input.runStatus === 'timeout' || input.runStatus === 'unknown';
+}
+
 export const practiceResponseSchema = z.object({
   id: z.string(),
   user_id: z.string(),
@@ -31,6 +49,7 @@ export const practiceResponseSchema = z.object({
   title: z.string(),
   language: z.string().nullable().optional(),
   latest_snapshot_id: z.string().nullable().optional(),
+  source: z.string().nullable().optional(),
   created_at: z.string().nullable().optional(),
   updated_at: z.string().nullable().optional(),
 });
@@ -76,6 +95,25 @@ export type PracticeCodeSnapshot = z.infer<
   typeof practiceCodeSnapshotResponseSchema
 >;
 
+export const practiceSnapshotSourceSchema = z.object({
+  id: z.string(),
+  language: z.string(),
+  content: z.string(),
+  created_at: z.string(),
+});
+
+export type PracticeSnapshotSource = z.infer<
+  typeof practiceSnapshotSourceSchema
+>;
+
+export const practiceSnapshotListResponseSchema = z.object({
+  items: z.array(practiceSnapshotSourceSchema),
+});
+
+export type PracticeSnapshotListResponse = z.infer<
+  typeof practiceSnapshotListResponseSchema
+>;
+
 export const ruleVerdictPayloadSchema = z.object({
   passed: z.boolean(),
   failed_checks: z.array(z.record(z.string(), z.unknown())).default([]),
@@ -110,6 +148,9 @@ export const practiceRunResponseSchema = z.object({
   request_id: z.string(),
   mastery_updated: z.boolean().optional().default(false),
   skip_allowed: z.boolean().optional().default(false),
+  stdout: z.string().optional().default(''),
+  stderr: z.string().optional().default(''),
+  exit_code: z.number().int().nullable().optional(),
 });
 
 export type PracticeRun = z.infer<typeof practiceRunResponseSchema>;

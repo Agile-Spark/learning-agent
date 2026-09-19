@@ -435,6 +435,8 @@ def test_profile_chat_http_live_missing_config_returns_503(
     from tests.helpers.auth import login_as
 
     monkeypatch.setenv("APP_ENV", "development")
+    monkeypatch.setenv("SANDBOX_BACKEND", "e2b")
+    monkeypatch.setenv("E2B_API_KEY", "test-startup-only")
     monkeypatch.setenv("MODEL_GATEWAY_MODE", "live")
     monkeypatch.setenv("MODEL_API_KEY", "")
     monkeypatch.setenv("MODEL_BASE_URL", "")

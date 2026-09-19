@@ -147,14 +147,17 @@ def test_regenerate_with_role(client: TestClient) -> None:
     regen = client.post(
         "/api/v1/me/profile/regenerate",
         headers={CSRF_HEADER: csrf},
+        json={"locale": "en"},
     )
     assert regen.status_code == 200
     body = regen.json()
     assert body["status"] == "completed"
     assert body["job_id"].startswith("job_profile_")
     assert body["profile"]["role"] == "frontend_developer"
-    assert body["profile"]["profile_json"].get("regenerated") is True
-    assert body["profile"]["tech_basics"] == {}
+    assert body["profile"]["profile_json"].get("summary_locale") == "en"
+    summary = str(body["profile"]["profile_json"].get("summary", "")).lower()
+    assert "mock regenerate" not in summary
+    assert body["profile"]["role"] == "frontend_developer"
 
 
 def test_mutating_profile_requires_csrf(client: TestClient) -> None:

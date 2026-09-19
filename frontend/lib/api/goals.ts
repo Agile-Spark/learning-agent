@@ -3,6 +3,8 @@ import {
   type DiagnosticAnswerRequest,
   type DiagnosticAnswerResponse,
   diagnosticAnswerResponseSchema,
+  type DiagnosticFinishResponse,
+  diagnosticFinishResponseSchema,
   type DiagnosticSessionResponse,
   diagnosticSessionResponseSchema,
   type Goal,
@@ -18,9 +20,10 @@ import {
   planConfirmResponseSchema,
   type PlanPreviewResponse,
   planPreviewResponseSchema,
-  type PlanReviseRequest,
-  type PlanReviseResponse,
-  planReviseResponseSchema,
+  type PlanRefineRequest,
+  type PlanRefineResponse,
+  planRefineResponseSchema,
+  type PlanUpdateRequest,
 } from '@/lib/schemas/goals';
 
 const BASE = '/api/backend';
@@ -96,6 +99,21 @@ export async function submitDiagnosticAnswer(
   );
 }
 
+export async function finishDiagnostic(
+  goalId: string,
+  options: ApiFetchOptions = {}
+): Promise<DiagnosticFinishResponse> {
+  return apiFetch(
+    `${BASE}/goals/${encodeURIComponent(goalId)}/diagnostic/finish`,
+    diagnosticFinishResponseSchema,
+    {
+      ...options,
+      method: 'POST',
+      body: {},
+    }
+  );
+}
+
 export async function getPlan(
   goalId: string,
   options: ApiFetchOptions = {}
@@ -123,18 +141,64 @@ export async function confirmPlan(
   );
 }
 
-export async function revisePlan(
+export async function updatePlan(
   goalId: string,
-  body: PlanReviseRequest = {},
+  body: PlanUpdateRequest,
   options: ApiFetchOptions = {}
-): Promise<PlanReviseResponse> {
+): Promise<PlanPreviewResponse> {
   return apiFetch(
-    `${BASE}/goals/${encodeURIComponent(goalId)}/plan/revise`,
-    planReviseResponseSchema,
+    `${BASE}/goals/${encodeURIComponent(goalId)}/plan`,
+    planPreviewResponseSchema,
+    {
+      ...options,
+      method: 'PUT',
+      body,
+    }
+  );
+}
+
+export async function refinePlan(
+  goalId: string,
+  body: PlanRefineRequest,
+  options: ApiFetchOptions = {}
+): Promise<PlanRefineResponse> {
+  return apiFetch(
+    `${BASE}/goals/${encodeURIComponent(goalId)}/plan/refine`,
+    planRefineResponseSchema,
     {
       ...options,
       method: 'POST',
       body,
+    }
+  );
+}
+
+export async function abandonPlan(
+  goalId: string,
+  options: ApiFetchOptions = {}
+): Promise<PlanPreviewResponse> {
+  return apiFetch(
+    `${BASE}/goals/${encodeURIComponent(goalId)}/plan/abandon`,
+    planPreviewResponseSchema,
+    {
+      ...options,
+      method: 'POST',
+      body: {},
+    }
+  );
+}
+
+export async function retryPlan(
+  goalId: string,
+  options: ApiFetchOptions = {}
+): Promise<PlanPreviewResponse> {
+  return apiFetch(
+    `${BASE}/goals/${encodeURIComponent(goalId)}/plan/retry`,
+    planPreviewResponseSchema,
+    {
+      ...options,
+      method: 'POST',
+      body: {},
     }
   );
 }

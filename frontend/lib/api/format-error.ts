@@ -23,6 +23,13 @@ const KNOWN_CODES = new Set([
   'INVALID_CREDENTIALS',
   'ACCOUNT_DISABLED',
   'MODEL_CONFIG_MISSING',
+  'UPSTREAM_MODEL_ERROR',
+  'UPSTREAM_TIMEOUT',
+  'SANDBOX_UNAVAILABLE',
+  'PLAN_NOT_CONFIRMABLE',
+  'PLAN_INCOMPLETE',
+  'PLAN_GENERATION_FAILED',
+  'REFINE_LIMIT_REACHED',
 ]);
 
 /** Map API error.code → next-intl `errors.*` key (for useTranslations). */
@@ -48,6 +55,13 @@ export const ERROR_CODE_MESSAGE_KEYS: Record<string, string> = {
   INVALID_CREDENTIALS: 'invalidCredentials',
   ACCOUNT_DISABLED: 'accountDisabled',
   MODEL_CONFIG_MISSING: 'modelConfigMissing',
+  UPSTREAM_MODEL_ERROR: 'upstreamModelError',
+  UPSTREAM_TIMEOUT: 'upstreamTimeout',
+  SANDBOX_UNAVAILABLE: 'sandboxUnavailable',
+  PLAN_NOT_CONFIRMABLE: 'planNotConfirmable',
+  PLAN_INCOMPLETE: 'planIncomplete',
+  PLAN_GENERATION_FAILED: 'planGenerationFailed',
+  REFINE_LIMIT_REACHED: 'refineLimitReached',
 };
 
 /** Prefer i18n for known codes; otherwise use server message. */

@@ -18,15 +18,19 @@ export {
 export { ApiError, ERROR_CODE_I18N_KEYS, parseErrorBody } from './errors';
 export { userMessageFromApiError } from './format-error';
 export {
+  abandonPlan,
   clarifyGoal,
   confirmPlan,
   createGoal,
+  finishDiagnostic,
   getDiagnostic,
   getGoal,
   getPlan,
   listGoals,
-  revisePlan,
+  refinePlan,
+  retryPlan,
   submitDiagnosticAnswer,
+  updatePlan,
 } from './goals';
 export {
   getBadges,
@@ -46,6 +50,7 @@ export {
   getPractice,
   getPracticeRun,
   listMyPractices,
+  listPracticeSnapshots,
   pollPracticeRunUntilTerminal,
   putPracticeCode,
   submitPracticeRun,

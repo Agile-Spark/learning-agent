@@ -20,6 +20,7 @@ from app.api.v1.schemas import (
     ProfileChatUsage,
     ProfileConfirmRequest,
     ProfileConfirmResponse,
+    ProfileRegenerateRequest,
     ProfileRegenerateResponse,
     ProfileResponse,
     ProfileRolePutRequest,
@@ -225,16 +226,19 @@ def post_me_profile_confirm(
     responses=PROFILE_ERROR_RESPONSES,
     summary="Regenerate profile summary",
     description=(
-        "Resets chat history and writes a placeholder summary. "
-        "Without a role → 422 ROLE_REQUIRED. Completes synchronously with a "
-        "job_id placeholder for future async workers."
+        "Rewrites the profile summary only. Locale follows the request. "
+        "Without a role → 422 ROLE_REQUIRED. Missing locale → 400. "
+        "Model failure does not change the profile."
     ),
 )
 def post_me_profile_regenerate(
+    body: ProfileRegenerateRequest | None = None,
     principal: Principal = Depends(require_user),
     service: ProfileService = Depends(get_profile_service),
 ) -> ProfileRegenerateResponse:
-    result = service.regenerate(principal.user_id)
+    result = service.regenerate(
+        principal.user_id, locale=body.locale if body is not None else None
+    )
     return ProfileRegenerateResponse(
         profile=ProfileResponse.model_validate(
             profile_to_response_dict(result.profile)

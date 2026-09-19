@@ -20,6 +20,7 @@
 | `rules/docs-requirements-lifecycle.mdc` | 需求文档 baseline / initiatives / releases | always |
 | `rules/package-managers.mdc` | Yarn4 / uv 包管理约束 | always |
 | `rules/frontend-quality.mdc` | 前端质量约定 | 按 glob |
+| `rules/design-system.mdc` | 视觉规范，指向 `docs/baseline/interaction/DESIGN.md` | 按 glob |
 | `rules/backend-quality.mdc` | 后端质量约定 | 按 glob |
 
 ## 角色清单

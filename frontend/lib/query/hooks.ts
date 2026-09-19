@@ -2,11 +2,14 @@
 
 import { requestClassroomHelp, submitClassroomTurn } from '@/lib/api/classroom';
 import {
-  clarifyGoal,
+  abandonPlan,
   confirmPlan,
   createGoal,
-  revisePlan,
+  finishDiagnostic,
+  refinePlan,
+  retryPlan,
   submitDiagnosticAnswer,
+  updatePlan,
 } from '@/lib/api/goals';
 import {
   postLogin,
@@ -42,16 +45,17 @@ import {
   pointsQueryOptions,
   practiceQueryOptions,
   practicesListQueryOptions,
+  practiceSnapshotsQueryOptions,
   profileQueryOptions,
   projectQueryOptions,
 } from '@/lib/query/options';
 import type { ClassroomTurnRequest } from '@/lib/schemas/classroom';
 import type {
   DiagnosticAnswerRequest,
-  GoalClarifyRequest,
   GoalCreateRequest,
   PlanConfirmRequest,
-  PlanReviseRequest,
+  PlanRefineRequest,
+  PlanUpdateRequest,
 } from '@/lib/schemas/goals';
 import type { LoginRequest, RegisterRequest } from '@/lib/schemas/me';
 import type {
@@ -137,13 +141,32 @@ export function useDiagnosticQuery(goalId: string, enabled: boolean) {
   return useQuery({
     ...diagnosticQueryOptions(goalId),
     enabled: enabled && Boolean(goalId),
+    retry: false,
   });
 }
 
-export function usePlanQuery(goalId: string, enabled: boolean) {
+export function usePlanQuery(
+  goalId: string,
+  enabled: boolean,
+  pollWhileGenerating = false
+) {
   return useQuery({
     ...planQueryOptions(goalId),
     enabled: enabled && Boolean(goalId),
+    refetchInterval: (query) => {
+      if (!pollWhileGenerating) {
+        return false;
+      }
+      const phase = query.state.data?.phase;
+      if (
+        phase === 'generation_failed' ||
+        phase === 'awaiting_confirmation' ||
+        phase === 'active'
+      ) {
+        return false;
+      }
+      return 2000;
+    },
   });
 }
 
@@ -216,7 +239,7 @@ export function useProfileChatMutation() {
 export function useProfileRegenerateMutation() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: () => postProfileRegenerate(),
+    mutationFn: (locale: 'zh' | 'en') => postProfileRegenerate(locale),
     onSuccess: (res) => {
       emitRuntimeAction('profile-regenerate');
       queryClient.setQueryData(queryKeys.profile, res.profile);
@@ -247,18 +270,6 @@ export function useCreateGoalMutation() {
   });
 }
 
-export function useClarifyGoalMutation(goalId: string) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (body: GoalClarifyRequest) => clarifyGoal(goalId, body),
-    onSuccess: async (res) => {
-      emitRuntimeAction('goal-clarify');
-      queryClient.setQueryData(queryKeys.goal(goalId), res.goal);
-      await queryClient.invalidateQueries({ queryKey: queryKeys.goals });
-    },
-  });
-}
-
 export function useSubmitDiagnosticAnswerMutation(goalId: string) {
   const queryClient = useQueryClient();
   return useMutation({
@@ -266,9 +277,7 @@ export function useSubmitDiagnosticAnswerMutation(goalId: string) {
       submitDiagnosticAnswer(goalId, body),
     onSuccess: async (res) => {
       emitRuntimeAction('goal-diagnostic-answer');
-      if (res.goal_status === 'plan_ready') {
-        // DEF-T24-01: drop diagnostic first and bump goal status so the
-        // query stays disabled — never re-GET /diagnostic after completion (422).
+      if (res.goal_status !== 'diagnosing') {
         queryClient.removeQueries({
           queryKey: queryKeys.diagnostic(goalId),
         });
@@ -276,7 +285,7 @@ export function useSubmitDiagnosticAnswerMutation(goalId: string) {
           if (!prev || typeof prev !== 'object') {
             return prev;
           }
-          return { ...prev, status: 'plan_ready' as const };
+          return { ...prev, status: res.goal_status };
         });
         await invalidateGoalCaches(queryClient, goalId, {
           includeDiagnostic: false,
@@ -284,6 +293,26 @@ export function useSubmitDiagnosticAnswerMutation(goalId: string) {
         return;
       }
       await invalidateGoalCaches(queryClient, goalId);
+    },
+  });
+}
+
+export function useFinishDiagnosticMutation(goalId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => finishDiagnostic(goalId),
+    onSuccess: async (res) => {
+      emitRuntimeAction('goal-diagnostic-finish');
+      queryClient.removeQueries({ queryKey: queryKeys.diagnostic(goalId) });
+      queryClient.setQueryData(queryKeys.goal(goalId), (prev) => {
+        if (!prev || typeof prev !== 'object') {
+          return prev;
+        }
+        return { ...prev, status: res.goal_status };
+      });
+      await invalidateGoalCaches(queryClient, goalId, {
+        includeDiagnostic: false,
+      });
     },
   });
 }
@@ -302,14 +331,83 @@ export function useConfirmPlanMutation(goalId: string) {
   });
 }
 
-export function useRevisePlanMutation(goalId: string) {
+export function useUpdatePlanMutation(goalId: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (body: PlanReviseRequest = {}) => revisePlan(goalId, body),
-    onSuccess: async () => {
-      emitRuntimeAction('goal-plan-revise');
-      await invalidateGoalCaches(queryClient, goalId, {
-        includeDiagnostic: false,
+    mutationFn: (body: PlanUpdateRequest) => updatePlan(goalId, body),
+    onSuccess: async (res) => {
+      emitRuntimeAction('goal-plan-update');
+      queryClient.setQueryData(queryKeys.plan(goalId), res);
+    },
+  });
+}
+
+export function useRefinePlanMutation(goalId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: PlanRefineRequest) => refinePlan(goalId, body),
+    onSuccess: async (res) => {
+      emitRuntimeAction('goal-plan-refine');
+      if (res.updated && res.plan) {
+        queryClient.setQueryData(queryKeys.plan(goalId), res);
+      }
+    },
+  });
+}
+
+export function useAbandonPlanMutation(goalId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => abandonPlan(goalId),
+    onMutate: async () => {
+      await queryClient.cancelQueries({ queryKey: queryKeys.plan(goalId) });
+      const previous = queryClient.getQueryData(queryKeys.plan(goalId));
+      if (previous && typeof previous === 'object') {
+        queryClient.setQueryData(queryKeys.plan(goalId), {
+          ...previous,
+          phase: 'generating',
+          goal_status: 'generating',
+          plan: null,
+          confirmable: false,
+        });
+      }
+      return { previous };
+    },
+    onError: (_error, _vars, context) => {
+      if (context?.previous) {
+        queryClient.setQueryData(queryKeys.plan(goalId), context.previous);
+      }
+    },
+    onSuccess: async (res) => {
+      emitRuntimeAction('goal-plan-abandon');
+      queryClient.setQueryData(queryKeys.plan(goalId), {
+        ...res,
+        phase: 'generating' as const,
+        plan: null,
+        confirmable: false,
+      });
+      queryClient.setQueryData(queryKeys.goal(goalId), (prev) => {
+        if (!prev || typeof prev !== 'object') {
+          return prev;
+        }
+        return { ...prev, status: 'generating' as const };
+      });
+    },
+  });
+}
+
+export function useRetryPlanMutation(goalId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => retryPlan(goalId),
+    onSuccess: async (res) => {
+      emitRuntimeAction('goal-plan-retry');
+      queryClient.setQueryData(queryKeys.plan(goalId), res);
+      queryClient.setQueryData(queryKeys.goal(goalId), (prev) => {
+        if (!prev || typeof prev !== 'object') {
+          return prev;
+        }
+        return { ...prev, status: res.goal_status };
       });
     },
   });
@@ -417,6 +515,13 @@ export function usePracticeQuery(practiceId: string, enabled = true) {
   });
 }
 
+export function usePracticeSnapshotsQuery(practiceId: string, enabled = true) {
+  return useQuery({
+    ...practiceSnapshotsQueryOptions(practiceId),
+    enabled: enabled && Boolean(practiceId),
+  });
+}
+
 export function useCreatePracticeMutation() {
   const queryClient = useQueryClient();
   return useMutation({
@@ -434,7 +539,7 @@ export function usePutPracticeCodeMutation(practiceId: string) {
   return useMutation({
     mutationFn: (body: PracticeCodePutRequest) =>
       putPracticeCode(practiceId, body),
-    onSuccess: async (snapshot) => {
+    onSuccess: async (snapshot, body) => {
       emitRuntimeAction('practice-save-code');
       queryClient.setQueryData(queryKeys.practice(practiceId), (prev) => {
         if (!prev || typeof prev !== 'object') {
@@ -444,10 +549,14 @@ export function usePutPracticeCodeMutation(practiceId: string) {
           ...prev,
           latest_snapshot_id: snapshot.id,
           language: snapshot.language,
+          source: body.content,
         };
       });
       await queryClient.invalidateQueries({
         queryKey: queryKeys.practice(practiceId),
+      });
+      await queryClient.invalidateQueries({
+        queryKey: queryKeys.practiceSnapshots(practiceId),
       });
       await queryClient.invalidateQueries({ queryKey: queryKeys.practices });
     },
@@ -476,8 +585,8 @@ export function useSubmitPracticeRunMutation(practiceId: string) {
       }
       return pollPracticeRunUntilTerminal(practiceId, accepted.id, {
         signal,
-        intervalMs: 400,
-        maxAttempts: 40,
+        intervalMs: 1000,
+        maxAttempts: 60,
       });
     },
     onSuccess: () => {

@@ -229,6 +229,17 @@ class PracticeStore:
             item = self._snapshots.get(snapshot_id)
             return replace(item) if item is not None else None
 
+    def list_snapshots_for_practice(self, practice_id: str) -> list[CodeSnapshot]:
+        """All immutable snapshots for one practice, newest first."""
+        with self._lock:
+            items = [
+                replace(item)
+                for item in self._snapshots.values()
+                if item.practice_id == practice_id
+            ]
+        items.sort(key=lambda snap: (snap.created_at, snap.id), reverse=True)
+        return items
+
     def put_run(self, run: SandboxRunRecord) -> SandboxRunRecord:
         with self._lock:
             stored = replace(

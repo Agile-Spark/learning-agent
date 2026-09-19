@@ -57,6 +57,14 @@ class FakeModelGateway:
             return self._judge(request)
         if request.role == "profile_chat":
             return self._profile_chat(request)
+        if request.role == "diagnostic_followup":
+            return self._diagnostic_followup(request)
+        if request.role == "syllabus_generate":
+            return self._syllabus_generate(request)
+        if request.role == "syllabus_optimize":
+            return self._syllabus_optimize(request)
+        if request.role == "profile_summary":
+            return self._profile_summary(request)
         raise ValueError(f"unsupported model role: {request.role}")
 
     def _profile_chat(self, request: ModelRequest) -> ModelResponse:
@@ -209,15 +217,123 @@ class FakeModelGateway:
         structured = {
             "assistant_message": message,
             "content_format": "text/plain",
+            "grounded_node_id": str(script.get("node_id") or ""),
             "committed_intensity": committed.get("intensity"),
             "committed_dial": committed.get("dial"),
             "committed_proposed_transition": committed.get("proposed_transition"),
         }
         return ModelResponse(
             structured=structured,
-            prompt_ref=PromptRef(id="teaching_reply", version="0.3.0"),
+            prompt_ref=PromptRef(id="teaching_reply", version="0.4.0"),
             usage=TokenUsage(0, 0, 0),
             raw_model_ref="fake://teaching_reply",
+        )
+
+    def _diagnostic_followup(self, request: ModelRequest) -> ModelResponse:
+        trusted = request.context.get("trusted") or {}
+        ordinal = int(trusted.get("followup_ordinal") or 1)
+        question = f"关于你刚才说的内容，第{ordinal}个想先确认的具体例子是什么？"
+        return ModelResponse(
+            structured={
+                "schema_version": "DiagnosticFollowupV1",
+                "question": question,
+            },
+            prompt_ref=PromptRef(id="diagnostic_followup", version="0.1.0"),
+            usage=TokenUsage(0, 0, 0),
+            raw_model_ref="fake://diagnostic_followup",
+        )
+
+    def _syllabus_generate(self, request: ModelRequest) -> ModelResponse:
+        turns = ((request.context.get("untrusted") or {}).get("turns")) or []
+        blob = " ".join(
+            str(t.get("answer") or "") for t in turns if isinstance(t, dict)
+        )
+        if "NO_TOPIC" in blob:
+            structured: dict[str, Any] = {
+                "schema_version": "SyllabusDraftV1",
+                "unable_to_draft": True,
+                "reason_code": "no_learning_topic",
+            }
+        else:
+            topic = blob.strip()[:24] or "学习主题"
+            script = (
+                f"这一节围绕「{topic}」讲解核心概念，并用一个可以动手改的小例子"
+                "说明输入、输出和你如何判断结果对不对。"
+            )
+            structured = {
+                "schema_version": "SyllabusDraftV1",
+                "title": "个人学习课纲",
+                "nodes": [
+                    {
+                        "node_id": "n1",
+                        "order": 1,
+                        "title": "从例子开始",
+                        "lesson_script": script,
+                    }
+                ],
+                "completion_project": "独立完成一个小练习，并写下你如何验证结果是否正确。",
+            }
+        return ModelResponse(
+            structured=structured,
+            prompt_ref=PromptRef(id="syllabus_generate", version="0.1.0"),
+            usage=TokenUsage(0, 0, 0),
+            raw_model_ref="fake://syllabus_generate",
+        )
+
+    def _syllabus_optimize(self, request: ModelRequest) -> ModelResponse:
+        message = str((request.context.get("untrusted") or {}).get("message") or "")
+        current = (request.context.get("untrusted") or {}).get("current_draft") or {}
+        if "改标题" in message and isinstance(current, dict) and current.get("nodes"):
+            draft = {
+                "schema_version": "SyllabusDraftV1",
+                "title": "改后的课纲",
+                "nodes": current.get("nodes"),
+                "completion_project": current.get("completion_project"),
+            }
+            structured = {
+                "schema_version": "SyllabusOptimizeV1",
+                "updated": True,
+                "assistant_message": "",
+                "draft": draft,
+            }
+        else:
+            structured = {
+                "schema_version": "SyllabusOptimizeV1",
+                "updated": False,
+                "assistant_message": "这次没有修改课纲预览。",
+                "draft": None,
+            }
+        return ModelResponse(
+            structured=structured,
+            prompt_ref=PromptRef(id="syllabus_optimize", version="0.1.0"),
+            usage=TokenUsage(0, 0, 0),
+            raw_model_ref="fake://syllabus_optimize",
+        )
+
+    def _profile_summary(self, request: ModelRequest) -> ModelResponse:
+        trusted = request.context.get("trusted") or {}
+        locale = str(trusted.get("locale") or "zh")
+        profile = (request.context.get("untrusted") or {}).get("profile") or {}
+        role = str(profile.get("role") or "learner")
+        if locale == "en":
+            summary = (
+                f"The learner role on file is {role}. "
+                "This summary only restates facts already stored in the profile."
+            )
+        else:
+            summary = (
+                f"画像里已选择的角色是{role}。"
+                "这段摘要只转述画像里已经有的事实，不新增技能，也不表示已经掌握。"
+            )
+        return ModelResponse(
+            structured={
+                "schema_version": "ProfileSummaryV1",
+                "summary": summary,
+                "locale": locale,
+            },
+            prompt_ref=PromptRef(id="profile_summary", version="0.1.0"),
+            usage=TokenUsage(0, 0, 0),
+            raw_model_ref="fake://profile_summary",
         )
 
 

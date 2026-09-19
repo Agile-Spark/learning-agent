@@ -20,52 +20,35 @@ async function sendTurn(page: Page, text: string) {
   await expect(input).toHaveValue('');
 }
 
-async function answerClarify(page: Page) {
-  for (let step = 0; step < 6; step += 1) {
-    if (await page.getByRole('heading', { name: '能力诊断' }).isVisible()) {
-      return;
-    }
-    const start = page.getByRole('button', { name: '开始诊断' });
-    if (await start.isVisible()) {
-      await start.click({ force: true }).catch(() => undefined);
-      await expect(page.getByRole('heading', { name: '能力诊断' })).toBeVisible();
-      return;
-    }
-    await page.locator('#clarify-answer').fill('LLM prompt');
-    await Promise.all([
-      page.waitForResponse(
-        (response) =>
-          response.url().includes('/clarify') &&
-          response.request().method() === 'POST'
-      ),
-      page.getByRole('button', { name: '提交回答' }).click(),
-    ]);
-  }
-  throw new Error('clarify did not reach diagnostic');
-}
-
 async function answerDiagnostic(page: Page) {
-  const confirm = page.getByRole('button', { name: '确认计划' });
+  const confirm = page.getByRole('button', { name: '确认保存' });
   const submit = page.getByRole('button', { name: '提交答案' });
+  const finish = page.getByRole('button', { name: '结束并生成' });
   for (let step = 0; step < 8; step += 1) {
-    await expect(confirm.or(submit)).toBeVisible();
     if (await confirm.isVisible()) {
       return;
     }
-    const radio = page.getByRole('radio').first();
-    if (await radio.isVisible()) {
-      await radio.check();
-    } else {
-      await page.locator('#diag-short').fill('先检查 schema 校验与截断。');
+    const answer = page.locator('#diag-answer');
+    if (await answer.isVisible()) {
+      await answer.fill('想学习 HTTP API，会写一点 Python。');
+      await Promise.all([
+        page.waitForResponse(
+          (response) =>
+            response.url().includes('/diagnostic/answers') &&
+            response.request().method() === 'POST'
+        ),
+        submit.click(),
+      ]);
+      continue;
     }
-    await Promise.all([
-      page.waitForResponse(
-        (response) =>
-          response.url().includes('/diagnostic/answers') ||
-          response.url().includes('/plan')
-      ),
-      submit.click(),
-    ]);
+    if (await finish.isVisible()) {
+      await Promise.all([
+        page.waitForResponse((response) =>
+          response.url().includes('/diagnostic/finish')
+        ),
+        finish.click(),
+      ]);
+    }
   }
   throw new Error('diagnostic did not reach plan confirm');
 }
@@ -107,9 +90,8 @@ test('product main path', async ({ page }) => {
   await page.getByRole('link', { name: '学习目标', exact: true }).click();
   await page.locator('#goal-raw-text').fill('Learn LLM API calls');
   await page.getByRole('button', { name: '创建学习目标' }).click();
-  await answerClarify(page);
   await answerDiagnostic(page);
-  await page.getByRole('button', { name: '确认计划' }).click();
+  await page.getByRole('button', { name: '确认保存' }).click();
   await expect(page.getByRole('link', { name: '进入课堂' })).toBeVisible();
   await expect(page.getByText('学习进度')).toBeVisible();
   await expect(page.getByText('掌握度')).toHaveCount(0);

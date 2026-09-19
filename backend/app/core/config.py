@@ -115,7 +115,7 @@ class Settings(BaseSettings):
 
     # --- Sandbox / Job (T6.1) ---
     # Prefer SANDBOX_BACKEND; SANDBOX_PROVIDER kept as alias for 云舟 specs.
-    sandbox_backend: str = "mock"
+    sandbox_backend: str = "e2b"
     sandbox_provider: str | None = None
     e2b_api_key: str | None = None
     e2b_api_base_url: str = "https://api.e2b.app"
@@ -132,6 +132,12 @@ class Settings(BaseSettings):
     sandbox_quota_user_runs_per_day: int = Field(default=50, ge=1, le=100_000)
     sandbox_quota_global_runs_per_day: int = Field(default=500, ge=1, le=1_000_000)
     sandbox_quota_user_concurrent: int = Field(default=2, ge=1, le=100)
+
+    # MVP-5.4 product caps (opening does not consume the follow-up cap).
+    diagnostic_followup_max: int = Field(default=5, ge=1, le=20)
+    outline_optimize_max_rounds: int = Field(default=5, ge=1, le=20)
+    # None → True when APP_ENV=test so unit tests observe generation without a worker.
+    plan_generate_inline: bool | None = None
 
     # --- Data rights (T8.1) ---
     # Authenticated download TTL (architecture ≤15m). No long-lived token in URL.
@@ -175,8 +181,12 @@ class Settings(BaseSettings):
             self.persistence_strict = self.app_env == "local"
         # Resolve inline worker default: mock → sync drain; e2b → external worker.
         if self.sandbox_inline_worker is None:
-            backend = (self.sandbox_backend or self.sandbox_provider or "mock").lower()
+            backend = (self.sandbox_backend or self.sandbox_provider or "e2b").lower()
             self.sandbox_inline_worker = backend in {"", "mock"}
+        if self.plan_generate_inline is None:
+            # Tests drain inside the request. Local/dev leave the job queued and
+            # the API lifespan pump consumes it; production uses the worker.
+            self.plan_generate_inline = self.app_env == "test"
 
         # MODEL_GATEWAY_MODE: unset → test=fake; else live (local default).
         if self.model_gateway_mode is None:
@@ -235,7 +245,7 @@ class Settings(BaseSettings):
 
     @property
     def effective_sandbox_backend(self) -> str:
-        return (self.sandbox_backend or self.sandbox_provider or "mock").strip().lower()
+        return (self.sandbox_backend or self.sandbox_provider or "e2b").strip().lower()
 
     @property
     def use_inline_sandbox_worker(self) -> bool:

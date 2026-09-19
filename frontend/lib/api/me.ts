@@ -1,5 +1,7 @@
 import { z } from 'zod';
 import { apiFetch, type ApiFetchOptions } from '@/lib/api/client';
+import { ApiError } from '@/lib/api/errors';
+import { containsMockProfileSummary } from '@/lib/profile-display';
 import {
   type BadgesResponse,
   badgesResponseSchema,
@@ -110,16 +112,26 @@ export async function postProfileChatTurn(
 }
 
 export async function postProfileRegenerate(
+  locale: 'zh' | 'en',
   options: ApiFetchOptions = {}
 ): Promise<ProfileRegenerateResponse> {
-  return apiFetch(
+  const response = await apiFetch(
     `${BASE}/me/profile/regenerate`,
     profileRegenerateResponseSchema,
     {
       ...options,
       method: 'POST',
+      body: { locale },
     }
   );
+  const summary = response.profile.profile_json?.summary;
+  if (containsMockProfileSummary(summary)) {
+    throw new ApiError('UPSTREAM_MODEL_ERROR', {
+      status: 502,
+      code: 'UPSTREAM_MODEL_ERROR',
+    });
+  }
+  return response;
 }
 
 /** POST /me/profile/confirm — merge pending draft (N-02). */

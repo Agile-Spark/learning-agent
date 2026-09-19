@@ -6,6 +6,8 @@ export const goalStatusSchema = z.enum([
   'draft',
   'clarifying',
   'diagnosing',
+  'generating',
+  'generation_failed',
   'plan_ready',
   'awaiting_confirmation',
   'active',
@@ -62,67 +64,48 @@ export const goalClarifyResponseSchema = z.object({
 
 export type GoalClarifyResponse = z.infer<typeof goalClarifyResponseSchema>;
 
-export const diagnosticItemOptionSchema = z.object({
-  id: z.string(),
-  label: z.string(),
-});
+/** One follow-up the server actually returned. Empty text is not a question. */
+export const diagnosticQuestionSchema = z
+  .object({
+    question_id: z.string().min(1),
+    question: z.string().optional(),
+    stem: z.string().optional(),
+  })
+  .transform((item) => ({
+    question_id: item.question_id,
+    question: (item.question ?? item.stem ?? '').trim(),
+  }));
 
-export const diagnosticItemPublicSchema = z.object({
-  question_id: z.string(),
-  order: z.number().int(),
-  skill_theme: z.string(),
-  item_type: z.string(),
-  stem: z.string(),
-  options: z.array(diagnosticItemOptionSchema).nullable().optional(),
-  estimated_seconds: z.number().int().positive(),
-});
+export type DiagnosticQuestion = z.infer<typeof diagnosticQuestionSchema>;
 
-export type DiagnosticItemPublic = z.infer<typeof diagnosticItemPublicSchema>;
+export function followupQuestionText(
+  item: { question?: string | null } | null | undefined
+): string | null {
+  const text = item?.question?.trim() ?? '';
+  return text.length > 0 ? text : null;
+}
 
-export const diagnosticThemeHintSchema = z.object({
-  theme: z.string(),
-  level_hint: z.string(),
-  evidence_question_ids: z.array(z.string()).default([]),
-});
-
-export const capabilitySummarySchema = z.object({
-  schema_version: z.number().int().optional().default(1),
-  bank_ref: z.string().optional().default('diagnostic_bank_v0_mock'),
-  themes: z.array(diagnosticThemeHintSchema).default([]),
-  narrative: z.string(),
-  path_hint: z.string().nullable().optional(),
-  confidence: z.number().min(0).max(1).optional().default(0.6),
-  disclaimer: z.string(),
-});
-
-export type CapabilitySummary = z.infer<typeof capabilitySummarySchema>;
-
-export const misconceptionCandidateSchema = z.object({
-  id: z.string(),
-  label: z.string(),
-  theme: z.string(),
-  source_question_id: z.string(),
-  status: z.string().optional().default('candidate'),
-});
-
-export const diagnosticProgressSchema = z.object({
-  answered_ids: z.array(z.string()).default([]),
-});
-
-export const diagnosticSessionResponseSchema = z.object({
-  goal_id: z.string(),
-  goal_status: goalStatusSchema,
-  bank_ref: z.string().optional().default('diagnostic_bank_v0_mock'),
-  bank_version: z.string().optional().default('0.1.0'),
-  session_status: z.string(),
-  answered_count: z.number().int().nonnegative(),
-  required_question_count: z.number().int().positive().optional().default(4),
-  current_item: diagnosticItemPublicSchema.nullable().optional(),
-  progress: diagnosticProgressSchema.optional().default({ answered_ids: [] }),
-  capability_summary: capabilitySummarySchema.nullable().optional(),
-  misconceptions_candidates: z.array(misconceptionCandidateSchema).default([]),
-  request_id: z.string(),
-});
+export const diagnosticSessionResponseSchema = z
+  .object({
+    goal_id: z.string(),
+    goal_status: goalStatusSchema,
+    answered_count: z.number().int().nonnegative(),
+    followup_limit: z.number().int().nonnegative().optional(),
+    answer_limit: z.number().int().positive().optional(),
+    current_question: diagnosticQuestionSchema.nullable().optional(),
+    /** FastAPI diagnostic payload. `stem` is the question text. */
+    current_item: diagnosticQuestionSchema.nullable().optional(),
+    request_id: z.string().optional().default(''),
+  })
+  .transform((value) => ({
+    goal_id: value.goal_id,
+    goal_status: value.goal_status,
+    answered_count: value.answered_count,
+    followup_limit: value.followup_limit,
+    answer_limit: value.answer_limit,
+    current_question: value.current_question ?? value.current_item ?? null,
+    request_id: value.request_id,
+  }));
 
 export type DiagnosticSessionResponse = z.infer<
   typeof diagnosticSessionResponseSchema
@@ -130,106 +113,175 @@ export type DiagnosticSessionResponse = z.infer<
 
 export const diagnosticAnswerPayloadSchema = z.object({
   kind: z.string(),
-  option_id: z.string().nullable().optional(),
   text: z.string().max(2000).nullable().optional(),
 });
 
 export const diagnosticAnswerRequestSchema = z.object({
   question_id: z.string(),
   answer: diagnosticAnswerPayloadSchema,
-  client_answer_id: z.string().nullable().optional(),
 });
 
 export type DiagnosticAnswerRequest = z.infer<
   typeof diagnosticAnswerRequestSchema
 >;
 
-export const answerResultSchema = z.object({
-  verdict: z.string(),
-  score: z.number(),
-  misconception_ids: z.array(z.string()).default([]),
-  feedback_short: z.string().optional().default(''),
-});
-
-export const diagnosticAnswerResponseSchema = z.object({
-  goal_id: z.string(),
-  goal_status: goalStatusSchema,
-  bank_ref: z.string().optional().default('diagnostic_bank_v0_mock'),
-  question_id: z.string(),
-  result: answerResultSchema,
-  answered_count: z.number().int().nonnegative(),
-  required_question_count: z.number().int().positive().optional().default(4),
-  session_status: z.string(),
-  next_item: diagnosticItemPublicSchema.nullable().optional(),
-  capability_summary: capabilitySummarySchema.nullable().optional(),
-  misconceptions_candidates: z.array(misconceptionCandidateSchema).default([]),
-  request_id: z.string(),
-});
+export const diagnosticAnswerResponseSchema = z
+  .object({
+    goal_id: z.string(),
+    goal_status: goalStatusSchema,
+    question_id: z.string().optional(),
+    answered_count: z.number().int().nonnegative(),
+    counted: z.boolean().optional(),
+    current_question: diagnosticQuestionSchema.nullable().optional(),
+    next_question: diagnosticQuestionSchema.nullable().optional(),
+    /** FastAPI answer payload. */
+    next_item: diagnosticQuestionSchema.nullable().optional(),
+    request_id: z.string().optional().default(''),
+  })
+  .transform((value) => ({
+    goal_id: value.goal_id,
+    goal_status: value.goal_status,
+    question_id: value.question_id,
+    answered_count: value.answered_count,
+    counted: value.counted,
+    current_question:
+      value.current_question ?? value.next_question ?? value.next_item ?? null,
+    next_question: value.next_question ?? value.next_item ?? null,
+    request_id: value.request_id,
+  }));
 
 export type DiagnosticAnswerResponse = z.infer<
   typeof diagnosticAnswerResponseSchema
 >;
 
-export const planNodeSchema = z.object({
-  node_id: z.string(),
-  order: z.number().int().positive(),
-  title: z.string(),
-  prereqs: z.array(z.string()).default([]),
-  skipped: z.boolean().optional().default(false),
-  skip_reason: z.string().nullable().optional(),
-});
+export function questionAfterAnswer(
+  response: DiagnosticAnswerResponse
+): DiagnosticQuestion | null {
+  if (followupQuestionText(response.current_question)) {
+    return response.current_question ?? null;
+  }
+  if (followupQuestionText(response.next_question)) {
+    return response.next_question ?? null;
+  }
+  return null;
+}
 
-export type PlanNode = z.infer<typeof planNodeSchema>;
-
-export const planPathSchema = z.object({
-  node_count: z.number().int().positive(),
-  nodes: z.array(planNodeSchema).min(1),
-});
-
-export const diagnosticAdvisorySchema = z.object({
-  source: z.string().optional().default('diagnostic_json'),
-  bank_ref: z.string().optional().default('diagnostic_bank_v0_mock'),
-  capability_summary: z
-    .union([capabilitySummarySchema, z.record(z.string(), z.unknown())])
-    .nullable()
-    .optional(),
-  misconceptions_candidates: z.array(misconceptionCandidateSchema).default([]),
-  used_for_routing: z.boolean().optional().default(false),
-});
-
-export const planDocumentSchema = z.object({
-  schema_version: z.number().int().optional().default(1),
-  catalog_ref: z.string().optional().default('course_catalog_v0_mock'),
-  catalog_version: z.string().optional().default('0.1.0'),
-  course_version_id: z.string().min(1),
-  course_slug: z.string(),
-  course_title: z.string(),
-  locked: z.boolean().optional().default(false),
-  revision_status: z.string().optional().default('current'),
-  path: planPathSchema,
-  explanation: z.string(),
-  disclaimer: z.string(),
-  diagnostic_advisory: diagnosticAdvisorySchema,
-  schedule_hint: z.string().optional().default(''),
-  generated_at: z.string().nullable().optional(),
-});
-
-export type PlanDocument = z.infer<typeof planDocumentSchema>;
-
-export const planPreviewResponseSchema = z.object({
+const diagnosticFinishShape = z.object({
   goal_id: z.string(),
   goal_status: goalStatusSchema,
-  course_version_id: z.string().nullable().optional(),
-  plan: planDocumentSchema,
-  can_confirm: z.boolean(),
-  request_id: z.string(),
+  request_id: z.string().optional().default(''),
 });
+
+/**
+ * `POST /diagnostic/finish` is declared as GoalResponse (`id` / `status`).
+ * Older callers may still send `goal_id` / `goal_status`.
+ */
+export const diagnosticFinishResponseSchema = z.union([
+  diagnosticFinishShape,
+  goalResponseSchema.transform((goal) => ({
+    goal_id: goal.id,
+    goal_status: goal.status,
+    request_id: '',
+  })),
+]);
+
+export type DiagnosticFinishResponse = z.infer<
+  typeof diagnosticFinishResponseSchema
+>;
+
+export const syllabusNodeSchema = z.object({
+  node_id: z.string().min(1).max(32),
+  order: z.number().int().positive(),
+  title: z.string(),
+  lesson_script: z.string(),
+});
+
+export type SyllabusNode = z.infer<typeof syllabusNodeSchema>;
+
+/** One draft: ordered path, each lesson script, completion project. */
+export const syllabusDraftSchema = z.object({
+  schema_version: z.string().optional(),
+  title: z.string(),
+  nodes: z.array(syllabusNodeSchema),
+  completion_project: z.string(),
+});
+
+export type SyllabusDraft = z.infer<typeof syllabusDraftSchema>;
+
+export type PlanDocument = SyllabusDraft;
+export const planDocumentSchema = syllabusDraftSchema;
+
+export const planPhaseSchema = z.enum([
+  'generating',
+  'generation_failed',
+  'awaiting_confirmation',
+  'active',
+]);
+
+export type PlanPhase = z.infer<typeof planPhaseSchema>;
+
+const planViewRawSchema = z.object({
+  goal_id: z.string(),
+  goal_status: goalStatusSchema,
+  phase: planPhaseSchema.optional(),
+  plan: syllabusDraftSchema.nullable().optional(),
+  confirmable: z.boolean().optional(),
+  can_confirm: z.boolean().optional(),
+  error_code: z.string().nullable().optional(),
+  refine_round: z.number().int().nonnegative().optional(),
+  refine_rounds: z.number().int().nonnegative().optional(),
+  refine_limit: z.number().int().positive().optional(),
+  request_id: z.string().optional().default(''),
+  course_version_id: z.string().nullable().optional(),
+});
+
+type PlanViewRaw = z.infer<typeof planViewRawSchema>;
+
+function derivePlanPhase(raw: PlanViewRaw): PlanPhase | null {
+  if (raw.phase) {
+    return raw.phase;
+  }
+  if (
+    raw.goal_status === 'generating' ||
+    raw.goal_status === 'generation_failed' ||
+    raw.goal_status === 'awaiting_confirmation' ||
+    raw.goal_status === 'active'
+  ) {
+    return raw.goal_status;
+  }
+  return null;
+}
+
+function normalizePlanView(raw: PlanViewRaw) {
+  const phase = derivePlanPhase(raw);
+  if (!phase) {
+    throw new Error('PLAN_PHASE_UNKNOWN');
+  }
+  const hideDraft = phase === 'generating' || phase === 'generation_failed';
+  return {
+    goal_id: raw.goal_id,
+    goal_status: raw.goal_status,
+    phase,
+    plan: hideDraft ? null : (raw.plan ?? null),
+    confirmable:
+      phase === 'awaiting_confirmation'
+        ? (raw.confirmable ?? raw.can_confirm ?? false)
+        : false,
+    error_code: raw.error_code ?? null,
+    refine_round: raw.refine_round ?? raw.refine_rounds ?? 0,
+    refine_limit: raw.refine_limit ?? 5,
+    request_id: raw.request_id,
+    course_version_id: raw.course_version_id ?? null,
+  };
+}
+
+export const planPreviewResponseSchema =
+  planViewRawSchema.transform(normalizePlanView);
 
 export type PlanPreviewResponse = z.infer<typeof planPreviewResponseSchema>;
 
 export const planConfirmRequestSchema = z.object({
-  course_version_id: z.string().min(1),
-  client_confirm_id: z.string().nullable().optional(),
+  course_version_id: z.string().nullable().optional(),
 });
 
 export type PlanConfirmRequest = z.infer<typeof planConfirmRequestSchema>;
@@ -237,45 +289,127 @@ export type PlanConfirmRequest = z.infer<typeof planConfirmRequestSchema>;
 export const planConfirmResponseSchema = z.object({
   goal_id: z.string(),
   goal_status: goalStatusSchema,
-  course_version_id: z.string().min(1),
-  plan: planDocumentSchema,
+  course_version_id: z.string().nullable().optional(),
+  plan: syllabusDraftSchema.nullable().optional(),
   classroom_thread_id: z.string().nullable().optional(),
-  request_id: z.string(),
+  request_id: z.string().optional().default(''),
 });
 
 export type PlanConfirmResponse = z.infer<typeof planConfirmResponseSchema>;
 
-export const planReviseRequestSchema = z.object({
-  reason: z.string().max(200).nullable().optional(),
+export const planUpdateRequestSchema = syllabusDraftSchema;
+
+export type PlanUpdateRequest = z.infer<typeof planUpdateRequestSchema>;
+
+export const planRefineRequestSchema = z.object({
+  message: z.string().min(1).max(4000),
 });
 
-export type PlanReviseRequest = z.infer<typeof planReviseRequestSchema>;
+export type PlanRefineRequest = z.infer<typeof planRefineRequestSchema>;
 
-export const planReviseResponseSchema = z.object({
-  goal_id: z.string(),
-  goal_status: goalStatusSchema,
-  course_version_id: z.string().nullable().optional(),
-  plan: planDocumentSchema,
-  can_confirm: z.boolean().optional().default(false),
-  request_id: z.string(),
-});
+export const planRefineResponseSchema = planViewRawSchema
+  .extend({
+    updated: z.boolean().optional().default(false),
+    assistant_message: z.string().optional().default(''),
+  })
+  .transform((raw) => ({
+    ...normalizePlanView(raw),
+    updated: raw.updated ?? false,
+    assistant_message: raw.assistant_message ?? '',
+  }));
 
-export type PlanReviseResponse = z.infer<typeof planReviseResponseSchema>;
+export type PlanRefineResponse = z.infer<typeof planRefineResponseSchema>;
 
-/** UI phase derived from goal.status for rendering. */
+export function syllabusIsComplete(
+  draft: SyllabusDraft | null | undefined
+): boolean {
+  if (!draft) {
+    return false;
+  }
+  if (draft.nodes.length < 1) {
+    return false;
+  }
+  if (
+    draft.nodes.some((node) => !node.title.trim() || !node.lesson_script.trim())
+  ) {
+    return false;
+  }
+  return draft.completion_project.trim().length > 0;
+}
+
+/** Confirm page only when the server says this draft is still confirmable. */
+export function canShowConfirmPage(view: {
+  phase: PlanPhase;
+  plan: SyllabusDraft | null;
+}): boolean {
+  return view.phase === 'awaiting_confirmation' && view.plan != null;
+}
+
+export function reindexNodes(nodes: SyllabusNode[]): SyllabusNode[] {
+  return nodes.map((node, index) => ({ ...node, order: index + 1 }));
+}
+
+export function nextNodeId(nodes: SyllabusNode[]): string {
+  const used = new Set(nodes.map((node) => node.node_id));
+  for (let index = 1; index <= 32; index += 1) {
+    const id = `n${index}`;
+    if (!used.has(id)) {
+      return id;
+    }
+  }
+  return `n${Date.now().toString(36).slice(-6)}`;
+}
+
+export function syllabusFromUnknown(value: unknown): SyllabusDraft | null {
+  const direct = syllabusDraftSchema.safeParse(value);
+  if (direct.success) {
+    return direct.data;
+  }
+  if (value && typeof value === 'object' && 'plan' in value) {
+    const nested = syllabusDraftSchema.safeParse(
+      (value as { plan?: unknown }).plan
+    );
+    if (nested.success) {
+      return nested.data;
+    }
+  }
+  return null;
+}
+
+export function lessonScriptForNode(
+  draft: SyllabusDraft | null | undefined,
+  nodeId: string | null | undefined
+): { title: string; lesson_script: string } | null {
+  if (!draft || !nodeId) {
+    return null;
+  }
+  const node = draft.nodes.find((item) => item.node_id === nodeId);
+  const script = node?.lesson_script.trim() ?? '';
+  if (!node || !script) {
+    return null;
+  }
+  return { title: node.title, lesson_script: script };
+}
+
+/** UI phase derived from goal.status. Clarifying and plan_ready are not confirmable. */
 export type GoalUiPhase =
-  'clarify' | 'diagnostic' | 'plan' | 'active' | 'other';
+  | 'diagnostic'
+  | 'generating'
+  | 'generation_failed'
+  | 'confirm'
+  | 'active'
+  | 'other';
 
 export function goalUiPhase(status: GoalStatus): GoalUiPhase {
   switch (status) {
-    case 'draft':
-    case 'clarifying':
-      return 'clarify';
     case 'diagnosing':
       return 'diagnostic';
-    case 'plan_ready':
+    case 'generating':
+      return 'generating';
+    case 'generation_failed':
+      return 'generation_failed';
     case 'awaiting_confirmation':
-      return 'plan';
+      return 'confirm';
     case 'active':
       return 'active';
     default:

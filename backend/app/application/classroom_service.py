@@ -295,10 +295,19 @@ class ClassroomService:
             )
         ensure_owner(goal.owner_user_id, principal)
 
-        if goal.status != GoalStatus.active or not goal.course_version_id:
+        from app.domain.classroom.personal_script import (
+            excerpt_for_node,
+            first_node_id,
+            locked_personal_draft,
+        )
+
+        personal = locked_personal_draft(goal)
+        if goal.status != GoalStatus.active or (
+            personal is None and not goal.course_version_id
+        ):
             raise AppError(
                 code="GOAL_NOT_CONFIRMED",
-                message="Goal must be active with a locked course_version_id",
+                message="Goal must be active with a locked plan",
                 status_code=422,
                 details={
                     "goal_status": goal.status.value
@@ -308,27 +317,41 @@ class ClassroomService:
                 },
             )
 
-        version = resolve_published_curriculum_version(
-            goal.course_version_id,
-            store=self._curriculum,
-        )
-        if version is None:
-            raise AppError(
-                code="NOT_FOUND",
-                message="Published course version not found",
-                status_code=404,
-                details={"course_version_id": goal.course_version_id},
+        if personal is not None:
+            node_id = first_node_id(personal)
+            excerpt = excerpt_for_node(personal, node_id)
+            l0 = excerpt.levels.get("L0") or ""
+            course_version_id = goal.course_version_id or f"personal:{goal.id}"
+        else:
+            version = resolve_published_curriculum_version(
+                goal.course_version_id or "",
+                store=self._curriculum,
             )
+            if version is None:
+                raise AppError(
+                    code="NOT_FOUND",
+                    message="Published course version not found",
+                    status_code=404,
+                    details={"course_version_id": goal.course_version_id},
+                )
+            node_id = select_first_node_id(version, plan_json=goal.plan_json)
+            excerpt = self._script_excerpt(version, node_id)
+            l0 = excerpt.levels.get("L0") or ""
+            course_version_id = goal.course_version_id or ""
+            if not l0:
+                raise AppError(
+                    code="CURRICULUM_SCRIPT_MISSING",
+                    message="Current node is missing script level L0",
+                    status_code=422,
+                    details={"node_id": node_id, "course_version_id": version.id},
+                )
 
-        node_id = select_first_node_id(version, plan_json=goal.plan_json)
-        excerpt = self._script_excerpt(version, node_id)
-        l0 = excerpt.levels.get("L0")
         if not l0:
             raise AppError(
                 code="CURRICULUM_SCRIPT_MISSING",
-                message="Current node is missing script level L0",
+                message="Current node is missing a lesson script",
                 status_code=422,
-                details={"node_id": node_id, "course_version_id": version.id},
+                details={"node_id": node_id},
             )
 
         now = utc_now()
@@ -337,7 +360,7 @@ class ClassroomService:
         graph_state = GraphStateV1(
             thread_id=thread_id,
             goal_id=goal.id,
-            course_version_id=goal.course_version_id,
+            course_version_id=course_version_id,
             phase=ClassroomPhase.TEACHING,
             current_node_id=node_id,
             dial=0.5,
@@ -357,7 +380,7 @@ class ClassroomService:
             id=thread_id,
             goal_id=goal.id,
             owner_user_id=goal.owner_user_id,
-            course_version_id=goal.course_version_id,
+            course_version_id=course_version_id,
             phase=ClassroomPhase.TEACHING,
             current_node_id=node_id,
             checkpoint_ref=checkpoint_id,
@@ -663,18 +686,31 @@ class ClassroomService:
         )
 
         try:
-            version = resolve_published_curriculum_version(
-                thread.course_version_id,
-                store=self._curriculum,
+            from app.domain.classroom.personal_script import (
+                decision_violates_node,
+                excerpt_for_node,
+                locked_personal_draft,
             )
-            if version is None:
-                raise AppError(
-                    code="NOT_FOUND",
-                    message="Published course version not found",
-                    status_code=404,
-                    details={"course_version_id": thread.course_version_id},
+
+            goal_for_turn = self._goals.get(thread.goal_id)
+            personal = (
+                locked_personal_draft(goal_for_turn) if goal_for_turn is not None else None
+            )
+            if personal is not None:
+                excerpt = excerpt_for_node(personal, thread.current_node_id)
+            else:
+                version = resolve_published_curriculum_version(
+                    thread.course_version_id,
+                    store=self._curriculum,
                 )
-            excerpt = self._script_excerpt(version, thread.current_node_id)
+                if version is None:
+                    raise AppError(
+                        code="NOT_FOUND",
+                        message="Published course version not found",
+                        status_code=404,
+                        details={"course_version_id": thread.course_version_id},
+                    )
+                excerpt = self._script_excerpt(version, thread.current_node_id)
             graph_state = self._graph_state_for_thread(thread)
 
             now = utc_now()
@@ -708,6 +744,29 @@ class ClassroomService:
             )
 
             dial_snap = DialSnapshot.from_mapping(graph_state.to_dict())
+            if personal is not None and decision_violates_node(
+                list(decision.reason_codes), decision.proposed_transition
+            ):
+                raise AppError(
+                    code="MODEL_OUTPUT_REJECTED",
+                    message="Teaching decision cannot skip or mark mastery",
+                    status_code=502,
+                    details={"reason": "forbidden_transition"},
+                )
+            if personal is not None:
+                decision = DecideResult(
+                    decision_id=decision.decision_id,
+                    action=decision.action,
+                    script_level=decision.script_level,
+                    intensity=decision.intensity,
+                    dial=decision.dial,
+                    reason_codes=list(decision.reason_codes),
+                    proposed_transition=None,
+                    assessment_needed=False,
+                    prompt_ref=decision.prompt_ref,
+                    usage=decision.usage,
+                    raw_model_ref=decision.raw_model_ref,
+                )
             gate = gate_model_decision(
                 dial_snap,
                 ProposedDecision(
@@ -752,17 +811,18 @@ class ClassroomService:
                 raw_model_ref=decision.raw_model_ref,
             )
 
-            # CHECKING / can_do rule engine (T5.1) → Dial same-level counter.
-            # Mastery projection is never updated here (T5.3).
-            decision, dial_snap = self._apply_check_result_if_needed(
-                thread=thread,
-                decision=decision,
-                dial_snap=dial_snap,
-                user_message=text,
-                principal=principal,
-                rule_eval=rule_eval,
-                model_suggestion=model_suggestion,
-            )
+            # Personal plans: replies explain the locked script; they do not
+            # write evidence or move the node.
+            if personal is None:
+                decision, dial_snap = self._apply_check_result_if_needed(
+                    thread=thread,
+                    decision=decision,
+                    dial_snap=dial_snap,
+                    user_message=text,
+                    principal=principal,
+                    rule_eval=rule_eval,
+                    model_suggestion=model_suggestion,
+                )
             thread = self._threads.get(thread.id) or thread
 
             # Apply transition (whitelist) — may raise 422 without updating phase.

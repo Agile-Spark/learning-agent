@@ -10,6 +10,7 @@ from sqlalchemy import (
     DateTime,
     Float,
     Integer,
+    LargeBinary,
     Text,
     UniqueConstraint,
     func,
@@ -133,6 +134,23 @@ class ClassroomCheckpoint(Base):
     schema_version: Mapped[int] = mapped_column(Integer, nullable=False)
     graph_state: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
     parent_checkpoint_id: Mapped[str | None] = mapped_column(Text, nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        nullable=False,
+    )
+
+
+class DurableRecord(Base):
+    """JSON documents that must survive process restart (MVP-5.4 T5)."""
+
+    __tablename__ = "durable_record"
+
+    kind: Mapped[str] = mapped_column(Text, primary_key=True)
+    doc_id: Mapped[str] = mapped_column(Text, primary_key=True)
+    owner_user_id: Mapped[str] = mapped_column(Text, nullable=False, index=True)
+    payload: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    content: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         server_default=func.now(),

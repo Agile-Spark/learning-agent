@@ -26,6 +26,8 @@ def _env_clean() -> Iterator[None]:
     get_settings.cache_clear()
     os.environ["APP_ENV"] = "development"
     os.environ["PERSISTENCE_STRICT"] = "false"
+    os.environ["SANDBOX_BACKEND"] = "e2b"
+    os.environ["E2B_API_KEY"] = "test-startup-only"
     os.environ.pop("REDIS_URL", None)
     os.environ.pop("DATABASE_URL", None)
     get_settings.cache_clear()
@@ -89,6 +91,8 @@ def test_health_ready_fails_when_strict_without_deps(
 ) -> None:
     get_settings.cache_clear()
     monkeypatch.setenv("APP_ENV", "local")
+    monkeypatch.setenv("SANDBOX_BACKEND", "e2b")
+    monkeypatch.setenv("E2B_API_KEY", "test-startup-only")
     monkeypatch.setenv("PERSISTENCE_STRICT", "true")
     monkeypatch.delenv("REDIS_URL", raising=False)
     monkeypatch.delenv("DATABASE_URL", raising=False)

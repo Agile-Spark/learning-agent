@@ -54,7 +54,7 @@ from app.domain.project.models import (
     ProjectStageRecord,
     utc_now,
 )
-from app.domain.project.templates import resolve_project_template
+from app.domain.project.templates import template_for_goal
 
 SUBMIT_ROUTE = "POST /goals/{goal_id}/project/stages/{stage_id}/submit"
 
@@ -133,9 +133,7 @@ class ProjectService:
 
     def get_project(self, principal: Principal, goal_id: str) -> ProjectView:
         goal = self._require_active_goal(principal, goal_id)
-        course_version_id = goal.course_version_id
-        assert course_version_id is not None
-        return self._ensure_materialized(goal.id, goal.owner_user_id, course_version_id)
+        return self._ensure_materialized(goal)
 
     def submit_stage(
         self,
@@ -192,11 +190,7 @@ class ProjectService:
             return dict(existing.response_body), existing.response_status
 
         goal = self._require_active_goal(principal, goal_id)
-        course_version_id = goal.course_version_id
-        assert course_version_id is not None
-        view = self._ensure_materialized(
-            goal.id, goal.owner_user_id, course_version_id
-        )
+        view = self._ensure_materialized(goal)
         stage = self._projects.get_stage(stage_id)
         if stage is None or stage.goal_id != goal_id:
             raise AppError(
@@ -466,7 +460,12 @@ class ProjectService:
                 status_code=404,
             )
         ensure_owner(goal.owner_user_id, principal)
-        if goal.status != GoalStatus.active or not goal.course_version_id:
+        from app.domain.classroom.personal_script import locked_personal_draft
+
+        personal = locked_personal_draft(goal)
+        if goal.status != GoalStatus.active or (
+            personal is None and not goal.course_version_id
+        ):
             raise AppError(
                 code="GOAL_NOT_CONFIRMED",
                 message="目标计划尚未确认，无法进入完成项目",
@@ -479,27 +478,29 @@ class ProjectService:
             )
         return goal
 
-    def _ensure_materialized(
-        self,
-        goal_id: str,
-        owner_user_id: str,
-        course_version_id: str,
-    ) -> ProjectView:
-        existing = self._projects.get_project_by_goal(goal_id)
+    def _ensure_materialized(self, goal: GoalEntity) -> ProjectView:
+        existing = self._projects.get_project_by_goal(goal.id)
         if existing is not None:
-            stages = self._projects.list_stages_for_goal(goal_id)
+            stages = self._projects.list_stages_for_goal(goal.id)
             return ProjectView(project=existing, stages=tuple(stages))
 
-        template = resolve_project_template(course_version_id)
+        template = template_for_goal(goal)
+        if template is None:
+            raise AppError(
+                code="PLAN_INCOMPLETE",
+                message="Locked plan has no completion project",
+                status_code=422,
+                details={"goal_id": goal.id},
+            )
         now = utc_now()
         stage_records: list[ProjectStageRecord] = []
         for tmpl in template.stages:
             status = STATUS_AVAILABLE if tmpl.order == 1 else STATUS_LOCKED
             stage_records.append(
                 ProjectStageRecord(
-                    id=new_stage_id(goal_id, tmpl.stage_code),
-                    goal_id=goal_id,
-                    owner_user_id=owner_user_id,
+                    id=new_stage_id(goal.id, tmpl.stage_code),
+                    goal_id=goal.id,
+                    owner_user_id=goal.owner_user_id,
                     stage_code=tmpl.stage_code,
                     order=tmpl.order,
                     title=tmpl.title,
@@ -513,9 +514,9 @@ class ProjectService:
             )
 
         project = GoalProjectRecord(
-            id=new_project_id(goal_id),
-            goal_id=goal_id,
-            owner_user_id=owner_user_id,
+            id=new_project_id(goal.id),
+            goal_id=goal.id,
+            owner_user_id=goal.owner_user_id,
             course_version_id=template.course_version_id,
             theme=template.theme,
             title=template.title,
@@ -528,11 +529,11 @@ class ProjectService:
 
         def _create() -> ProjectView:
             # Re-check under lock via tx (another request may have created).
-            again = self._projects.get_project_by_goal(goal_id)
+            again = self._projects.get_project_by_goal(goal.id)
             if again is not None:
                 return ProjectView(
                     project=again,
-                    stages=tuple(self._projects.list_stages_for_goal(goal_id)),
+                    stages=tuple(self._projects.list_stages_for_goal(goal.id)),
                 )
             for s in stage_records:
                 self._projects.put_stage(s)

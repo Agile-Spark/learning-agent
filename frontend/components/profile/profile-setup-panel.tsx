@@ -1,7 +1,8 @@
 'use client';
 
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
+import type { AppLocale } from '@/i18n/routing';
 import { useApiErrorMessage } from '@/lib/api/use-api-error-message';
 import { ROLE_PRESETS } from '@/lib/profile-display';
 import {
@@ -47,6 +48,7 @@ export function ProfileSetupPanel({ open, profile, onClose }: Props) {
   const t = useTranslations('profileSetup');
   const tMe = useTranslations('me');
   const tRoles = useTranslations('roles');
+  const locale = useLocale() as AppLocale;
   const apiErrorMessage = useApiErrorMessage();
   const roleLabel = useRoleLabel();
   const profileSummaryText = useProfileSummaryText();
@@ -176,12 +178,12 @@ export function ProfileSetupPanel({ open, profile, onClose }: Props) {
       setError(t('chatDisabledNoRole'));
       return;
     }
-    regenerateProfile.mutate(undefined, {
+    regenerateProfile.mutate(locale === 'en' ? 'en' : 'zh', {
       onSuccess: () => {
         showToast(t('regenerated'));
       },
-      onError: (err) => {
-        setError(apiErrorMessage(err));
+      onError: () => {
+        setError(t('regenerateFailedKeep'));
       },
     });
   };
@@ -309,7 +311,19 @@ export function ProfileSetupPanel({ open, profile, onClose }: Props) {
           ) : null}
         </section>
 
-        {summary ? (
+        {busy === 'regen' ? (
+          <section aria-busy="true" role="status">
+            <h3 className="text-sm tracking-wide text-[var(--muted)]">
+              {t('summaryTitle')}
+            </h3>
+            <p className="mt-2 text-sm text-[var(--muted)]">
+              {t('regeneratingSummary')}
+            </p>
+            {summary ? (
+              <p className="mt-2 text-sm leading-relaxed">{summary}</p>
+            ) : null}
+          </section>
+        ) : summary ? (
           <section>
             <div className="flex flex-wrap items-baseline gap-2">
               <h3 className="text-sm tracking-wide text-[var(--muted)]">
@@ -352,7 +366,16 @@ export function ProfileSetupPanel({ open, profile, onClose }: Props) {
               </div>
             ) : null}
           </section>
-        ) : null}
+        ) : (
+          <section role="status">
+            <h3 className="text-sm tracking-wide text-[var(--muted)]">
+              {t('summaryTitle')}
+            </h3>
+            <p className="mt-2 text-sm text-[var(--muted)]">
+              {t('summaryEmpty')}
+            </p>
+          </section>
+        )}
 
         <section aria-labelledby="profile-step-chat">
           <h3

@@ -5,7 +5,11 @@ import {
 } from '@/lib/api/classroom';
 import { getDiagnostic, getGoal, getPlan, listGoals } from '@/lib/api/goals';
 import { getBadges, getMe, getPoints, getProfile } from '@/lib/api/me';
-import { getPractice, listMyPractices } from '@/lib/api/practices';
+import {
+  getPractice,
+  listMyPractices,
+  listPracticeSnapshots,
+} from '@/lib/api/practices';
 import { getGoalProject } from '@/lib/api/project';
 import { checkHealth } from '@/lib/health';
 import { queryKeys } from '@/lib/query/keys';
@@ -160,6 +164,18 @@ export function practiceQueryOptions(
   return queryOptions({
     queryKey: queryKeys.practice(practiceId),
     queryFn: ({ signal }) => getPractice(practiceId, { signal, cookie }),
+    retry: shouldRetryQuery,
+  });
+}
+
+export function practiceSnapshotsQueryOptions(
+  practiceId: string,
+  { cookie }: CookieOpts = {}
+) {
+  return queryOptions({
+    queryKey: queryKeys.practiceSnapshots(practiceId),
+    queryFn: ({ signal }) =>
+      listPracticeSnapshots(practiceId, { signal, cookie }),
     retry: shouldRetryQuery,
   });
 }

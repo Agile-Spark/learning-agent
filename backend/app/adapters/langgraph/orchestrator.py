@@ -90,6 +90,10 @@ class ClassroomGraphOrchestrator:
             committed_proposed_transition=committed.proposed_transition,
             reply_structured=structured,
         )
+        grounded = str(structured.get("grounded_node_id") or "")
+        expected = str(request.script_excerpt.node_id)
+        if grounded and expected and grounded != expected:
+            raise ValueError("reply grounded_node_id does not match the current node")
         message = str(
             structured.get("assistant_message") or "暂时无法生成回复，请重试"
         )

@@ -18,6 +18,7 @@ import {
   useClassroomTurnMutation,
   useGoalQuery,
   useMeQuery,
+  usePlanQuery,
 } from '@/lib/query/hooks';
 import { isUnauthenticated } from '@/lib/query/retry';
 import {
@@ -27,7 +28,11 @@ import {
   type ClassroomThreadResponse,
   historyEventsToMessages,
 } from '@/lib/schemas/classroom';
-import { canEnterClassroom } from '@/lib/schemas/goals';
+import {
+  canEnterClassroom,
+  lessonScriptForNode,
+  syllabusFromUnknown,
+} from '@/lib/schemas/goals';
 
 function readTextPayload(data: Record<string, unknown>): string | null {
   const text = data.text;
@@ -99,6 +104,7 @@ export function ClassroomPage({ goalId }: Props) {
 
   const goal = goalQuery.data;
   const mayEnter = Boolean(goal && canEnterClassroom(goal.status));
+  const planQuery = usePlanQuery(goalId, mayEnter);
 
   const bootstrapQuery = useClassroomBootstrapQuery(goalId, mayEnter);
   const threadId = bootstrapQuery.data?.id ?? null;
@@ -564,6 +570,15 @@ export function ClassroomPage({ goalId }: Props) {
 
           {!restoring && !restoreFailed ? (
             <>
+              <SavedLessonScript
+                threadScript={thread.lesson_script}
+                nodeId={thread.current_node_id}
+                plan={
+                  planQuery.data?.phase === 'active' && planQuery.data.plan
+                    ? planQuery.data.plan
+                    : syllabusFromUnknown(goal?.plan_json)
+                }
+              />
               <MessageList
                 messages={displayMessages}
                 turnPending={turnMutation.isPending}
@@ -589,6 +604,46 @@ export function ClassroomPage({ goalId }: Props) {
           {toast}
         </p>
       ) : null}
+    </section>
+  );
+}
+
+function SavedLessonScript({
+  threadScript,
+  nodeId,
+  plan,
+}: {
+  threadScript?: string | null;
+  nodeId?: string | null;
+  plan: ReturnType<typeof syllabusFromUnknown>;
+}) {
+  const t = useTranslations('classroom');
+  const fromPlan = lessonScriptForNode(plan, nodeId);
+  const script = threadScript?.trim() || fromPlan?.lesson_script || '';
+
+  return (
+    <section
+      className="rounded-3xl bg-white p-6 shadow-sm"
+      aria-labelledby="lesson-script-heading"
+    >
+      <h2 id="lesson-script-heading" className="text-base font-medium">
+        {t('lessonScriptTitle')}
+      </h2>
+      <p className="mt-2 text-sm text-[var(--muted)]">
+        {t('lessonScriptHint')}
+      </p>
+      {fromPlan?.title ? (
+        <p className="mt-3 font-medium">{fromPlan.title}</p>
+      ) : null}
+      {script ? (
+        <p className="mt-2 text-sm leading-relaxed whitespace-pre-wrap">
+          {script}
+        </p>
+      ) : (
+        <p className="mt-3 text-sm text-[var(--muted)]">
+          {t('lessonScriptEmpty')}
+        </p>
+      )}
     </section>
   );
 }

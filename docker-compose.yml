@@ -29,7 +29,7 @@ services:
       MODEL_BASE_URL: ${MODEL_BASE_URL:-}
       MODEL_API_KEY: ${MODEL_API_KEY:-}
       MODEL_NAME: ${MODEL_NAME:-}
-      SANDBOX_BACKEND: ${SANDBOX_BACKEND:-mock}
+      SANDBOX_BACKEND: ${SANDBOX_BACKEND:-e2b}
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
       SERVICE_NAME: ${SERVICE_NAME:-api}
       METRICS_ENABLED: ${METRICS_ENABLED:-true}
@@ -75,7 +75,7 @@ services:
       APP_ENV: ${APP_ENV:-local}
       PERSISTENCE_STRICT: ${PERSISTENCE_STRICT:-true}
       MODEL_GATEWAY_MODE: ${MODEL_GATEWAY_MODE:-live}
-      SANDBOX_BACKEND: ${SANDBOX_BACKEND:-mock}
+      SANDBOX_BACKEND: ${SANDBOX_BACKEND:-e2b}
       SERVICE_NAME: ${SERVICE_NAME:-worker}
     extra_hosts:
       - "host.docker.internal:host-gateway"

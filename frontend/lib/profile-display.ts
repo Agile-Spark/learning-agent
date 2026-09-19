@@ -32,6 +32,14 @@ const defaultSummaryMessages: SummaryMessages = {
   summaryPrefs: (items) => zh.me.summaryPrefs.replace('{items}', items),
 };
 
+export const MOCK_PROFILE_REGENERATE_MARKER = 'T1.2 mock regenerate';
+
+export function containsMockProfileSummary(value: unknown): boolean {
+  return (
+    typeof value === 'string' && value.includes(MOCK_PROFILE_REGENERATE_MARKER)
+  );
+}
+
 export function roleLabel(
   role: string | null | undefined,
   messages: RoleMessages = defaultRoleMessages
@@ -59,9 +67,9 @@ export function profileSummaryText(
   const parts: string[] = [];
   const json = profile.profile_json ?? {};
   const summary = typeof json.summary === 'string' ? json.summary : null;
-  if (summary) {
+  if (summary && !summary.includes('T1.2 mock regenerate')) {
     parts.push(summary);
-  } else {
+  } else if (!summary) {
     const roleLabelText =
       typeof json.role_label === 'string' ? json.role_label : null;
     if (roleLabelText) {

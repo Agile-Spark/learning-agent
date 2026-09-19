@@ -478,6 +478,16 @@ class DataRightsService:
             get_sandbox_quota_gate().delete_for_user(user_id)
             purged.append("SandboxQuotaGate")
 
+            from app.core.jobs import get_job_store
+
+            get_job_store().delete_for_user(user_id)
+            purged.append("JobStore")
+
+            from app.adapters.db.durable import delete_durable_for_user
+
+            delete_durable_for_user(user_id)
+            purged.append("DurableRecord")
+
             # Export objects for this user (prefix).
             self._store.objects.delete_prefix(f"exports/{user_id}/")
             purged.append("InMemoryObjectStore(exports)")

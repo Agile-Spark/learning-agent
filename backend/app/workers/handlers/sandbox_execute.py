@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import secrets
+import threading
 from typing import Any
 
 from app.adapters.sandbox.factory import get_sandbox_adapter
@@ -18,6 +19,10 @@ from app.core.sandbox_quota import get_sandbox_quota_gate
 from app.ports.sandbox import SandboxExecuteRequest, SandboxPort
 
 logger = logging.getLogger(__name__)
+
+_stop = threading.Event()
+_thread: threading.Thread | None = None
+_pump_lock = threading.Lock()
 
 
 def new_worker_id() -> str:
@@ -132,3 +137,48 @@ def drain_sandbox_jobs(
         )
         processed += 1
     return processed
+
+
+def _pump_loop() -> None:
+    from app.core.config import get_settings
+
+    interval = float(get_settings().sandbox_worker_poll_seconds)
+    worker_id = new_worker_id()
+    logger.info("sandbox_job_pump_started worker_id=%s", worker_id)
+    while not _stop.is_set():
+        try:
+            n = drain_sandbox_jobs(worker_id=worker_id)
+        except Exception:
+            logger.exception("sandbox_job_pump_error")
+            n = 0
+        if _stop.wait(0 if n else interval):
+            break
+    logger.info("sandbox_job_pump_stopped worker_id=%s", worker_id)
+
+
+def start_sandbox_job_pump() -> None:
+    """Run queued sandbox jobs from the API process when no inline drain is on.
+
+    User code still executes in the isolated sandbox, not in this process.
+    Tests keep the pump off and drain themselves.
+    """
+    global _thread
+    from app.core.config import get_settings
+
+    settings = get_settings()
+    if settings.app_env == "test" or settings.use_inline_sandbox_worker:
+        return
+    with _pump_lock:
+        if _thread is not None and _thread.is_alive():
+            return
+        _stop.clear()
+        _thread = threading.Thread(
+            target=_pump_loop,
+            name="sandbox-job-pump",
+            daemon=True,
+        )
+        _thread.start()
+
+
+def stop_sandbox_job_pump() -> None:
+    _stop.set()

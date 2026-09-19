@@ -44,6 +44,7 @@ from app.domain.assessment.models import (
 )
 from app.main import create_app
 from tests.helpers.auth import login_as
+from tests.helpers.sandbox_double import IsolatedFixtureSandbox
 
 
 @pytest.fixture()
@@ -62,7 +63,9 @@ def client() -> Iterator[TestClient]:
     reset_evidence_store_for_tests()
     reset_practice_store_for_tests()
     reset_classroom_service_for_tests(ClassroomService())
-    reset_practice_service_for_tests(PracticeService())
+    reset_practice_service_for_tests(
+        PracticeService(sandbox=IsolatedFixtureSandbox())
+    )
     reset_login_rate_limiter_for_tests()
     app = create_app()
     with TestClient(app) as test_client:

@@ -14,6 +14,7 @@ from app.adapters.sandbox.factory import (
     assert_backend_allowed,
     build_sandbox_adapter,
     clear_sandbox_adapter_cache,
+    reset_sandbox_adapter_for_tests,
 )
 from app.adapters.sandbox.language import is_allowed_language
 from app.adapters.sandbox.mock_sandbox import MockSandboxAdapter
@@ -50,6 +51,7 @@ from app.main import create_app
 from app.ports.sandbox import SandboxExecuteRequest
 from app.workers.handlers.sandbox_execute import drain_sandbox_jobs
 from tests.helpers.auth import login_as
+from tests.helpers.sandbox_double import IsolatedFixtureSandbox
 
 
 class _StubE2BTransport:
@@ -66,8 +68,12 @@ class _StubE2BTransport:
         allow_internet_access: bool,
         metadata: dict[str, str],
         env_vars: dict[str, str],
+        memory_mb: int,
+        run_user: str,
     ) -> str:
         assert allow_internet_access is False
+        assert memory_mb == 512
+        assert run_user == "user"
         _assert_env_vars_safe(env_vars)
         self.created.append(
             {
@@ -76,6 +82,8 @@ class _StubE2BTransport:
                 "allow_internet_access": allow_internet_access,
                 "env_vars": dict(env_vars),
                 "metadata": dict(metadata),
+                "memory_mb": memory_mb,
+                "run_user": run_user,
             }
         )
         return "sbx_test_abcdefgh"
@@ -86,8 +94,10 @@ class _StubE2BTransport:
         sandbox_id: str,
         source_text: str,
         timeout_seconds: int,
+        run_user: str,
     ) -> tuple[int, str, str]:
         self.runs.append(sandbox_id)
+        assert run_user == "user"
         _ = timeout_seconds
         if "boom" in source_text:
             return 1, "", "boom"
@@ -105,9 +115,9 @@ def client() -> Iterator[TestClient]:
     os.environ["PERSISTENCE_STRICT"] = "false"
     os.environ.pop("REDIS_URL", None)
     os.environ.pop("DATABASE_URL", None)
-    os.environ["SANDBOX_BACKEND"] = "mock"
-    os.environ.pop("E2B_API_KEY", None)
-    os.environ.pop("SANDBOX_INLINE_WORKER", None)
+    os.environ["SANDBOX_BACKEND"] = "e2b"
+    os.environ["E2B_API_KEY"] = "test-injected"
+    os.environ["SANDBOX_INLINE_WORKER"] = "false"
     os.environ.pop("SANDBOX_NEW_JOBS_ENABLED", None)
     get_settings.cache_clear()
     clear_sandbox_adapter_cache()
@@ -200,6 +210,51 @@ def test_e2b_stub_transport_network_deny_and_untrusted_stdout() -> None:
     assert transport.destroyed == ["sbx_test_abcdefgh"]
     assert transport.created[0]["allow_internet_access"] is False
     assert transport.created[0]["env_vars"] == {}
+    assert transport.created[0]["memory_mb"] == 512
+    assert transport.created[0]["run_user"] == "user"
+    assert result.meta.get("resource_limit_applied") is True
+    assert result.meta.get("memory_limit_mb") == 512
+    assert result.meta.get("run_user") == "user"
+
+
+def test_e2b_exit_zero_without_memory_or_non_root_is_not_pass() -> None:
+    transport = _StubE2BTransport()
+    request = SandboxExecuteRequest(
+        practice_id="prc_1",
+        run_id="srun_1",
+        language="python",
+        source_checksum="sha256:abc",
+        source_text="print('ok')",
+    )
+    missing_memory = E2BSandboxAdapter(
+        api_key="test",
+        transport=transport,
+        memory_mb=0,
+    )
+    denied = missing_memory.execute(request)
+    assert denied.status == "unknown"
+    assert denied.detail == "sandbox_resource_limit"
+    assert all(not item.passed for item in denied.test_results)
+    assert transport.created == []
+
+    as_root = E2BSandboxAdapter(
+        api_key="test",
+        transport=transport,
+        run_user="root",
+    )
+    root_result = as_root.execute(request)
+    assert root_result.status == "unknown"
+    assert root_result.detail == "sandbox_resource_limit"
+    assert transport.created == []
+
+    other_template = E2BSandboxAdapter(
+        api_key="test",
+        transport=transport,
+        template_id="not-base",
+    )
+    other = other_template.execute(request)
+    assert other.status == "unknown"
+    assert transport.created == []
 
 
 def test_e2b_rejects_non_python() -> None:
@@ -242,10 +297,12 @@ def test_job_state_machine_async_mock(client: TestClient) -> None:
     """With inline worker off, POST returns queued; drain advances to terminal."""
     get_settings.cache_clear()
     clear_sandbox_adapter_cache()
-    os.environ["SANDBOX_BACKEND"] = "mock"
+    os.environ["SANDBOX_BACKEND"] = "e2b"
+    os.environ["E2B_API_KEY"] = "test-injected"
     os.environ["SANDBOX_INLINE_WORKER"] = "false"
     get_settings.cache_clear()
     clear_sandbox_adapter_cache()
+    reset_sandbox_adapter_for_tests(IsolatedFixtureSandbox())
     reset_job_store_for_tests()
     reset_practice_service_for_tests(PracticeService())
 
@@ -269,6 +326,7 @@ def test_job_state_machine_async_mock(client: TestClient) -> None:
     )
     assert run.status_code == 202
     assert run.json()["status"] == RUN_STATUS_QUEUED
+    assert run.json()["verdict"] is None
     job = get_job_store().get_by_run_id(run.json()["id"])
     assert job is not None
     assert job.status == "pending"
@@ -386,3 +444,65 @@ def test_e2b_backend_api_fail_closed(client: TestClient) -> None:
     os.environ["SANDBOX_BACKEND"] = "mock"
     get_settings.cache_clear()
     clear_sandbox_adapter_cache()
+
+
+def test_e2b_run_uses_envd_host_not_jupyter_port() -> None:
+    import base64
+
+    import httpx
+
+    from app.adapters.sandbox.e2b_sandbox import HttpxE2BTransport
+
+    seen: dict[str, str] = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/files":
+            seen["host"] = request.url.host
+            seen["port"] = request.headers["E2b-Sandbox-Port"]
+            seen["sandbox"] = request.headers["E2b-Sandbox-Id"]
+            assert "49999" not in str(request.url)
+            return httpx.Response(200, json=[{"path": "/home/user/main.py"}])
+        if request.url.path == "/process.Process/Start":
+            seen["auth"] = request.headers["Authorization"]
+            import json
+
+            stdout = base64.b64encode(b"ok\n").decode("ascii")
+
+            def frame(obj: dict[str, object], *, end: bool = False) -> bytes:
+                payload = json.dumps(obj).encode()
+                flags = 2 if end else 0
+                return bytes([flags]) + len(payload).to_bytes(4, "big") + payload
+
+            body = b"".join(
+                [
+                    frame({"event": {"start": {"pid": 1}}}),
+                    frame({"event": {"data": {"stdout": stdout}}}),
+                    frame(
+                        {
+                            "event": {
+                                "end": {"exited": True, "status": "exit status 0"}
+                            }
+                        }
+                    ),
+                    frame({}, end=True),
+                ]
+            )
+            return httpx.Response(200, content=body)
+        return httpx.Response(404)
+
+    client = httpx.Client(transport=httpx.MockTransport(handler))
+    transport = HttpxE2BTransport(api_key="test-injected", client=client)
+    transport._envd_tokens["sbx_test"] = "tok"
+    code, out, err = transport.run_python(
+        sandbox_id="sbx_test",
+        source_text="print(1)\n",
+        timeout_seconds=5,
+        run_user="user",
+    )
+    assert seen["host"] == "sandbox.e2b.app"
+    assert seen["port"] == "49983"
+    assert seen["sandbox"] == "sbx_test"
+    assert seen["auth"] == "Basic " + base64.b64encode(b"user:").decode("ascii")
+    assert code == 0
+    assert out == "ok\n"
+    assert err == ""

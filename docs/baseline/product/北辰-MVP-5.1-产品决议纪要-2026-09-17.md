@@ -32,7 +32,7 @@
 | `dev/login` | **废弃**；全环境删除或 404/410；本地亦走正式注册/登录 |
 | LLM | 画像 Chat + 课堂教学决策/回复本地默认真实；Judge 不强制同批；CI Fake |
 | 持久化 | 用户 → PG、会话 → Redis 必迁；其余「最小集合」见 release specs/02 |
-| 沙箱 | 本轮保持 mock |
+| 沙箱 | 本轮保持 mock。MVP-5.4 已决议本版改为真执行，见 [北辰-MVP-5.4-产品决议.md](北辰-MVP-5.4-产品决议.md) |
 | i18n | zh / en；默认中文；可切换 |
 | 前端请求 | 业务 REST 统一 TanStack Query |
 

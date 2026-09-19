@@ -111,18 +111,32 @@ def _map_sandbox_status(sandbox_status: str) -> str:
 def _rule_eval_from_sandbox(
     sandbox: SandboxExecuteResult,
     request_rule_eval: dict[str, Any] | None,
+    *,
+    honor_request: bool,
 ) -> RuleEvalInput | None:
-    if sandbox.rule_eval is not None:
+    meta = sandbox.meta or {}
+    adapter = str(meta.get("adapter") or "")
+    isolated = bool(meta.get("isolated")) and adapter != "mock"
+    if sandbox.rule_eval is not None and isolated:
         return RuleEvalInput.from_mapping(sandbox.rule_eval)
-    if request_rule_eval is not None:
+    if honor_request and request_rule_eval is not None:
         return RuleEvalInput.from_mapping(request_rule_eval)
-    if sandbox.test_results:
+    if isolated and sandbox.test_results:
         return RuleEvalInput.from_mapping(
-            {
-                "test_results": [t.to_dict() for t in sandbox.test_results],
-            }
+            {"test_results": [t.to_dict() for t in sandbox.test_results]}
         )
     return None
+
+
+def _honor_request_checks(sandbox_override: SandboxPort | None) -> bool:
+    settings = get_settings()
+    if settings.app_env != "test":
+        return False
+    if sandbox_override is None:
+        return False
+    from app.adapters.sandbox.mock_sandbox import MockSandboxAdapter
+
+    return not isinstance(sandbox_override, MockSandboxAdapter)
 
 
 @dataclass
@@ -401,6 +415,31 @@ class PracticeService:
         _ = request_id
         return stored, 200
 
+    def latest_source(self, principal: Principal, session: PracticeSession) -> str | None:
+        """Owner's latest snapshot text. None when nothing has been saved."""
+        snap_id = session.latest_snapshot_id
+        if not snap_id:
+            return None
+        snap = self._store.get_snapshot(snap_id)
+        if (
+            snap is None
+            or snap.practice_id != session.id
+            or snap.user_id != principal.user_id
+        ):
+            return None
+        return snap.content
+
+    def list_snapshot_sources(
+        self, principal: Principal, practice_id: str
+    ) -> list[CodeSnapshot]:
+        """Owner's saved snapshots, newest first. Older ones are kept."""
+        session = self.get_practice(principal, practice_id)
+        return [
+            snap
+            for snap in self._store.list_snapshots_for_practice(session.id)
+            if snap.user_id == principal.user_id
+        ]
+
     def submit_run(
         self,
         principal: Principal,
@@ -482,13 +521,26 @@ class PracticeService:
 
         backend = resolve_sandbox_backend(settings)
         assert_backend_allowed(backend)
-        if backend == "e2b" and not (settings.e2b_api_key or "").strip():
+        from app.adapters.sandbox.mock_sandbox import MockSandboxAdapter
+
+        isolated_injected = self._sandbox_override is not None and not isinstance(
+            self._sandbox_override, MockSandboxAdapter
+        )
+        if backend == "mock" and not isolated_injected:
             raise AppError(
                 code="SANDBOX_UNAVAILABLE",
-                message=(
-                    "E2B backend selected but E2B_API_KEY is empty; "
-                    "refusing silent downgrade"
-                ),
+                message="Strong isolation is not configured",
+                status_code=503,
+                details={"sandbox_backend": backend},
+            )
+        if (
+            backend == "e2b"
+            and not (settings.e2b_api_key or "").strip()
+            and not isolated_injected
+        ):
+            raise AppError(
+                code="SANDBOX_UNAVAILABLE",
+                message="Strong isolation is not configured",
                 status_code=503,
                 details={"sandbox_backend": "e2b", "missing": "E2B_API_KEY"},
             )
@@ -752,7 +804,11 @@ class PracticeService:
                 202,
             )
 
-        parsed = _rule_eval_from_sandbox(sandbox_result, request_rule_eval)
+        parsed = _rule_eval_from_sandbox(
+            sandbox_result,
+            request_rule_eval,
+            honor_request=_honor_request_checks(self._sandbox_override),
+        )
         if parsed is None:
             parsed = RuleEvalInput()
         raw = evaluate_can_do(parsed)
@@ -941,6 +997,23 @@ def practice_to_response(session: PracticeSession) -> dict[str, Any]:
     }
 
 
+def _run_output(run: SandboxRunRecord) -> dict[str, Any]:
+    """Untrusted stdout/stderr for display. Never used as instructions."""
+    raw: dict[str, Any] = run.result_json if isinstance(run.result_json, dict) else {}
+    stdout_raw = raw.get("stdout")
+    stdout = stdout_raw if isinstance(stdout_raw, str) else ""
+    stderr_raw = raw.get("stderr")
+    stderr = stderr_raw if isinstance(stderr_raw, str) else ""
+    meta_raw = raw.get("meta")
+    exit_raw = meta_raw.get("exit_code") if isinstance(meta_raw, dict) else None
+    exit_code = (
+        exit_raw
+        if isinstance(exit_raw, int) and not isinstance(exit_raw, bool)
+        else None
+    )
+    return {"stdout": stdout, "stderr": stderr, "exit_code": exit_code}
+
+
 def snapshot_to_response(snapshot: CodeSnapshot) -> dict[str, Any]:
     return snapshot.to_dict(include_content=False)
 
@@ -962,13 +1035,15 @@ def run_to_response(result: RecordRunResult) -> dict[str, Any]:
         # Explicit non-claim: classroom path does not auto-write authoritative mastery.
         "mastery_updated": False,
         "skip_allowed": False,
+        **_run_output(run),
     }
     if result.verdict is not None:
         payload["verdict"] = dict(result.verdict.to_dict())
     elif run.verdict:
         payload["verdict"] = dict(run.verdict)
     else:
-        payload["verdict"] = {"passed": False, "failed_checks": [], "reason_codes": []}
+        # Still queued or running: no rule result yet. Do not invent a failure.
+        payload["verdict"] = None
     if result.evidence is not None:
         payload["evidence_candidate"] = result.evidence.to_dict()
     return payload

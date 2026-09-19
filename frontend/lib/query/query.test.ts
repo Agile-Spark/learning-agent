@@ -40,6 +40,11 @@ describe('queryKeys', () => {
   it('practice 相关 key 按 practiceId 隔离', () => {
     expect(queryKeys.practices).toEqual(['practices']);
     expect(queryKeys.practice('prc_1')).toEqual(['practices', 'prc_1']);
+    expect(queryKeys.practiceSnapshots('prc_1')).toEqual([
+      'practices',
+      'prc_1',
+      'snapshots',
+    ]);
     expect(queryKeys.practiceRun('prc_1', 'srun_1')).toEqual([
       'practices',
       'prc_1',
