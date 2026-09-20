@@ -22,5 +22,5 @@
 - [x] 联评/评审迁入 `releases/MVP-5.5/reviews/`
 - [x] 交互与视觉过程稿迁入 `releases/MVP-5.5/design/`
 - [x] 开放项回写 `baseline/architecture/OPEN-ITEMS.md`（生产 IdP 等既有项不关）
-- [ ] `releases/MVP-5.5/README.md` 写入 commit 指针（本提交完成后补哈希）
+- [x] `releases/MVP-5.5/README.md` 写入 commit 指针（`fbcba84`）
 - [x] initiative 目录改为跳转 stub
