@@ -1,23 +1,31 @@
 'use client';
 
+import {
+  postEmailCode,
+  postEmailCodeVerify,
+  postPasswordReset,
+  postPasswordResetRequest,
+  postSetup,
+} from '@/lib/api/auth';
 import { requestClassroomHelp, submitClassroomTurn } from '@/lib/api/classroom';
 import {
   abandonPlan,
   confirmPlan,
   createGoal,
   finishDiagnostic,
+  postDiagnosticFollowup,
   refinePlan,
   retryPlan,
   submitDiagnosticAnswer,
   updatePlan,
 } from '@/lib/api/goals';
 import {
+  getMe,
   postLogin,
   postLogout,
   postProfileChatTurn,
   postProfileConfirm,
   postProfileRegenerate,
-  postRegister,
   putProfileRole,
 } from '@/lib/api/me';
 import {
@@ -27,6 +35,7 @@ import {
   submitPracticeRun,
 } from '@/lib/api/practices';
 import { submitProjectStage } from '@/lib/api/project';
+import type { StreamHandlers } from '@/lib/api/stream';
 import {
   learningAgentDevtools,
   type LearningAgentEventMap,
@@ -57,7 +66,13 @@ import type {
   PlanRefineRequest,
   PlanUpdateRequest,
 } from '@/lib/schemas/goals';
-import type { LoginRequest, RegisterRequest } from '@/lib/schemas/me';
+import type {
+  EmailCodeRequest,
+  EmailCodeVerifyRequest,
+  LoginRequest,
+  PasswordResetSubmit,
+  SetupRequest,
+} from '@/lib/schemas/me';
 import type {
   PracticeCodePutRequest,
   PracticeCreateRequest,
@@ -177,14 +192,58 @@ export function useProjectQuery(goalId: string, enabled: boolean) {
   });
 }
 
-export function useRegisterMutation() {
+type StreamCall = StreamHandlers & { signal?: AbortSignal };
+
+export function useEmailCodeMutation() {
+  return useMutation({
+    mutationFn: (body: EmailCodeRequest) => postEmailCode(body),
+  });
+}
+
+export function useEmailCodeVerifyMutation() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (body: RegisterRequest) => postRegister(body),
+    mutationFn: (body: EmailCodeVerifyRequest) => postEmailCodeVerify(body),
     onSuccess: async (me) => {
-      emitRuntimeAction('register');
+      emitRuntimeAction('login');
       queryClient.setQueryData(queryKeys.me, me);
       await queryClient.invalidateQueries({ queryKey: queryKeys.me });
+    },
+  });
+}
+
+export function useSetupMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: SetupRequest) => postSetup(body),
+    onSuccess: async (me) => {
+      queryClient.setQueryData(queryKeys.me, me);
+      await queryClient.invalidateQueries({ queryKey: queryKeys.me });
+    },
+  });
+}
+
+export function usePasswordResetRequestMutation() {
+  return useMutation({
+    mutationFn: () => postPasswordResetRequest(),
+  });
+}
+
+export function usePasswordResetMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: PasswordResetSubmit) => postPasswordReset(body),
+    onSuccess: async () => {
+      queryClient.removeQueries({ queryKey: queryKeys.me });
+      try {
+        await getMe();
+        await postLogout();
+      } catch {
+        // Reset clears the session cookie. A 401 here is the expected result.
+      }
+      queryClient.removeQueries({ queryKey: queryKeys.me });
+      queryClient.removeQueries({ queryKey: queryKeys.goals });
+      queryClient.removeQueries({ queryKey: queryKeys.practices });
     },
   });
 }
@@ -228,7 +287,11 @@ export function usePutProfileRoleMutation() {
 export function useProfileChatMutation() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (message: string) => postProfileChatTurn(message),
+    mutationFn: (input: { message: string } & StreamCall) =>
+      postProfileChatTurn(input.message, {
+        onVisible: input.onVisible,
+        signal: input.signal,
+      }),
     onSuccess: (res) => {
       emitRuntimeAction('profile-chat');
       queryClient.setQueryData(queryKeys.profile, res.profile);
@@ -239,7 +302,11 @@ export function useProfileChatMutation() {
 export function useProfileRegenerateMutation() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (locale: 'zh' | 'en') => postProfileRegenerate(locale),
+    mutationFn: (input: { locale: 'zh' | 'en' } & StreamCall) =>
+      postProfileRegenerate(input.locale, {
+        onVisible: input.onVisible,
+        signal: input.signal,
+      }),
     onSuccess: (res) => {
       emitRuntimeAction('profile-regenerate');
       queryClient.setQueryData(queryKeys.profile, res.profile);
@@ -292,7 +359,20 @@ export function useSubmitDiagnosticAnswerMutation(goalId: string) {
         });
         return;
       }
-      await invalidateGoalCaches(queryClient, goalId);
+      await invalidateGoalCaches(queryClient, goalId, {
+        includeDiagnostic: false,
+      });
+    },
+  });
+}
+
+export function useDiagnosticFollowupMutation(goalId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input?: StreamCall) =>
+      postDiagnosticFollowup(goalId, input ?? {}),
+    onSuccess: (session) => {
+      queryClient.setQueryData(queryKeys.diagnostic(goalId), session);
     },
   });
 }
@@ -300,7 +380,7 @@ export function useSubmitDiagnosticAnswerMutation(goalId: string) {
 export function useFinishDiagnosticMutation(goalId: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: () => finishDiagnostic(goalId),
+    mutationFn: (input?: StreamCall) => finishDiagnostic(goalId, input ?? {}),
     onSuccess: async (res) => {
       emitRuntimeAction('goal-diagnostic-finish');
       queryClient.removeQueries({ queryKey: queryKeys.diagnostic(goalId) });
@@ -345,7 +425,10 @@ export function useUpdatePlanMutation(goalId: string) {
 export function useRefinePlanMutation(goalId: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (body: PlanRefineRequest) => refinePlan(goalId, body),
+    mutationFn: (input: PlanRefineRequest & StreamCall) => {
+      const { onVisible, signal, ...body } = input;
+      return refinePlan(goalId, body, { onVisible, signal });
+    },
     onSuccess: async (res) => {
       emitRuntimeAction('goal-plan-refine');
       if (res.updated && res.plan) {
@@ -358,7 +441,7 @@ export function useRefinePlanMutation(goalId: string) {
 export function useAbandonPlanMutation(goalId: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: () => abandonPlan(goalId),
+    mutationFn: (input?: StreamCall) => abandonPlan(goalId, input ?? {}),
     onMutate: async () => {
       await queryClient.cancelQueries({ queryKey: queryKeys.plan(goalId) });
       const previous = queryClient.getQueryData(queryKeys.plan(goalId));
@@ -373,24 +456,17 @@ export function useAbandonPlanMutation(goalId: string) {
       }
       return { previous };
     },
-    onError: (_error, _vars, context) => {
-      if (context?.previous) {
-        queryClient.setQueryData(queryKeys.plan(goalId), context.previous);
-      }
+    onError: async () => {
+      await queryClient.invalidateQueries({ queryKey: queryKeys.plan(goalId) });
     },
     onSuccess: async (res) => {
       emitRuntimeAction('goal-plan-abandon');
-      queryClient.setQueryData(queryKeys.plan(goalId), {
-        ...res,
-        phase: 'generating' as const,
-        plan: null,
-        confirmable: false,
-      });
+      queryClient.setQueryData(queryKeys.plan(goalId), res);
       queryClient.setQueryData(queryKeys.goal(goalId), (prev) => {
         if (!prev || typeof prev !== 'object') {
           return prev;
         }
-        return { ...prev, status: 'generating' as const };
+        return { ...prev, status: res.goal_status };
       });
     },
   });
@@ -399,7 +475,7 @@ export function useAbandonPlanMutation(goalId: string) {
 export function useRetryPlanMutation(goalId: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: () => retryPlan(goalId),
+    mutationFn: (input?: StreamCall) => retryPlan(goalId, input ?? {}),
     onSuccess: async (res) => {
       emitRuntimeAction('goal-plan-retry');
       queryClient.setQueryData(queryKeys.plan(goalId), res);
@@ -443,8 +519,12 @@ export function useClassroomHistoryQuery(
 export function useClassroomTurnMutation(threadId: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (body: ClassroomTurnRequest) =>
-      submitClassroomTurn(threadId, body),
+    mutationFn: (input: ClassroomTurnRequest & StreamCall) =>
+      submitClassroomTurn(
+        threadId,
+        { message: input.message },
+        { onVisible: input.onVisible, signal: input.signal }
+      ),
     onSuccess: async (res) => {
       emitRuntimeAction('classroom-turn');
       queryClient.setQueryData(
@@ -458,9 +538,13 @@ export function useClassroomTurnMutation(threadId: string) {
             phase: res.phase,
             current_node_id: res.current_node_id,
             checkpoint_ref: res.checkpoint_ref,
-            intensity: res.decision.intensity,
-            dial: res.decision.dial,
-            script_level: res.decision.script_level,
+            ...(res.decision
+              ? {
+                  intensity: res.decision.intensity,
+                  dial: res.decision.dial,
+                  script_level: res.decision.script_level,
+                }
+              : {}),
           };
         }
       );

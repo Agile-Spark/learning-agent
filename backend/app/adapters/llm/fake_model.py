@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import secrets
+from collections.abc import Iterator
 from typing import Any
 
 from app.ports.model_gateway import (
@@ -335,6 +336,13 @@ class FakeModelGateway:
             usage=TokenUsage(0, 0, 0),
             raw_model_ref="fake://profile_summary",
         )
+
+    def stream(self, request: ModelRequest) -> Iterator[Any]:
+        """Yield visible deltas before the same object ``complete`` returns."""
+        from app.application.visible_stream import project_stream
+
+        response = self.complete(request)
+        yield from project_stream(request.role, response)
 
 
 # Protocol structural typing helper for injectors.

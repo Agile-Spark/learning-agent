@@ -137,7 +137,7 @@ function StageSubmitForm({
 
       <button
         type="button"
-        className="mt-5 rounded-full bg-[var(--accent)] px-5 py-3 text-white disabled:opacity-50"
+        className="la-btn mt-5 disabled:opacity-50"
         onClick={handleSubmit}
         disabled={submitting}
       >
@@ -188,11 +188,7 @@ export function ProjectPanel({ goalId, enabled }: Props) {
 
   if (projectQuery.isPending) {
     return (
-      <div
-        className="mt-6 rounded-3xl bg-white p-6 shadow-sm"
-        aria-busy="true"
-        role="status"
-      >
+      <div className="la-card-lg mt-8" aria-busy="true" role="status">
         <h2 className="text-2xl">{t('projectTitle')}</h2>
         <p className="mt-3 text-[var(--muted)]">{t('projectLoading')}</p>
       </div>
@@ -201,14 +197,14 @@ export function ProjectPanel({ goalId, enabled }: Props) {
 
   if (projectQuery.isError) {
     return (
-      <div className="mt-6 rounded-3xl bg-white p-6 shadow-sm" role="alert">
+      <div className="la-card-lg mt-8" role="alert">
         <h2 className="text-2xl">{t('projectTitle')}</h2>
         <p className="mt-3 text-red-800">
           {apiErrorMessage(projectQuery.error) || t('projectLoadError')}
         </p>
         <button
           type="button"
-          className="mt-4 rounded-full border border-black/15 px-4 py-2"
+          className="la-btn-secondary mt-4"
           onClick={() => {
             void projectQuery.refetch();
           }}
@@ -225,11 +221,11 @@ export function ProjectPanel({ goalId, enabled }: Props) {
   }
 
   return (
-    <div className="mt-6 rounded-3xl bg-white p-6 shadow-sm">
+    <div className="mt-8 border-t border-[var(--bone)] pt-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="text-2xl">{t('projectTitle')}</h2>
-          <p className="mt-1 text-lg">{project.title}</p>
+          <h2>{t('projectTitle')}</h2>
+          <p className="mt-2 text-base">{project.title}</p>
         </div>
         <span className="rounded-full bg-[var(--bg)] px-3 py-1 text-sm text-[var(--muted)]">
           {projectStatusLabel(project.status)}

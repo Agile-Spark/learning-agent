@@ -898,6 +898,9 @@ class ClassroomService:
                     recent_turns_degrade_reason=degrade_reason,
                 )
             )
+            from app.application.generation_gate import raise_if_cancelled
+
+            raise_if_cancelled()
             self._threads.append_event(
                 LearningEvent(
                     id=new_event_id(),

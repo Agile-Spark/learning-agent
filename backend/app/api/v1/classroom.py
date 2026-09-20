@@ -7,6 +7,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, Header, Query, Request, Response
 from fastapi.responses import StreamingResponse
 
+from app.api.stream_turn import SSE_HEADERS, iter_generation_sse
 from app.api.v1.classroom_sse import (
     iter_classroom_sse,
     resolve_last_event_id,
@@ -16,7 +17,6 @@ from app.api.v1.schemas import (
     ClassroomHistoryResponse,
     ClassroomThreadResponse,
     ClassroomTurnRequest,
-    ClassroomTurnResponse,
 )
 from app.application.classroom_service import (
     ClassroomService,
@@ -28,7 +28,7 @@ from app.application.classroom_service import (
 )
 from app.core.auth import Principal, require_user
 from app.core.classroom import ThreadStore, get_thread_store
-from app.core.errors import OPENAPI_ERROR_RESPONSES, ErrorResponse, get_request_id
+from app.core.errors import OPENAPI_ERROR_RESPONSES, AppError, ErrorResponse, get_request_id
 
 router = APIRouter(tags=["classroom"])
 
@@ -134,43 +134,58 @@ def get_classroom_history(
 
 @router.post(
     "/classroom/threads/{thread_id}/turns",
-    response_model=ClassroomTurnResponse,
     responses=CLASSROOM_ERROR_RESPONSES,
-    summary="Submit a classroom turn (Model Gateway)",
+    summary="Stream a classroom teaching reply",
     description=(
-        "Runs ModelGateway decide → can_do rule check (optional `rule_eval`) → "
-        "application phase apply → ModelGateway reply for one turn. "
-        "Gateway mode follows MODEL_GATEWAY_MODE (live/fake/recorded); "
-        "live without MODEL_BASE_URL/API_KEY/NAME → 503 MODEL_CONFIG_MISSING. "
-        "When `rule_eval` is present, deterministic rules grade the submission "
-        "and model suggestions cannot override failure (`RULE_PRIORITY_CAN_DO`). "
-        "Without `rule_eval`, Dial fixture `__CHECK_PASS__` remains for tests. "
-        "Durable events are written to ThreadStore then published to SSE "
-        "subscribers (ADR-008). Requires Idempotency-Key and CSRF. "
-        "Empty message → 400. Mastery projection is not written (T5.3). "
-        "Judge remains heuristic/Fake in MVP-5.1 (not forced live)."
+        "User-visible reply is a stream on this request. Internal teaching "
+        "decisions and practice judgments are not events. A disconnect does "
+        "not append the reply. Requires Idempotency-Key and CSRF."
     ),
 )
 def submit_classroom_turn(
     thread_id: str,
     body: ClassroomTurnRequest,
-    response: Response,
     request: Request,
     idempotency_key: IdempotencyKeyHeader,
     principal: Principal = Depends(require_user),
     service: ClassroomService = Depends(get_classroom_service),
-) -> ClassroomTurnResponse:
-    result, status = service.submit_turn(
-        principal,
-        thread_id,
-        message=body.message,
-        idempotency_key=idempotency_key,
-        request_id=get_request_id(request),
-        rule_eval=body.rule_eval,
-        model_suggestion=body.model_suggestion,
+) -> StreamingResponse:
+    text = body.message.strip()
+    if not text:
+        raise AppError(
+            code="VALIDATION_ERROR",
+            message="message must not be empty",
+            status_code=400,
+            details={"field": "message"},
+        )
+    if not idempotency_key.strip():
+        raise AppError(
+            code="VALIDATION_ERROR",
+            message="Idempotency-Key is required",
+            status_code=400,
+            details={"field": "Idempotency-Key"},
+        )
+    service.get_thread(principal, thread_id)
+
+    def work() -> dict[str, Any]:
+        result, _status = service.submit_turn(
+            principal,
+            thread_id,
+            message=body.message,
+            idempotency_key=idempotency_key,
+            request_id=get_request_id(request),
+            rule_eval=body.rule_eval,
+            model_suggestion=body.model_suggestion,
+        )
+        payload = turn_to_response(result)
+        payload.pop("decision", None)
+        return payload
+
+    return StreamingResponse(
+        iter_generation_sse(work, lambda payload: payload),
+        media_type="text/event-stream",
+        headers=SSE_HEADERS,
     )
-    response.status_code = status
-    return ClassroomTurnResponse.model_validate(turn_to_response(result))
 
 
 @router.post(

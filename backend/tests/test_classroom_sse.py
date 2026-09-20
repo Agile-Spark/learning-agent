@@ -13,9 +13,13 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from app.adapters.langgraph.orchestrator import reset_graph_orchestrator_for_tests
+from app.adapters.langgraph.orchestrator import (
+    get_graph_orchestrator,
+    reset_graph_orchestrator_for_tests,
+)
 from app.api.v1 import classroom_sse
 from app.application.classroom_service import reset_classroom_service_for_tests
+from app.application.generation_gate import GenerationCancelled, cancel_event_var, emit_delta
 from app.core.auth import CSRF_HEADER
 from app.core.classroom import ThreadStore, reset_classroom_stores_for_tests
 from app.core.config import get_settings
@@ -35,6 +39,7 @@ from app.domain.diagnostic.models import (
 from app.domain.goal.status import GoalStatus
 from app.domain.plan.catalog_v0_mock import DEFAULT_COURSE_VERSION_ID
 from app.main import create_app
+from app.ports.graph_orchestrator import ReplyRequest, ReplyResult
 from tests.helpers.auth import login_as
 
 
@@ -246,15 +251,9 @@ def test_sse_last_event_id_no_duplicate_after_turn(client: TestClient) -> None:
         f"/api/v1/classroom/threads/{thread_id}/events",
         headers={"Last-Event-ID": last_id},
     )
-    durable_ids = [
-        p["event_id"]
-        for t, p in resumed
-        if t != "snapshot_hint" and "event_id" in p
-    ]
+    durable_ids = [p["event_id"] for t, p in resumed if t != "snapshot_hint" and "event_id" in p]
     assert last_id not in durable_ids
-    assert any(
-        t == "assistant_message" and p["event_id"] != last_id for t, p in resumed
-    )
+    assert any(t == "assistant_message" and p["event_id"] != last_id for t, p in resumed)
 
 
 def test_sse_last_event_id_query_param(client: TestClient) -> None:
@@ -342,9 +341,61 @@ def test_sse_turn_then_subscribe_sees_new_events(client: TestClient) -> None:
 
     after = _read_sse(client, f"/api/v1/classroom/threads/{thread_id}/events")
     after_msgs = [
-        p
-        for t, p in after
-        if t == "assistant_message" and p["event_id"] not in before_ids
+        p for t, p in after if t == "assistant_message" and p["event_id"] not in before_ids
     ]
     assert after_msgs
     assert time.time() > 0
+
+
+def test_disconnect_does_not_commit_partial_reply(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Closing the turn stream before reply returns must not save that reply."""
+    csrf = _login(client, "usr_sse_disconnect")
+    goal_id = _seed_active_goal(client, csrf)
+    thread_id = _create_thread(client, csrf, goal_id)["id"]
+    before = client.get(f"/api/v1/classroom/threads/{thread_id}/history")
+    assert before.status_code == 200
+    before_assistants = [
+        event for event in before.json()["events"] if event["type"] == "assistant_message"
+    ]
+    partial = "半成品不应落库"
+    orchestrator = get_graph_orchestrator()
+
+    def blocking_reply(_request: ReplyRequest) -> ReplyResult:
+        emit_delta("assistant_message", partial)
+        event = cancel_event_var.get()
+        assert event is not None
+        assert event.wait(timeout=3)
+        raise GenerationCancelled()
+
+    monkeypatch.setattr(orchestrator, "reply", blocking_reply)
+    chunks: list[str] = []
+    with client.stream(
+        "POST",
+        f"/api/v1/classroom/threads/{thread_id}/turns",
+        headers={
+            CSRF_HEADER: csrf,
+            "Idempotency-Key": _idem_key(),
+            "Content-Type": "application/json",
+        },
+        json={"message": "断开后不要把半成品写进课堂"},
+    ) as response:
+        assert response.status_code == 200
+        for chunk in response.iter_text():
+            chunks.append(chunk)
+            if partial in "".join(chunks):
+                break
+
+    assert any(partial in chunk for chunk in chunks)
+    history = client.get(f"/api/v1/classroom/threads/{thread_id}/history")
+    assert history.status_code == 200
+    events = history.json()["events"]
+    assistants = [event for event in events if event["type"] == "assistant_message"]
+    assert len(assistants) == len(before_assistants)
+    assert all(partial not in (event["data"].get("text") or "") for event in assistants)
+    assert any(
+        event["type"] == "user_message"
+        and event["data"].get("text") == "断开后不要把半成品写进课堂"
+        for event in events
+    )

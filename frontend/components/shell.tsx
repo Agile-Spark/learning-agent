@@ -1,63 +1,129 @@
 'use client';
 
+import { Fragment, useEffect } from 'react';
 import { useTranslations } from 'next-intl';
 import { LocaleSwitcher } from '@/components/i18n/locale-switcher';
-import { Link } from '@/i18n/navigation';
+import { Link, usePathname, useRouter } from '@/i18n/navigation';
 import { useLogoutMutation, useMeQuery } from '@/lib/query/hooks';
 import { isUnauthenticated } from '@/lib/query/retry';
+import { isSetupComplete } from '@/lib/schemas/me';
+
+const NAV = [
+  { href: '/goals', key: 'goals' },
+  { href: '/practices', key: 'practices' },
+] as const;
+
+function isCurrent(pathname: string, href: string): boolean {
+  return pathname === href || pathname.startsWith(`${href}/`);
+}
+
+function avatarLetter(name: string): string {
+  const trimmed = name.trim();
+  return trimmed ? trimmed.slice(0, 1).toUpperCase() : '?';
+}
 
 export function Shell({ children }: { children: React.ReactNode }) {
   const t = useTranslations();
   const tAuth = useTranslations('auth');
+  const pathname = usePathname();
+  const router = useRouter();
   const meQuery = useMeQuery();
   const logoutMutation = useLogoutMutation();
 
   const authenticated = meQuery.isSuccess;
   const sessionUnknown =
     meQuery.isPending || (meQuery.isError && !isUnauthenticated(meQuery.error));
+  const setupIncomplete =
+    authenticated && meQuery.data ? !isSetupComplete(meQuery.data) : false;
+  const accountOnly =
+    setupIncomplete || pathname === '/setup' || pathname === '/reset-password';
+
+  useEffect(() => {
+    if (setupIncomplete && pathname !== '/setup') {
+      router.replace('/setup');
+    }
+  }, [pathname, router, setupIncomplete]);
 
   return (
-    <div className="min-h-screen">
-      <header className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-6 py-6">
-        <Link href="/" className="text-xl font-semibold tracking-wide">
-          {t('brand')}
+    <div className="min-h-screen bg-white">
+      <header className="mx-auto flex max-w-8xl flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-6">
+        <Link href={setupIncomplete ? '/setup' : '/'} className="la-brand">
+          <img src="/logo.png" alt="" width={32} height={32} />
+          <span>{t('brand')}</span>
         </Link>
-        <nav className="flex flex-wrap items-center justify-end gap-4 text-sm text-[var(--muted)] sm:gap-6">
-          <Link href="/">{t('nav.home')}</Link>
-          <Link href="/goals">{t('nav.goals')}</Link>
-          <Link href="/practices">{t('nav.practices')}</Link>
-          <LocaleSwitcher />
+        <nav className="flex flex-wrap items-center justify-end gap-2">
+          {authenticated && !accountOnly
+            ? NAV.map((item) => (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  className="la-btn-nav"
+                  aria-current={
+                    isCurrent(pathname, item.href) ? 'page' : undefined
+                  }
+                >
+                  {t(`nav.${item.key}`)}
+                </Link>
+              ))
+            : null}
+          <LocaleSwitcher variant="icon" />
           {sessionUnknown ? null : authenticated ? (
-            <div className="flex items-center gap-3">
-              <span className="max-w-[10rem] truncate text-[var(--foreground)]">
-                {meQuery.data?.display_name?.trim() ||
-                  meQuery.data?.email ||
-                  tAuth('accountMenu')}
-              </span>
+            <div className="group relative">
               <button
                 type="button"
-                className="underline disabled:opacity-50"
-                disabled={logoutMutation.isPending}
-                onClick={() => logoutMutation.mutate()}
+                className="la-avatar"
+                aria-haspopup="menu"
+                aria-label={tAuth('accountMenu')}
               >
-                {logoutMutation.isPending
-                  ? tAuth('loggingOut')
-                  : tAuth('logout')}
+                {avatarLetter(
+                  meQuery.data?.display_name?.trim() ||
+                    meQuery.data?.email ||
+                    ''
+                )}
               </button>
+              <div className="invisible absolute top-full right-0 z-20 pt-2 group-focus-within:visible group-hover:visible">
+                <div className="la-menu" role="menu">
+                  {setupIncomplete ? null : (
+                    <Link href="/" role="menuitem">
+                      {t('nav.home')}
+                    </Link>
+                  )}
+                  <button
+                    type="button"
+                    role="menuitem"
+                    disabled={logoutMutation.isPending}
+                    onClick={() => logoutMutation.mutate()}
+                  >
+                    {logoutMutation.isPending
+                      ? tAuth('loggingOut')
+                      : tAuth('logout')}
+                  </button>
+                </div>
+              </div>
             </div>
           ) : (
-            <div className="flex items-center gap-3">
-              <Link href="/login" className="underline">
-                {tAuth('login')}
-              </Link>
-              <Link href="/register" className="underline">
-                {tAuth('register')}
-              </Link>
-            </div>
+            <Link href="/login" className="la-btn">
+              {tAuth('login')}
+            </Link>
           )}
         </nav>
       </header>
-      <main className="mx-auto max-w-6xl px-6 pb-16">{children}</main>
+      <main className="mx-auto max-w-7xl px-4 pb-16 sm:px-6">
+        {/* Pages are passed in as children and take no props, so a Shell
+            update does not re-render them. After logout the header can show
+            登录 while a page still paints the previous goal list. Remount when
+            the session is no longer authenticated. Key must stay stable while
+            /me is refetching, or pending ↔ signed-out flips forever. */}
+        <Fragment key={authenticated ? 'session' : 'signed-out'}>
+          {setupIncomplete && pathname !== '/setup' ? (
+            <p className="text-sm text-[var(--slate)]" role="status">
+              {tAuth('loading')}
+            </p>
+          ) : (
+            children
+          )}
+        </Fragment>
+      </main>
     </div>
   );
 }

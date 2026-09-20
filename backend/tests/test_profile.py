@@ -16,6 +16,7 @@ from app.core.session import MemorySessionStore, reset_session_store_for_tests
 from app.core.users import reset_user_store_for_tests
 from app.main import create_app
 from tests.helpers.auth import login_as
+from tests.helpers.sse import assert_deltas_before_done, response_data
 
 
 @pytest.fixture()
@@ -93,7 +94,8 @@ def test_empty_profile_then_role_gate_chat_and_get(
         json={"message": "I use Python and FastAPI daily."},
     )
     assert chat.status_code == 200
-    chat_body = chat.json()
+    assert_deltas_before_done(chat)
+    chat_body = response_data(chat)
     assert chat_body["user_message"] == "I use Python and FastAPI daily."
     assert "assistant_message" in chat_body
     assert chat_body["assistant_message"]
@@ -150,7 +152,7 @@ def test_regenerate_with_role(client: TestClient) -> None:
         json={"locale": "en"},
     )
     assert regen.status_code == 200
-    body = regen.json()
+    body = response_data(regen)
     assert body["status"] == "completed"
     assert body["job_id"].startswith("job_profile_")
     assert body["profile"]["role"] == "frontend_developer"

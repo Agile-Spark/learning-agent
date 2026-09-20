@@ -39,17 +39,18 @@ export function resolveApiUrl(path: string): string {
 }
 
 /**
- * Low-level JSON client used by TanStack Query `queryFn` / `mutationFn`.
- * Always sends credentials in the browser; validates success body with Zod.
+ * Low-level request used by JSON and SSE clients.
+ * Always sends credentials in the browser.
  */
-export async function apiFetch<T>(
+export async function apiRequest(
   path: string,
-  schema: z.ZodType<T>,
-  options: ApiFetchOptions = {}
-): Promise<T> {
+  options: ApiFetchOptions & { accept?: string } = {}
+): Promise<Response> {
   const method = (options.method ?? 'GET').toUpperCase();
   const headers = new Headers(options.headers);
-  if (!headers.has('Accept')) {
+  if (options.accept) {
+    headers.set('Accept', options.accept);
+  } else if (!headers.has('Accept')) {
     headers.set('Accept', 'application/json');
   }
   if (options.cookie && !headers.has('Cookie')) {
@@ -77,7 +78,7 @@ export async function apiFetch<T>(
     body = JSON.stringify(options.body);
   }
 
-  const response = await fetch(resolveApiUrl(path), {
+  return fetch(resolveApiUrl(path), {
     method,
     headers,
     body,
@@ -85,6 +86,18 @@ export async function apiFetch<T>(
     credentials: 'include',
     cache: 'no-store',
   });
+}
+
+/**
+ * Low-level JSON client used by TanStack Query `queryFn` / `mutationFn`.
+ * Always sends credentials in the browser; validates success body with Zod.
+ */
+export async function apiFetch<T>(
+  path: string,
+  schema: z.ZodType<T>,
+  options: ApiFetchOptions = {}
+): Promise<T> {
+  const response = await apiRequest(path, options);
 
   if (response.status === 204) {
     return schema.parse(undefined);

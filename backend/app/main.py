@@ -13,6 +13,7 @@ from app.adapters.db.engine import init_engine
 from app.api.v1.router import api_router
 from app.core.classroom import init_classroom_stores
 from app.core.config import get_settings
+from app.core.credentials import init_credential_store
 from app.core.csrf import CsrfMiddleware
 from app.core.errors import ErrorResponse, register_exception_handlers
 from app.core.goals import init_goal_store
@@ -23,6 +24,7 @@ from app.core.otel import setup_otel
 from app.core.profiles import init_profile_store
 from app.core.rate_limit import SlidingWindowRateLimiter, set_login_rate_limiter
 from app.core.session import get_session_store_backend, init_session_store
+from app.core.setup_gate import SetupRequiredMiddleware
 from app.core.users import init_user_store
 
 OPENAPI_TAGS: list[dict[str, str]] = [
@@ -89,6 +91,8 @@ ERROR_CODE_ENUM: list[str] = [
     "EMAIL_ALREADY_REGISTERED",
     "INVALID_CREDENTIALS",
     "ACCOUNT_DISABLED",
+    "SETUP_REQUIRED",
+    "MAIL_UNAVAILABLE",
     "REDIS_UNAVAILABLE",
     "MODEL_CONFIG_MISSING",
     "MODEL_BUDGET_EXCEEDED",
@@ -126,6 +130,10 @@ def _init_runtime_stores() -> None:
     bind_durable_records(database_url=settings.database_url)
     assert_local_sandbox_startup(settings)
     init_session_store(
+        redis_url=settings.redis_url,
+        persistence_strict=settings.is_persistence_strict,
+    )
+    init_credential_store(
         redis_url=settings.redis_url,
         persistence_strict=settings.is_persistence_strict,
     )
@@ -186,7 +194,8 @@ def create_app() -> FastAPI:
         ),
     )
     # Starlette: last added = outermost.
-    # Order (outer→inner): RequestId → Observability → CSRF → routes.
+    # Order (outer→inner): RequestId → Observability → CSRF → setup gate → routes.
+    app.add_middleware(SetupRequiredMiddleware)
     app.add_middleware(CsrfMiddleware)
     app.add_middleware(
         ObservabilityMiddleware,

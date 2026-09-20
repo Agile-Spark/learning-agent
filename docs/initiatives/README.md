@@ -8,6 +8,8 @@
 
 | 版本 | 状态 | 入口 |
 | --- | --- | --- |
+| **MVP-5.6** | `draft`（需求收集中，版本号待确认） | [MVP-5.6](MVP-5.6/) · [STATUS](MVP-5.6/STATUS.md) |
+| **MVP-5.5（指针）** | `shipped`（本地验证收口） | [README stub](MVP-5.5/README.md) → [release](../releases/MVP-5.5/README.md) |
 | **MVP-5.4（指针）** | `shipped`（本地验证补齐） | [README stub](MVP-5.4/README.md) → [release](../releases/MVP-5.4/README.md) |
 | **MVP-5.3（指针）** | `shipped`（本地验证补齐） | [README stub](MVP-5.3/README.md) → [release](../releases/MVP-5.3/README.md) |
 | MVP-5.2（指针） | `shipped`（本地有条件） | [README stub](MVP-5.2/README.md) → [release](../releases/MVP-5.2/README.md) |

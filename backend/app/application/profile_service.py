@@ -222,7 +222,13 @@ class ProfileService:
             learner_summary=learner_summary,
             recent_turns_truncated=recent,
         )
-        response = resolve_gateway().complete(request)
+        from app.application.generation_gate import GenerationCancelled, raise_if_cancelled
+        from app.application.visible_stream import consume_model
+
+        try:
+            response = consume_model(resolve_gateway(), request)
+        except GenerationCancelled:
+            raise
         assistant = str(
             (response.structured or {}).get("assistant_message")
             or ""
@@ -278,6 +284,7 @@ class ProfileService:
             "last_user_message_preview": text[:80],
         }
         # A1: heuristic silent merge remains enabled (QD-6A); not confirm-finalize.
+        raise_if_cancelled()
         self._merge_simple_fields(record, text)
         record.profile_version += 1
         stored = self._store.put(record)
@@ -330,6 +337,9 @@ class ProfileService:
             max_output_tokens=512,
         )
         summary = str(structured["summary"])
+        from app.application.generation_gate import raise_if_cancelled
+
+        raise_if_cancelled()
         record.profile_json = {
             **record.profile_json,
             "preset": record.role,

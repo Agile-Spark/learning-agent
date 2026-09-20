@@ -1,17 +1,13 @@
 import { z } from 'zod';
 import { apiFetch, type ApiFetchOptions } from '@/lib/api/client';
 import { ApiError } from '@/lib/api/errors';
+import { apiStream, type StreamHandlers } from '@/lib/api/stream';
 import { containsMockProfileSummary } from '@/lib/profile-display';
 import {
   type BadgesResponse,
   badgesResponseSchema,
 } from '@/lib/schemas/badges';
-import {
-  type LoginRequest,
-  type Me,
-  meSchema,
-  type RegisterRequest,
-} from '@/lib/schemas/me';
+import { type LoginRequest, type Me, meSchema } from '@/lib/schemas/me';
 import { type Points, pointsSchema } from '@/lib/schemas/points';
 import {
   type Profile,
@@ -36,23 +32,8 @@ export async function getMe(options: ApiFetchOptions = {}): Promise<Me> {
 }
 
 /**
- * POST /auth/register — CSRF 豁免；成功 201 + MeResponse + Set-Cookie（自动登录）。
- */
-export async function postRegister(
-  body: RegisterRequest,
-  options: ApiFetchOptions = {}
-): Promise<Me> {
-  return apiFetch(`${BASE}/auth/register`, meSchema, {
-    ...options,
-    method: 'POST',
-    body,
-    skipCsrf: true,
-    skipIdempotency: true,
-  });
-}
-
-/**
  * POST /auth/login — CSRF 豁免；成功 200 + MeResponse + 会话 Cookie。
+ * 无密码哈希与密码错误都是 401 INVALID_CREDENTIALS。
  */
 export async function postLogin(
   body: LoginRequest,
@@ -98,9 +79,9 @@ export async function putProfileRole(
 
 export async function postProfileChatTurn(
   message: string,
-  options: ApiFetchOptions = {}
+  options: ApiFetchOptions & StreamHandlers = {}
 ): Promise<ProfileChatTurnResponse> {
-  return apiFetch(
+  return apiStream(
     `${BASE}/me/profile/chat/turns`,
     profileChatTurnResponseSchema,
     {
@@ -113,9 +94,9 @@ export async function postProfileChatTurn(
 
 export async function postProfileRegenerate(
   locale: 'zh' | 'en',
-  options: ApiFetchOptions = {}
+  options: ApiFetchOptions & StreamHandlers = {}
 ): Promise<ProfileRegenerateResponse> {
-  const response = await apiFetch(
+  const response = await apiStream(
     `${BASE}/me/profile/regenerate`,
     profileRegenerateResponseSchema,
     {

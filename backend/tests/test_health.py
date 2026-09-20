@@ -100,7 +100,9 @@ def test_openapi_contains_p0_paths_and_error_schema() -> None:
     assert "DataRequestKind" in components
     assert "ROLE_REQUIRED" in components["ErrorCode"]["enum"]
     assert "/api/v1/auth/logout" in paths
-    assert "/api/v1/auth/register" in paths
+    assert "/api/v1/auth/register" not in paths
+    assert "/api/v1/auth/email-codes" in paths
+    assert "/api/v1/auth/email-codes/verify" in paths
     assert "/api/v1/auth/login" in paths
     assert "/api/v1/me/profile/role" in paths
     assert "/api/v1/me/profile/chat/turns" in paths

@@ -1,4 +1,5 @@
 import { apiFetch, type ApiFetchOptions } from '@/lib/api/client';
+import { apiStream, type StreamHandlers } from '@/lib/api/stream';
 import {
   type DiagnosticAnswerRequest,
   type DiagnosticAnswerResponse,
@@ -99,11 +100,26 @@ export async function submitDiagnosticAnswer(
   );
 }
 
+export async function postDiagnosticFollowup(
+  goalId: string,
+  options: ApiFetchOptions & StreamHandlers = {}
+): Promise<DiagnosticSessionResponse> {
+  return apiStream(
+    `${BASE}/goals/${encodeURIComponent(goalId)}/diagnostic/followups`,
+    diagnosticSessionResponseSchema,
+    {
+      ...options,
+      method: 'POST',
+      body: {},
+    }
+  );
+}
+
 export async function finishDiagnostic(
   goalId: string,
-  options: ApiFetchOptions = {}
+  options: ApiFetchOptions & StreamHandlers = {}
 ): Promise<DiagnosticFinishResponse> {
-  return apiFetch(
+  return apiStream(
     `${BASE}/goals/${encodeURIComponent(goalId)}/diagnostic/finish`,
     diagnosticFinishResponseSchema,
     {
@@ -160,9 +176,9 @@ export async function updatePlan(
 export async function refinePlan(
   goalId: string,
   body: PlanRefineRequest,
-  options: ApiFetchOptions = {}
+  options: ApiFetchOptions & StreamHandlers = {}
 ): Promise<PlanRefineResponse> {
-  return apiFetch(
+  return apiStream(
     `${BASE}/goals/${encodeURIComponent(goalId)}/plan/refine`,
     planRefineResponseSchema,
     {
@@ -175,9 +191,9 @@ export async function refinePlan(
 
 export async function abandonPlan(
   goalId: string,
-  options: ApiFetchOptions = {}
+  options: ApiFetchOptions & StreamHandlers = {}
 ): Promise<PlanPreviewResponse> {
-  return apiFetch(
+  return apiStream(
     `${BASE}/goals/${encodeURIComponent(goalId)}/plan/abandon`,
     planPreviewResponseSchema,
     {
@@ -190,9 +206,9 @@ export async function abandonPlan(
 
 export async function retryPlan(
   goalId: string,
-  options: ApiFetchOptions = {}
+  options: ApiFetchOptions & StreamHandlers = {}
 ): Promise<PlanPreviewResponse> {
-  return apiFetch(
+  return apiStream(
     `${BASE}/goals/${encodeURIComponent(goalId)}/plan/retry`,
     planPreviewResponseSchema,
     {

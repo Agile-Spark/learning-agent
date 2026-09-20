@@ -343,8 +343,10 @@ class GoalService:
         *,
         locale: str = "zh",
     ) -> DiagnosticSessionView:
-        """GET diagnostic: one model follow-up when none is pending. Does not use the bank."""
-        from app.application.mvp54_goal import diagnostic_view, ensure_pending_question
+        """GET diagnostic returns the saved snapshot and does not call the model."""
+        from app.application.mvp54_goal import diagnostic_view
+
+        _ = locale
 
         goal = self.get_goal(principal, goal_id)
         if goal.status != GoalStatus.diagnosing:
@@ -354,8 +356,7 @@ class GoalService:
                 status_code=422,
                 details={"from": goal.status.value},
             )
-        stored = ensure_pending_question(goal, self._store, locale=locale)
-        view = diagnostic_view(stored)
+        view = diagnostic_view(goal)
         session_status = str(view["session_status"])
         snapshot = DiagnosticSnapshot(
             bank_ref="",
@@ -364,7 +365,7 @@ class GoalService:
             answers=[],
         )
         return DiagnosticSessionView(
-            goal=stored,
+            goal=goal,
             snapshot=snapshot,
             current_item=view["current_item"],
         )

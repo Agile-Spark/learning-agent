@@ -24,46 +24,34 @@ function formatWhen(iso: string | null | undefined, locale: string): string {
   return d.toLocaleString(locale === 'en' ? 'en-US' : 'zh-CN');
 }
 
-function PracticeCard({ practice }: { practice: Practice }) {
+function PracticeRow({ practice }: { practice: Practice }) {
   const t = useTranslations('practices');
   const locale = useLocale();
   const hasSnapshot = Boolean(practice.latest_snapshot_id);
   return (
-    <li>
-      <div className="rounded-3xl bg-white p-6 shadow-sm">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="min-w-0 flex-1">
-            <h2 className="text-lg leading-snug">{practice.title}</h2>
-            <dl className="mt-3 flex flex-wrap gap-x-6 gap-y-1 text-sm text-[var(--muted)]">
-              <div>
-                <dt className="inline">{t('createdAt')}：</dt>
-                <dd className="inline">
-                  {formatWhen(
-                    practice.created_at ?? practice.updated_at,
-                    locale
-                  )}
-                </dd>
-              </div>
-              <div>
-                <dt className="inline">{t('language')}：</dt>
-                <dd className="inline">
-                  {practice.language ?? t('languageDefault')}
-                </dd>
-              </div>
-              <div>
-                <dd className="inline">
-                  {hasSnapshot ? t('hasSnapshot') : t('noSnapshot')}
-                </dd>
-              </div>
-            </dl>
-          </div>
+    <li className="border-b border-[var(--bone)]">
+      <div className="flex items-center justify-between gap-4 py-2 text-sm">
+        <div className="min-w-0">
           <Link
             href={`/practices/${practice.id}/playground`}
-            className="shrink-0 rounded-full bg-[var(--accent)] px-5 py-2.5 text-sm text-white"
+            className="block truncate"
           >
-            {t('openPlayground')}
+            {practice.title}
           </Link>
+          <p className="truncate text-xs text-[var(--slate)]">
+            {formatWhen(practice.created_at ?? practice.updated_at, locale)}
+            {' · '}
+            {practice.language ?? t('languageDefault')}
+            {' · '}
+            {hasSnapshot ? t('hasSnapshot') : t('noSnapshot')}
+          </p>
         </div>
+        <Link
+          href={`/practices/${practice.id}/playground`}
+          className="la-link shrink-0"
+        >
+          {t('openPlayground')}
+        </Link>
       </div>
     </li>
   );
@@ -142,7 +130,7 @@ export function PracticesListPage() {
         <p className="mt-4 max-w-lg text-[var(--muted)]">
           {tGate('practicesBody')}
         </p>
-        <AuthGateActions returnPath={pathname} showHomeLink className="mt-8" />
+        <AuthGateActions returnPath={pathname} className="mt-8" />
         {toast ? (
           <p className="mt-6 text-sm text-[var(--muted)]" role="status">
             {toast}
@@ -182,24 +170,24 @@ export function PracticesListPage() {
   const items = practicesQuery.data?.items ?? [];
 
   return (
-    <section className="py-12">
-      <h1 className="text-4xl">{t('title')}</h1>
-      <p className="mt-3 text-[var(--muted)]">{t('subtitle')}</p>
+    <section className="mx-auto max-w-7xl py-8">
+      <h1 className="la-account-title">{t('title')}</h1>
+      <p className="mt-2 text-sm text-[var(--slate)]">{t('subtitle')}</p>
 
       <form
-        className="mt-10 rounded-3xl bg-white p-6 shadow-sm"
+        className="mt-6 flex flex-wrap items-center gap-2"
         onSubmit={(e) => {
           e.preventDefault();
           onCreate();
         }}
       >
-        <label htmlFor="practice-title" className="block text-sm font-medium">
+        <label htmlFor="practice-title" className="sr-only">
           {t('createLabel')}
         </label>
         <input
           id="practice-title"
           type="text"
-          className="mt-3 w-full rounded-2xl border border-black/10 bg-[var(--background)] px-4 py-3 outline-none focus:border-[var(--accent)]"
+          className="min-w-0 flex-1 rounded-full border border-[var(--cloud)] bg-white px-4 py-2 outline-none focus:border-[var(--ink)]"
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           placeholder={t('createPlaceholder')}
@@ -208,7 +196,7 @@ export function PracticesListPage() {
         />
         <button
           type="submit"
-          className="mt-4 rounded-full bg-[var(--accent)] px-5 py-3 text-white disabled:opacity-50"
+          className="la-btn"
           disabled={createMutation.isPending}
         >
           {createMutation.isPending ? t('creating') : t('createSubmit')}
@@ -216,20 +204,17 @@ export function PracticesListPage() {
       </form>
 
       {items.length === 0 ? (
-        <div className="mt-10 rounded-3xl border border-dashed p-12 text-center">
-          <p className="text-[var(--muted)]">{t('empty')}</p>
-          <p className="mt-2 text-sm text-[var(--muted)]">{t('emptyHint')}</p>
-        </div>
+        <p className="mt-6 text-sm text-[var(--slate)]">{t('empty')}</p>
       ) : (
-        <ul className="mt-10 grid gap-4" aria-label={t('title')}>
+        <ul className="mt-4" aria-label={t('title')}>
           {items.map((practice) => (
-            <PracticeCard key={practice.id} practice={practice} />
+            <PracticeRow key={practice.id} practice={practice} />
           ))}
         </ul>
       )}
 
       {toast ? (
-        <p className="mt-6 text-sm text-[var(--muted)]" role="status">
+        <p className="mt-4 text-sm text-[var(--muted)]" role="status">
           {toast}
         </p>
       ) : null}

@@ -45,6 +45,8 @@ export const ERROR_CODE_MAP: Record<string, keyof typeof zh.errors> = {
   EMAIL_ALREADY_REGISTERED: 'emailAlreadyRegistered',
   INVALID_CREDENTIALS: 'invalidCredentials',
   ACCOUNT_DISABLED: 'accountDisabled',
+  SETUP_REQUIRED: 'setupRequired',
+  PASSWORD_REUSED: 'passwordReused',
   MODEL_CONFIG_MISSING: 'modelConfigMissing',
   UPSTREAM_MODEL_ERROR: 'upstreamModelError',
   UPSTREAM_TIMEOUT: 'upstreamTimeout',

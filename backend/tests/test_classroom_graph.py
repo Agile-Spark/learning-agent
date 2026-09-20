@@ -49,6 +49,7 @@ from app.main import create_app
 from app.ports.graph_orchestrator import DecideRequest, ScriptExcerpt
 from app.ports.model_gateway import ModelRequest, PromptRef
 from tests.helpers.auth import login_as
+from tests.helpers.sse import response_data
 
 
 @pytest.fixture()
@@ -415,9 +416,9 @@ def test_graph_08_12_turn_no_mastery_and_decide_reply_order(
         json={"message": "我觉得要先配超时。"},
     )
     assert turn.status_code == 200
-    body = turn.json()
+    body = response_data(turn)
     assert body["phase"] == "CHECKING"
-    assert body["decision"]["proposed_transition"] == "CHECKING"
+    assert "decision" not in body
     assert body["assistant_message"]
     assert body["checkpoint_ref"]
     assert opening[:8] in body["assistant_message"] or "检查" in body["assistant_message"]

@@ -25,6 +25,10 @@ export default defineConfig(
         '@typescript-eslint/triple-slash-reference': 'off',
         '@eslint-react/dom-no-dangerously-set-innerhtml': 'off',
         '@eslint-react/no-array-index-key': 'off',
+        'better-tailwindcss/no-unknown-classes': [
+          'error',
+          { ignore: ['^la-'] },
+        ],
         'no-restricted-imports': [
           'error',
           {

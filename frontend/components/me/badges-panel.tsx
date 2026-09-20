@@ -89,7 +89,7 @@ export function BadgesPanel({ enabled }: Props) {
 
   if (badgesQuery.isPending) {
     return (
-      <div className="rounded-3xl bg-white p-7 shadow-sm" aria-busy="true">
+      <div aria-busy="true">
         <h2 className="text-xl">{t('badgesTitle')}</h2>
         <p className="mt-3 text-[var(--muted)]" role="status">
           {t('badgesLoading')}
@@ -100,7 +100,7 @@ export function BadgesPanel({ enabled }: Props) {
 
   if (badgesQuery.isError) {
     return (
-      <div className="rounded-3xl bg-white p-7 shadow-sm" role="alert">
+      <div role="alert">
         <h2 className="text-xl">{t('badgesTitle')}</h2>
         <p className="mt-3 text-red-800">
           {apiErrorMessage(badgesQuery.error) || t('badgesLoadError')}
@@ -126,7 +126,7 @@ export function BadgesPanel({ enabled }: Props) {
   const pending = pendingCatalogItems(data.catalog);
 
   return (
-    <div className="rounded-3xl bg-white p-7 shadow-sm">
+    <div>
       <h2 className="text-xl">{t('badgesTitle')}</h2>
       <p className="mt-2 text-sm text-[var(--muted)]">{t('badgesHint')}</p>
 

@@ -6,7 +6,6 @@ import { AuthGateActions } from '@/components/auth/auth-gate-actions';
 import { ClassroomComposer } from '@/components/classroom/composer';
 import { MessageList } from '@/components/classroom/message-list';
 import { TeacherPanel } from '@/components/classroom/teacher-panel';
-import { LocaleSwitcher } from '@/components/i18n/locale-switcher';
 import { useClassroomSse } from '@/hooks/use-classroom-sse';
 import { Link, usePathname } from '@/i18n/navigation';
 import { useApiErrorMessage } from '@/lib/api/use-api-error-message';
@@ -88,10 +87,18 @@ export function ClassroomPage({ goalId }: Props) {
     string,
     unknown
   > | null>(null);
+  const [draftReply, setDraftReply] = useState<string | null>(null);
   const [sseStatus, setSseStatus] = useState<'idle' | 'live' | 'reconnecting'>(
     'idle'
   );
   const listEndRef = useRef<HTMLDivElement>(null);
+  const turnAbortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    return () => {
+      turnAbortRef.current?.abort();
+    };
+  }, []);
 
   const showToast = useCallback((text: string) => {
     setToast(text);
@@ -280,10 +287,24 @@ export function ClassroomPage({ goalId }: Props) {
           text: message,
         });
       });
+      setDraftReply('');
+      turnAbortRef.current?.abort();
+      const controller = new AbortController();
+      turnAbortRef.current = controller;
       turnMutation.mutate(
-        { message },
+        {
+          message,
+          signal: controller.signal,
+          onVisible: (fields) => {
+            setDraftReply(fields.assistant_message || fields.text);
+          },
+        },
         {
           onSuccess: (res) => {
+            if (controller.signal.aborted) {
+              return;
+            }
+            setDraftReply(null);
             if (res.debug_context && process.env.NODE_ENV === 'development') {
               setLatestDebugContext(res.debug_context);
             } else {
@@ -300,6 +321,10 @@ export function ClassroomPage({ goalId }: Props) {
             void threadQuery.refetch();
           },
           onError: (err) => {
+            if (controller.signal.aborted) {
+              return;
+            }
+            setDraftReply(null);
             showToast(apiErrorMessage(err));
             setSessionMessages((prev) =>
               upsertMessage(prev, {
@@ -373,7 +398,7 @@ export function ClassroomPage({ goalId }: Props) {
         </p>
         <button
           type="button"
-          className="mt-4 rounded-full border border-black/15 px-5 py-2"
+          className="la-btn-secondary mt-4"
           onClick={() => {
             void meQuery.refetch();
           }}
@@ -387,17 +412,14 @@ export function ClassroomPage({ goalId }: Props) {
   if (!authenticated) {
     return (
       <section className="py-12">
-        <Link
-          href={`/goals/${goalId}`}
-          className="text-sm text-[var(--accent)]"
-        >
+        <Link href={`/goals/${goalId}`} className="la-link">
           ← {tGoals('backToGoal')}
         </Link>
         <h1 className="mt-6 text-4xl">{tGate('classroomTitle')}</h1>
         <p className="mt-4 max-w-lg text-[var(--muted)]">
           {tGate('classroomBody')}
         </p>
-        <AuthGateActions returnPath={pathname} showHomeLink className="mt-8" />
+        <AuthGateActions returnPath={pathname} className="mt-8" />
       </section>
     );
   }
@@ -413,7 +435,7 @@ export function ClassroomPage({ goalId }: Props) {
   if (goalQuery.isError) {
     return (
       <section className="py-12" role="alert">
-        <Link href="/goals" className="text-sm text-[var(--accent)]">
+        <Link href="/goals" className="la-link">
           ← {tGoals('backToList')}
         </Link>
         <p className="mt-8 text-red-800">
@@ -421,7 +443,7 @@ export function ClassroomPage({ goalId }: Props) {
         </p>
         <button
           type="button"
-          className="mt-4 rounded-full border border-black/15 px-5 py-2"
+          className="la-btn-secondary mt-4"
           onClick={() => {
             void goalQuery.refetch();
           }}
@@ -435,18 +457,12 @@ export function ClassroomPage({ goalId }: Props) {
   if (!mayEnter) {
     return (
       <section className="py-12">
-        <Link
-          href={`/goals/${goalId}`}
-          className="text-sm text-[var(--accent)]"
-        >
+        <Link href={`/goals/${goalId}`} className="la-link">
           ← {tGoals('backToGoal')}
         </Link>
         <h1 className="mt-6 text-4xl">{t('gateTitle')}</h1>
         <p className="mt-4 max-w-xl text-[var(--muted)]">{t('gateBody')}</p>
-        <Link
-          href={`/goals/${goalId}`}
-          className="mt-8 inline-block rounded-full bg-[var(--accent)] px-5 py-3 text-white"
-        >
+        <Link href={`/goals/${goalId}`} className="la-btn mt-8">
           {t('gateCta')}
         </Link>
       </section>
@@ -456,10 +472,7 @@ export function ClassroomPage({ goalId }: Props) {
   if (bootstrapQuery.isPending) {
     return (
       <section className="py-16" aria-busy="true" role="status">
-        <Link
-          href={`/goals/${goalId}`}
-          className="text-sm text-[var(--accent)]"
-        >
+        <Link href={`/goals/${goalId}`} className="la-link">
           ← {tGoals('backToGoal')}
         </Link>
         <p className="mt-8 text-[var(--muted)]">{t('bootstrapping')}</p>
@@ -470,10 +483,7 @@ export function ClassroomPage({ goalId }: Props) {
   if (bootstrapQuery.isError || !thread) {
     return (
       <section className="py-12" role="alert">
-        <Link
-          href={`/goals/${goalId}`}
-          className="text-sm text-[var(--accent)]"
-        >
+        <Link href={`/goals/${goalId}`} className="la-link">
           ← {tGoals('backToGoal')}
         </Link>
         <p className="mt-8 text-red-800">
@@ -483,7 +493,7 @@ export function ClassroomPage({ goalId }: Props) {
         </p>
         <button
           type="button"
-          className="mt-4 rounded-full border border-black/15 px-5 py-2"
+          className="la-btn-secondary mt-4"
           onClick={() => {
             void bootstrapQuery.refetch();
           }}
@@ -501,26 +511,20 @@ export function ClassroomPage({ goalId }: Props) {
     helpMutation.isPending;
 
   return (
-    <section className="py-8">
+    <section className="mx-auto max-w-7xl py-8">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <Link
-          href={`/goals/${goalId}`}
-          className="text-sm text-[var(--accent)]"
-        >
+        <Link href={`/goals/${goalId}`} className="la-link">
           ← {tGoals('backToGoal')}
         </Link>
-        <div className="flex items-center gap-4">
-          <LocaleSwitcher />
-          <p className="text-xs text-[var(--muted)]" role="status">
-            {restoring
-              ? t('restoring')
-              : sseStatus === 'live'
-                ? t('sseLive')
-                : sseStatus === 'reconnecting'
-                  ? t('sseReconnecting')
-                  : t('sseConnecting')}
-          </p>
-        </div>
+        <p className="text-sm text-[var(--slate)]" role="status">
+          {restoring
+            ? t('restoring')
+            : sseStatus === 'live'
+              ? t('sseLive')
+              : sseStatus === 'reconnecting'
+                ? t('sseReconnecting')
+                : t('sseConnecting')}
+        </p>
       </div>
 
       <h1 className="mt-6 max-w-3xl text-3xl leading-tight md:text-4xl">
@@ -542,7 +546,7 @@ export function ClassroomPage({ goalId }: Props) {
         <div className="flex min-h-[420px] flex-col gap-4">
           {restoring ? (
             <div
-              className="rounded-3xl bg-white p-8 text-center text-[var(--muted)] shadow-sm"
+              className="la-card-lg text-center text-[var(--slate)]"
               aria-busy="true"
               role="status"
             >
@@ -551,14 +555,11 @@ export function ClassroomPage({ goalId }: Props) {
           ) : null}
 
           {restoreFailed ? (
-            <div
-              className="rounded-3xl bg-red-50 p-6 text-red-800 shadow-sm"
-              role="alert"
-            >
+            <div className="la-card-lg" role="alert">
               <p>{t('restoreFailed')}</p>
               <button
                 type="button"
-                className="mt-4 min-h-11 rounded-full border border-black/15 px-5 py-2 text-[var(--foreground)]"
+                className="la-btn-secondary mt-4"
                 onClick={() => {
                   void historyQuery.refetch();
                 }}
@@ -582,6 +583,7 @@ export function ClassroomPage({ goalId }: Props) {
               <MessageList
                 messages={displayMessages}
                 turnPending={turnMutation.isPending}
+                draftReply={draftReply}
                 emptyLabel={emptyHistory ? t('messagesEmpty') : undefined}
                 onRetryTurn={onRetryTurn}
               />
@@ -622,10 +624,7 @@ function SavedLessonScript({
   const script = threadScript?.trim() || fromPlan?.lesson_script || '';
 
   return (
-    <section
-      className="rounded-3xl bg-white p-6 shadow-sm"
-      aria-labelledby="lesson-script-heading"
-    >
+    <section className="la-card-lg" aria-labelledby="lesson-script-heading">
       <h2 id="lesson-script-heading" className="text-base font-medium">
         {t('lessonScriptTitle')}
       </h2>

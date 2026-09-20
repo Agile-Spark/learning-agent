@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { useTranslations } from 'next-intl';
+import { LiveText, StreamFailure } from '@/components/stream/live-text';
 import type {
   ClassroomChatMessage,
   ContextMeta,
@@ -12,6 +13,7 @@ const CITATION_PREVIEW_LIMIT = 3;
 type Props = {
   messages: ClassroomChatMessage[];
   turnPending?: boolean;
+  draftReply?: string | null;
   emptyLabel?: string;
   onRetryTurn?: (text: string) => void;
 };
@@ -65,6 +67,7 @@ function CitationBlock({ meta }: { meta: ContextMeta }) {
 export function MessageList({
   messages,
   turnPending = false,
+  draftReply = null,
   emptyLabel,
   onRetryTurn,
 }: Props) {
@@ -72,10 +75,7 @@ export function MessageList({
 
   if (messages.length === 0 && !turnPending) {
     return (
-      <div
-        className="rounded-3xl bg-white p-8 text-center text-[var(--muted)] shadow-sm"
-        role="status"
-      >
+      <div className="la-card-lg text-center text-[var(--slate)]" role="status">
         {emptyLabel ?? t('messagesEmpty')}
       </div>
     );
@@ -100,20 +100,12 @@ export function MessageList({
 
         if (msg.turnError) {
           return (
-            <li key={msg.id} className="mr-8" role="alert">
-              <div className="rounded-3xl bg-red-50 px-4 py-3 text-red-800 shadow-sm">
-                <p className="text-xs opacity-70">{t('teacher')}</p>
-                <p className="mt-1">{t('turnFailed')}</p>
-                {msg.retryText && onRetryTurn ? (
-                  <button
-                    type="button"
-                    className="mt-3 min-h-11 rounded-full border border-black/15 px-5 py-2 text-sm text-[var(--foreground)]"
-                    onClick={() => onRetryTurn(msg.retryText!)}
-                  >
-                    {t('turnRetry')}
-                  </button>
-                ) : null}
-              </div>
+            <li key={msg.id} className="la-bubble-assistant">
+              {msg.retryText && onRetryTurn ? (
+                <StreamFailure onRetry={() => onRetryTurn(msg.retryText!)} />
+              ) : (
+                <p>{t('turnFailed')}</p>
+              )}
             </li>
           );
         }
@@ -121,13 +113,13 @@ export function MessageList({
         return (
           <li
             key={msg.id}
-            className={`rounded-3xl px-4 py-3 shadow-sm ${
+            className={
               isUser
-                ? 'ml-8 bg-[var(--accent)] text-white'
+                ? 'la-bubble-user'
                 : isSystem
-                  ? 'bg-amber-50 text-amber-950'
-                  : 'mr-8 bg-white'
-            }`}
+                  ? 'la-bubble-system'
+                  : 'la-bubble-assistant'
+            }
           >
             <p className="text-xs opacity-70">
               {isUser ? t('you') : isSystem ? t('system') : t('teacher')}
@@ -146,15 +138,14 @@ export function MessageList({
           </li>
         );
       })}
-      {turnPending ? (
-        <li
-          className="mr-8 rounded-3xl bg-black/5 px-4 py-3 shadow-sm"
-          aria-busy="true"
-          role="status"
-        >
-          <p className="text-xs text-[var(--muted)]">{t('teacher')}</p>
-          <p className="mt-2 h-3 w-2/3 animate-pulse rounded bg-black/10" />
-          <p className="mt-2 text-sm text-[var(--muted)]">{t('turnLoading')}</p>
+      {draftReply !== null ? (
+        <li className="la-bubble-assistant" aria-busy="true">
+          <p className="mb-1 text-xs text-[var(--slate)]">{t('teacher')}</p>
+          <LiveText text={draftReply} active />
+        </li>
+      ) : turnPending ? (
+        <li className="la-bubble-assistant" aria-busy="true" role="status">
+          <LiveText text="" active />
         </li>
       ) : null}
     </ul>

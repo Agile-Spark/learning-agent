@@ -55,7 +55,17 @@ def test_me_unauthenticated_returns_401(client: TestClient) -> None:
 
 
 def test_register_login_me_logout_flow(client: TestClient) -> None:
-    register = client.post(
+    """Old register is gone. Password login still uses the session cookie."""
+    from app.core.password import hash_password
+    from app.core.users import get_user_store
+
+    get_user_store().upsert(
+        "usr_alice",
+        display_name="Alice",
+        email="alice@example.com",
+        password_hash=hash_password("password123"),
+    )
+    removed = client.post(
         "/api/v1/auth/register",
         json={
             "email": "alice@example.com",
@@ -63,11 +73,16 @@ def test_register_login_me_logout_flow(client: TestClient) -> None:
             "display_name": "Alice",
         },
     )
-    assert register.status_code == 201
-    payload = register.json()
-    assert payload["email"] == "alice@example.com"
-    assert payload["display_name"] == "Alice"
-    assert payload["user_id"].startswith("usr_")
+    assert removed.status_code == 410
+    assert removed.json()["error"]["code"] == "NOT_FOUND"
+
+    login = client.post(
+        "/api/v1/auth/login",
+        json={"email": "alice@example.com", "password": "password123"},
+    )
+    assert login.status_code == 200
+    assert login.json()["email"] == "alice@example.com"
+    assert login.json()["setup_complete"] is True
     settings = get_settings()
     assert client.cookies.get(settings.session_cookie_name)
     assert client.cookies.get(settings.csrf_cookie_name)
@@ -86,23 +101,30 @@ def test_register_login_me_logout_flow(client: TestClient) -> None:
     me_after = client.get("/api/v1/me")
     assert me_after.status_code == 401
 
-    # Re-login with same credentials.
-    login = client.post(
+    again = client.post(
         "/api/v1/auth/login",
         json={"email": "alice@example.com", "password": "password123"},
     )
-    assert login.status_code == 200
-    assert login.json()["email"] == "alice@example.com"
+    assert again.status_code == 200
     assert client.get("/api/v1/me").status_code == 200
 
 
 def test_login_invalid_credentials(client: TestClient) -> None:
-    client.post(
-        "/api/v1/auth/register",
-        json={"email": "bob@example.com", "password": "password123"},
+    from app.core.password import hash_password
+    from app.core.users import get_user_store
+
+    get_user_store().upsert(
+        "usr_bob",
+        email="bob@example.com",
+        password_hash=hash_password("password123"),
     )
-    csrf = _csrf_from_cookies(client)
-    client.post("/api/v1/auth/logout", headers={CSRF_HEADER: csrf})
+    get_user_store().create(
+        "usr_nopass",
+        email="nopass@example.com",
+        password_hash=None,
+        display_name=None,
+        mark_setup_complete=False,
+    )
 
     bad = client.post(
         "/api/v1/auth/login",
@@ -118,19 +140,22 @@ def test_login_invalid_credentials(client: TestClient) -> None:
     assert missing.status_code == 401
     assert missing.json()["error"]["code"] == "INVALID_CREDENTIALS"
 
+    unset = client.post(
+        "/api/v1/auth/login",
+        json={"email": "nopass@example.com", "password": "password123"},
+    )
+    assert unset.status_code == 401
+    assert unset.json()["error"]["code"] == "INVALID_CREDENTIALS"
+    assert unset.json()["error"]["message"] == bad.json()["error"]["message"]
+
 
 def test_register_duplicate_email(client: TestClient) -> None:
-    first = client.post(
+    response = client.post(
         "/api/v1/auth/register",
         json={"email": "dup@example.com", "password": "password123"},
     )
-    assert first.status_code == 201
-    second = client.post(
-        "/api/v1/auth/register",
-        json={"email": "DUP@example.com", "password": "password456"},
-    )
-    assert second.status_code == 409
-    assert second.json()["error"]["code"] == "EMAIL_ALREADY_REGISTERED"
+    assert response.status_code == 410
+    assert response.json()["error"]["code"] == "NOT_FOUND"
 
 
 def test_register_short_password(client: TestClient) -> None:
@@ -138,8 +163,8 @@ def test_register_short_password(client: TestClient) -> None:
         "/api/v1/auth/register",
         json={"email": "short@example.com", "password": "short"},
     )
-    assert response.status_code == 400
-    assert response.json()["error"]["code"] == "VALIDATION_ERROR"
+    assert response.status_code == 410
+    assert response.json()["error"]["code"] == "NOT_FOUND"
 
 
 def test_logout_without_csrf_returns_403(client: TestClient) -> None:

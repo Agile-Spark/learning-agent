@@ -3,7 +3,7 @@ import { ERROR_CODE_MESSAGE_KEYS } from '@/lib/api/format-error';
 import { loginHref, registerHref } from '@/lib/auth/auth-href';
 import { sanitizeNextPath } from '@/lib/auth/safe-next';
 import { messageForErrorCode } from '@/lib/i18n';
-import { loginRequestSchema, registerRequestSchema } from '@/lib/schemas/me';
+import { loginRequestSchema, setupRequestSchema } from '@/lib/schemas/me';
 
 describe('sanitizeNextPath', () => {
   it('允许站内相对路径', () => {
@@ -29,20 +29,29 @@ describe('auth href helpers', () => {
 });
 
 describe('auth request schemas', () => {
-  it('规范化邮箱并校验密码长度', () => {
-    const parsed = registerRequestSchema.parse({
-      email: '  User@Example.COM ',
-      password: 'password1',
-    });
-    expect(parsed.email).toBe('user@example.com');
+  const validSetup = {
+    display_name: 'Ada',
+    password: 'Abcdefg!',
+    password_confirmation: 'Abcdefg!',
+    tech_directions: ['backend'] as const,
+  };
+
+  it('接受完成设置的合法请求', () => {
+    expect(setupRequestSchema.parse(validSetup).tech_directions).toEqual([
+      'backend',
+    ]);
   });
 
-  it('拒绝过短密码', () => {
+  it('拒绝过弱密码与空方向', () => {
     expect(() =>
-      registerRequestSchema.parse({
-        email: 'a@b.com',
+      setupRequestSchema.parse({
+        ...validSetup,
         password: 'short',
+        password_confirmation: 'short',
       })
+    ).toThrow();
+    expect(() =>
+      setupRequestSchema.parse({ ...validSetup, tech_directions: [] })
     ).toThrow();
   });
 
@@ -54,9 +63,8 @@ describe('auth request schemas', () => {
 
   it('display_name 最长 128', () => {
     expect(() =>
-      registerRequestSchema.parse({
-        email: 'a@b.com',
-        password: 'password1',
+      setupRequestSchema.parse({
+        ...validSetup,
         display_name: 'x'.repeat(129),
       })
     ).toThrow();
@@ -75,7 +83,7 @@ describe('auth / LLM error code i18n keys', () => {
       'modelConfigMissing'
     );
     expect(messageForErrorCode('MODEL_CONFIG_MISSING')).toContain('未配置');
-    expect(messageForErrorCode('INVALID_CREDENTIALS')).toContain('密码');
+    expect(messageForErrorCode('INVALID_CREDENTIALS')).toContain('不正确');
     expect(messageForErrorCode('ACCOUNT_DISABLED')).toContain('停用');
     expect(messageForErrorCode('EMAIL_ALREADY_REGISTERED')).toContain('已注册');
   });

@@ -64,15 +64,12 @@ function RunResultPanel({
   const t = useTranslations('playground');
   if (systemFault) {
     return (
-      <section
-        className="mt-6 rounded-3xl border border-black/10 bg-[var(--background)] p-6"
-        role="alert"
-      >
+      <section className="la-card mt-6" role="alert">
         <h2 className="text-lg font-medium">{t('resultTitle')}</h2>
         <p className="mt-3">{t('systemError')}</p>
         <button
           type="button"
-          className="mt-4 rounded-full border border-black/15 px-5 py-2 disabled:opacity-50"
+          className="la-btn-secondary mt-4 disabled:opacity-50"
           onClick={onRetry}
           disabled={retrying}
         >
@@ -97,10 +94,7 @@ function RunResultPanel({
       : status;
 
   return (
-    <section
-      className="mt-6 rounded-3xl border border-black/10 bg-[var(--background)] p-6"
-      aria-live="polite"
-    >
+    <section className="la-card mt-6" aria-live="polite">
       <h2 className="text-lg font-medium">{t('resultTitle')}</h2>
       <dl className="mt-4 grid gap-3 text-sm">
         <div className="flex flex-wrap gap-2">
@@ -307,7 +301,7 @@ export function PlaygroundPage({ practiceId }: Props) {
         </p>
         <button
           type="button"
-          className="mt-4 rounded-full border border-black/15 px-5 py-2"
+          className="la-btn-secondary mt-4"
           onClick={() => {
             void meQuery.refetch();
           }}
@@ -321,7 +315,7 @@ export function PlaygroundPage({ practiceId }: Props) {
   if (!authenticated) {
     return (
       <section className="py-12">
-        <Link href="/practices" className="text-sm text-[var(--accent)]">
+        <Link href="/practices" className="la-link">
           ← {t('backToPractices')}
         </Link>
         <h1 className="mt-8 text-4xl">{tGate('playgroundTitle')}</h1>
@@ -329,10 +323,7 @@ export function PlaygroundPage({ practiceId }: Props) {
           {tGate('playgroundBody')}
         </p>
         <AuthGateActions returnPath={pathname} className="mt-8" />
-        <Link
-          href="/practices"
-          className="mt-4 inline-block rounded-full border border-black/15 px-5 py-3"
-        >
+        <Link href="/practices" className="la-btn-secondary mt-4">
           {tGate('goPractices')}
         </Link>
         {toast ? (
@@ -355,7 +346,7 @@ export function PlaygroundPage({ practiceId }: Props) {
   if (practiceQuery.isError) {
     return (
       <section className="py-16" role="alert">
-        <Link href="/practices" className="text-sm text-[var(--accent)]">
+        <Link href="/practices" className="la-link">
           ← {t('backToPractices')}
         </Link>
         <p className="mt-8 text-red-800">
@@ -363,7 +354,7 @@ export function PlaygroundPage({ practiceId }: Props) {
         </p>
         <button
           type="button"
-          className="mt-4 rounded-full border border-black/15 px-5 py-2"
+          className="la-btn-secondary mt-4"
           onClick={() => {
             void practiceQuery.refetch();
           }}
@@ -375,8 +366,8 @@ export function PlaygroundPage({ practiceId }: Props) {
   }
 
   return (
-    <section className="py-12">
-      <Link href="/practices" className="text-sm text-[var(--accent)]">
+    <section className="mx-auto max-w-7xl py-8">
+      <Link href="/practices" className="la-link">
         ← {t('backToPractices')}
       </Link>
       <h1 className="mt-8 text-4xl">{practice?.title ?? t('title')}</h1>
@@ -384,9 +375,9 @@ export function PlaygroundPage({ practiceId }: Props) {
         {t('runHint')}
       </p>
 
-      <div className="mt-8 rounded-3xl bg-white p-6 shadow-sm sm:p-8">
+      <div className="la-card-lg mt-8">
         <div className="flex flex-wrap items-end gap-4">
-          <div className="min-w-[10rem] flex-1">
+          <div className="w-full max-w-xs">
             <label
               htmlFor="playground-language"
               className="block text-sm font-medium"
@@ -409,7 +400,7 @@ export function PlaygroundPage({ practiceId }: Props) {
           <div className="flex flex-wrap gap-3">
             <button
               type="button"
-              className="rounded-full border border-black/15 px-5 py-2.5 disabled:opacity-50"
+              className="la-btn-secondary disabled:opacity-50"
               onClick={onSave}
               disabled={busy}
             >
@@ -417,7 +408,7 @@ export function PlaygroundPage({ practiceId }: Props) {
             </button>
             <button
               type="button"
-              className="rounded-full bg-[var(--accent)] px-5 py-2.5 text-white disabled:opacity-50"
+              className="la-btn disabled:opacity-50"
               onClick={() => {
                 void onRun();
               }}

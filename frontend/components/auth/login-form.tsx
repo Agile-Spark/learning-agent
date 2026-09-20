@@ -3,188 +3,432 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
-import { Link, useRouter } from '@/i18n/navigation';
-import { useApiErrorMessage } from '@/lib/api/use-api-error-message';
+import { PasswordField } from '@/components/auth/password-field';
+import { useRouter } from '@/i18n/navigation';
+import { ApiError } from '@/lib/api/errors';
 import { sanitizeNextPath } from '@/lib/auth/safe-next';
-import { useLoginMutation, useMeQuery } from '@/lib/query/hooks';
+import {
+  useEmailCodeMutation,
+  useEmailCodeVerifyMutation,
+  useLoginMutation,
+  useMeQuery,
+} from '@/lib/query/hooks';
 import { isUnauthenticated } from '@/lib/query/retry';
-import { loginRequestSchema } from '@/lib/schemas/me';
+import {
+  emailCodeRequestSchema,
+  isSetupComplete,
+  loginRequestSchema,
+} from '@/lib/schemas/me';
+
+type Mode = 'password' | 'code' | 'register' | 'registered';
 
 export function LoginForm() {
   const t = useTranslations('auth');
-  const apiErrorMessage = useApiErrorMessage();
+  const tErrors = useTranslations('errors');
   const router = useRouter();
   const searchParams = useSearchParams();
   const nextPath = useMemo(
     () => sanitizeNextPath(searchParams.get('next')),
     [searchParams]
   );
+  const registerRequested = searchParams.get('step') === 'register';
 
   const meQuery = useMeQuery();
   const loginMutation = useLoginMutation();
+  const sendCode = useEmailCodeMutation();
+  const verifyCode = useEmailCodeVerifyMutation();
 
+  const [mode, setMode] = useState<Mode>(
+    registerRequested ? 'register' : 'password'
+  );
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
-  const [fieldErrors, setFieldErrors] = useState<{
-    email?: string;
-    password?: string;
-  }>({});
+  const [code, setCode] = useState('');
+  const [codeSent, setCodeSent] = useState(false);
+  const [emailError, setEmailError] = useState<string | null>(null);
+  const [passwordError, setPasswordError] = useState<string | null>(null);
+  const [codeError, setCodeError] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (meQuery.isSuccess) {
-      router.replace(nextPath);
+    if (registerRequested) {
+      setMode('register');
     }
-  }, [meQuery.isSuccess, nextPath, router]);
+  }, [registerRequested]);
 
-  if (meQuery.isSuccess) {
-    return (
-      <p className="text-[var(--muted)]" role="status">
-        {t('loggingIn')}
-      </p>
-    );
-  }
+  const goAfterSession = (setupComplete: boolean) => {
+    router.replace(setupComplete ? nextPath : '/setup');
+  };
 
-  const onSubmit = (event: React.SyntheticEvent<HTMLFormElement>) => {
+  useEffect(() => {
+    if (meQuery.isSuccess && meQuery.data) {
+      goAfterSession(isSetupComplete(meQuery.data));
+    }
+    // Redirect once the session is known.
+  }, [meQuery.isSuccess, meQuery.data]);
+
+  const openRegister = () => {
+    setMode('register');
+    setCode('');
+    setCodeSent(false);
+    setFormError(null);
+    setCodeError(null);
+    const params = new URLSearchParams();
+    params.set('step', 'register');
+    if (nextPath !== '/') {
+      params.set('next', nextPath);
+    }
+    router.replace(`/login?${params.toString()}`);
+  };
+
+  const openLogin = (nextMode: 'password' | 'code' = 'password') => {
+    setMode(nextMode);
+    setCode('');
+    setCodeSent(false);
+    setFormError(null);
+    setCodeError(null);
+    setPassword('');
+    const params = new URLSearchParams();
+    if (nextPath !== '/') {
+      params.set('next', nextPath);
+    }
+    const query = params.toString();
+    router.replace(query ? `/login?${query}` : '/login');
+  };
+
+  const validateEmail = () => {
+    const parsed = emailCodeRequestSchema.safeParse({
+      email,
+      scene: 'login',
+    });
+    if (parsed.success) {
+      setEmailError(null);
+      return parsed.data.email;
+    }
+    setEmailError(email.trim() === '' ? t('emailRequired') : t('emailInvalid'));
+    return null;
+  };
+
+  const onPasswordSubmit = (event: React.SyntheticEvent<HTMLFormElement>) => {
     event.preventDefault();
     setFormError(null);
     const parsed = loginRequestSchema.safeParse({ email, password });
     if (!parsed.success) {
-      const nextErrors: { email?: string; password?: string } = {};
-      for (const issue of parsed.error.issues) {
-        const path = issue.path[0];
-        if (path === 'email') {
-          nextErrors.email =
-            email.trim() === '' ? t('emailRequired') : t('emailInvalid');
-        }
-        if (path === 'password') {
-          nextErrors.password = t('passwordRequired');
-        }
-      }
-      setFieldErrors(nextErrors);
+      const nextEmail = parsed.error.issues.some(
+        (issue) => issue.path[0] === 'email'
+      );
+      const nextPassword = parsed.error.issues.some(
+        (issue) => issue.path[0] === 'password'
+      );
+      setEmailError(
+        nextEmail
+          ? email.trim() === ''
+            ? t('emailRequired')
+            : t('emailInvalid')
+          : null
+      );
+      setPasswordError(nextPassword ? t('passwordRequired') : null);
       return;
     }
-    setFieldErrors({});
+    setEmailError(null);
+    setPasswordError(null);
     loginMutation.mutate(parsed.data, {
-      onSuccess: () => {
-        router.replace(nextPath);
+      onSuccess: (me) => {
+        goAfterSession(isSetupComplete(me));
       },
       onError: (err) => {
         setPassword('');
-        setFormError(apiErrorMessage(err));
+        if (err instanceof ApiError && err.code === 'ACCOUNT_DISABLED') {
+          setFormError(tErrors('accountDisabled'));
+          return;
+        }
+        if (err instanceof ApiError && err.status === 401) {
+          setFormError(t('incorrect'));
+          return;
+        }
+        setFormError(t('requestFailed'));
       },
     });
   };
 
-  const busy = loginMutation.isPending;
-  const sessionLoading =
-    meQuery.isPending || (meQuery.isError && !isUnauthenticated(meQuery.error));
+  const onSendCode = (scene: 'login' | 'register') => {
+    setFormError(null);
+    setCodeError(null);
+    const address = validateEmail();
+    if (!address) {
+      return;
+    }
+    sendCode.mutate(
+      { email: address, scene },
+      {
+        onSuccess: () => {
+          setCodeSent(true);
+          setCode('');
+        },
+        onError: () => {
+          setCodeSent(false);
+          setFormError(t('sendFailed'));
+        },
+      }
+    );
+  };
 
-  if (sessionLoading && !meQuery.isError) {
+  const onVerify = (scene: 'login' | 'register') => {
+    setFormError(null);
+    const address = validateEmail();
+    if (!address) {
+      return;
+    }
+    if (!/^\d{6}$/.test(code.trim())) {
+      setCodeError(code.trim() === '' ? t('codeInvalid') : t('codeInvalid'));
+      return;
+    }
+    setCodeError(null);
+    verifyCode.mutate(
+      { email: address, scene, code: code.trim() },
+      {
+        onSuccess: (me) => {
+          goAfterSession(isSetupComplete(me));
+        },
+        onError: (err) => {
+          if (
+            scene === 'register' &&
+            err instanceof ApiError &&
+            err.code === 'EMAIL_ALREADY_REGISTERED'
+          ) {
+            setMode('registered');
+            return;
+          }
+          if (
+            err instanceof ApiError &&
+            (err.status === 401 || err.status === 400)
+          ) {
+            setCodeError(t('codeInvalid'));
+            return;
+          }
+          setFormError(t('requestFailed'));
+        },
+      }
+    );
+  };
+
+  if (meQuery.isSuccess) {
     return (
-      <p className="text-[var(--muted)]" role="status">
-        {t('loggingIn')}
+      <p className="la-account text-sm text-[var(--slate)]" role="status">
+        {t('loading')}
       </p>
     );
   }
 
-  return (
-    <form className="mt-8 grid max-w-md gap-5" onSubmit={onSubmit} noValidate>
-      <div>
-        <label htmlFor="login-email" className="text-sm font-medium">
-          {t('email')}
-        </label>
-        <input
-          id="login-email"
-          name="email"
-          type="email"
-          autoComplete="email"
-          className="mt-2 w-full rounded-xl border border-black/15 bg-white px-4 py-3"
-          placeholder={t('emailPlaceholder')}
-          value={email}
-          disabled={busy}
-          aria-invalid={Boolean(fieldErrors.email)}
-          aria-describedby={fieldErrors.email ? 'login-email-error' : undefined}
-          onChange={(e) => setEmail(e.target.value)}
-        />
-        {fieldErrors.email ? (
-          <p
-            id="login-email-error"
-            className="mt-2 text-sm text-red-800"
-            role="alert"
-          >
-            {fieldErrors.email}
-          </p>
-        ) : null}
-      </div>
+  const sessionLoading =
+    meQuery.isPending || (meQuery.isError && !isUnauthenticated(meQuery.error));
+  if (sessionLoading && !meQuery.isError) {
+    return (
+      <p className="la-account text-sm text-[var(--slate)]" role="status">
+        {t('loading')}
+      </p>
+    );
+  }
 
-      <div>
-        <div className="flex items-center justify-between gap-3">
-          <label htmlFor="login-password" className="text-sm font-medium">
-            {t('password')}
-          </label>
+  if (mode === 'registered') {
+    return (
+      <section className="la-account la-card-lg">
+        <h1 className="la-account-title">{t('emailAlreadyTitle')}</h1>
+        <p className="mt-3 text-base text-[var(--ink)]">
+          {t('emailAlreadyBody')}
+        </p>
+        <button
+          type="button"
+          className="la-btn mt-6"
+          onClick={() => openLogin('password')}
+        >
+          {t('goLoginAction')}
+        </button>
+      </section>
+    );
+  }
+
+  const busy =
+    loginMutation.isPending || sendCode.isPending || verifyCode.isPending;
+  const registerMode = mode === 'register';
+  const title = registerMode ? t('registerTitle') : t('loginTitle');
+
+  return (
+    <section className="la-account">
+      <h1 className="la-account-title">{title}</h1>
+      {registerMode ? (
+        <p className="mt-3 text-sm text-[var(--slate)]">
+          {codeSent ? t('codeSent') : '1 / 2'}
+        </p>
+      ) : (
+        <div
+          className="mt-4 flex flex-wrap gap-2"
+          role="group"
+          aria-label={title}
+        >
           <button
             type="button"
-            className="text-sm text-[var(--muted)] underline"
-            onClick={() => setShowPassword((v) => !v)}
+            className="la-btn-nav"
+            aria-pressed={mode === 'password'}
+            onClick={() => openLogin('password')}
           >
-            {showPassword ? t('hidePassword') : t('showPassword')}
+            {t('passwordLogin')}
+          </button>
+          <button
+            type="button"
+            className="la-btn-nav"
+            aria-pressed={mode === 'code'}
+            onClick={() => {
+              setMode('code');
+              setFormError(null);
+              setPasswordError(null);
+            }}
+          >
+            {t('codeLogin')}
           </button>
         </div>
-        <input
-          id="login-password"
-          name="password"
-          type={showPassword ? 'text' : 'password'}
-          autoComplete="current-password"
-          className="mt-2 w-full rounded-xl border border-black/15 bg-white px-4 py-3"
-          placeholder={t('passwordPlaceholder')}
-          value={password}
-          disabled={busy}
-          aria-invalid={Boolean(fieldErrors.password)}
-          aria-describedby={
-            fieldErrors.password ? 'login-password-error' : undefined
+      )}
+
+      <form
+        className="mt-6 grid gap-4"
+        noValidate
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (registerMode) {
+            if (!codeSent) {
+              onSendCode('register');
+            } else {
+              onVerify('register');
+            }
+            return;
           }
-          onChange={(e) => setPassword(e.target.value)}
-        />
-        {fieldErrors.password ? (
-          <p
-            id="login-password-error"
-            className="mt-2 text-sm text-red-800"
-            role="alert"
-          >
-            {fieldErrors.password}
+          if (mode === 'code') {
+            if (!codeSent) {
+              onSendCode('login');
+            } else {
+              onVerify('login');
+            }
+            return;
+          }
+          onPasswordSubmit(event);
+        }}
+      >
+        {formError ? (
+          <p className="la-error" role="alert">
+            {formError}
           </p>
         ) : null}
-      </div>
 
-      {formError ? (
-        <p className="text-sm text-red-800" role="alert">
-          {formError}
-        </p>
-      ) : null}
+        <div>
+          <label htmlFor="auth-email" className="la-label">
+            {t('email')}
+          </label>
+          <input
+            id="auth-email"
+            name="email"
+            type="email"
+            autoComplete="email"
+            className="la-input"
+            placeholder={t('emailPlaceholder')}
+            value={email}
+            disabled={busy || (codeSent && registerMode)}
+            aria-invalid={Boolean(emailError)}
+            aria-describedby={emailError ? 'auth-email-error' : undefined}
+            onChange={(event) => setEmail(event.target.value)}
+          />
+          {emailError ? (
+            <p id="auth-email-error" className="la-error" role="alert">
+              {emailError}
+            </p>
+          ) : null}
+        </div>
 
-      <button
-        type="submit"
-        className="rounded-full bg-[var(--accent)] px-5 py-3 text-white disabled:opacity-50"
-        disabled={busy}
-      >
-        {busy ? t('loggingIn') : t('submitLogin')}
-      </button>
+        {mode === 'password' ? (
+          <PasswordField
+            id="auth-password"
+            label={t('password')}
+            value={password}
+            autoComplete="current-password"
+            disabled={busy}
+            invalid={Boolean(passwordError)}
+            error={passwordError}
+            onChange={setPassword}
+          />
+        ) : null}
 
-      <p className="text-sm text-[var(--muted)]">
-        {t('noAccount')}{' '}
-        <Link
-          href={
-            nextPath === '/'
-              ? '/register'
-              : `/register?next=${encodeURIComponent(nextPath)}`
-          }
-          className="underline"
-        >
-          {t('goRegister')}
-        </Link>
-      </p>
-    </form>
+        {codeSent && mode !== 'password' ? (
+          <div>
+            <p className="text-sm text-[var(--slate)]">{t('codeSent')}</p>
+            <label htmlFor="auth-code" className="la-label mt-3">
+              {t('code')}
+            </label>
+            <input
+              id="auth-code"
+              name="code"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              className="la-input"
+              placeholder={t('codePlaceholder')}
+              value={code}
+              disabled={busy}
+              aria-invalid={Boolean(codeError)}
+              aria-describedby={codeError ? 'auth-code-error' : undefined}
+              onChange={(event) => setCode(event.target.value)}
+            />
+            {codeError ? (
+              <p id="auth-code-error" className="la-error" role="alert">
+                {codeError}
+              </p>
+            ) : null}
+          </div>
+        ) : null}
+
+        <button type="submit" className="la-btn" disabled={busy}>
+          {busy
+            ? mode === 'password'
+              ? t('loggingIn')
+              : codeSent
+                ? registerMode
+                  ? t('verifying')
+                  : t('loggingIn')
+                : t('sendingCode')
+            : mode === 'password'
+              ? t('submitLogin')
+              : codeSent
+                ? registerMode
+                  ? t('verify')
+                  : t('submitLogin')
+                : registerMode
+                  ? t('sendCode')
+                  : t('getCode')}
+        </button>
+
+        {registerMode ? (
+          <button
+            type="button"
+            className="la-link justify-self-start"
+            onClick={() => {
+              if (codeSent) {
+                setCodeSent(false);
+                setCode('');
+                setCodeError(null);
+                return;
+              }
+              openLogin('password');
+            }}
+          >
+            {codeSent ? t('backToEmail') : t('backToLogin')}
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="la-link justify-self-start"
+            onClick={openRegister}
+          >
+            {t('register')}
+          </button>
+        )}
+      </form>
+    </section>
   );
 }

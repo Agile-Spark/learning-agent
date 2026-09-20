@@ -8,6 +8,7 @@ from app.adapters.langgraph.classroom_subgraph import run_classroom_decide_subgr
 from app.adapters.llm.factory import get_model_gateway
 from app.adapters.llm.fake_model import FakeModelGateway
 from app.adapters.llm.prompt_registry import prompt_ref_for
+from app.application.visible_stream import consume_model
 from app.domain.classroom.reply_context import (
     assemble_reply_context,
     build_reference_preview,
@@ -67,7 +68,8 @@ class ClassroomGraphOrchestrator:
             "model_policy_ref": request.model_policy_ref,
         }
 
-        response = self._model.complete(
+        response = consume_model(
+            self._model,
             ModelRequest(
                 role="teaching_reply",
                 prompt_ref=prompt_ref_for("teaching_reply"),

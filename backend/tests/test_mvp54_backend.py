@@ -21,6 +21,7 @@ from app.core.session import MemorySessionStore, reset_session_store_for_tests
 from app.core.users import reset_user_store_for_tests
 from app.main import create_app
 from tests.helpers.auth import login_as
+from tests.helpers.sse import response_data
 
 
 @pytest.fixture()
@@ -70,14 +71,29 @@ def test_create_opens_diagnostic_not_bank(client: TestClient) -> None:
     body = got.json()
     assert body["bank_ref"] == ""
     assert "diagnostic_bank_v0_mock" not in got.text
-    assert body["current_item"]["stem"]
+    assert body["current_item"] is None
     assert body["answered_count"] == 1
+
+    followed = client.post(
+        f"/api/v1/goals/{goal_id}/diagnostic/followups",
+        headers={CSRF_HEADER: csrf},
+    )
+    assert followed.status_code == 200, followed.text
+    streamed = response_data(followed)
+    assert streamed["current_item"]["stem"]
+    again = client.get(f"/api/v1/goals/{goal_id}/diagnostic")
+    assert again.json()["current_item"]["stem"]
 
 
 def test_blank_answer_is_not_counted(client: TestClient) -> None:
     csrf = login_as(client, user_id="usr_mvp54_blank")
     goal_id = _create_goal(client, csrf)
-    item = client.get(f"/api/v1/goals/{goal_id}/diagnostic").json()["current_item"]
+    followed = client.post(
+        f"/api/v1/goals/{goal_id}/diagnostic/followups",
+        headers={CSRF_HEADER: csrf},
+    )
+    assert followed.status_code == 200, followed.text
+    item = response_data(followed)["current_item"]
     answered = client.post(
         f"/api/v1/goals/{goal_id}/diagnostic/answers",
         headers={CSRF_HEADER: csrf, "Idempotency-Key": _key()},

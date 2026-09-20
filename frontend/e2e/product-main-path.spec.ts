@@ -89,7 +89,7 @@ test('product main path', async ({ page }) => {
 
   await page.getByRole('link', { name: '学习目标', exact: true }).click();
   await page.locator('#goal-raw-text').fill('Learn LLM API calls');
-  await page.getByRole('button', { name: '创建学习目标' }).click();
+  await page.getByRole('button', { name: '发送' }).click();
   await answerDiagnostic(page);
   await page.getByRole('button', { name: '确认保存' }).click();
   await expect(page.getByRole('link', { name: '进入课堂' })).toBeVisible();
@@ -112,6 +112,7 @@ test('product main path', async ({ page }) => {
   await expect(page.locator('#classroom-input')).toBeEnabled();
   await expect(page.getByText('无法恢复对话，请重试')).toHaveCount(0);
 
+  await page.getByRole('button', { name: '账号' }).hover();
   await page.getByRole('link', { name: '个人中心', exact: true }).click();
   await expect(page.getByRole('button', { name: '设置画像' })).toBeVisible();
   await expect(page.getByText('掌握度')).toHaveCount(0);

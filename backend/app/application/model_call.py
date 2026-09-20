@@ -7,6 +7,7 @@ from typing import Any
 
 from app.adapters.llm.factory import get_model_gateway
 from app.adapters.llm.prompt_registry import policy_ref_for, prompt_ref_for
+from app.application.generation_gate import GenerationCancelled
 from app.core.config import Settings, get_settings
 from app.core.errors import AppError
 from app.core.logging import get_logger
@@ -78,6 +79,8 @@ def call_json_role(
             except ContractError as again:
                 raise _rejected(again) from again
         return parsed
+    except GenerationCancelled:
+        raise
     except AppError:
         raise
     finally:
@@ -100,7 +103,10 @@ def _complete(
     timeout_ms: int,
     max_output_tokens: int,
 ) -> dict[str, Any]:
-    response = model.complete(
+    from app.application.visible_stream import consume_model
+
+    response = consume_model(
+        model,
         ModelRequest(
             role=role,
             prompt_ref=prompt_ref_for(role),
@@ -110,7 +116,7 @@ def _complete(
             max_output_tokens=max_output_tokens,
             max_retries=0,
             fallback_model_policy_ref=None,
-        )
+        ),
     )
     structured = response.structured
     if not isinstance(structured, dict) or not structured:

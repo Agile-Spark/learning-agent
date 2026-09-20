@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from typing import Any
 
 from app.ports.model_gateway import ModelRequest, ModelResponse, PromptRef, TokenUsage
@@ -38,3 +39,9 @@ class RecordedModelGateway:
             usage=TokenUsage(0, 0, 0),
             raw_model_ref=f"recorded://{fixture_id}:{turn_index}",
         )
+
+    def stream(self, request: ModelRequest) -> Iterator[Any]:
+        from app.application.visible_stream import project_stream
+
+        response = self.complete(request)
+        yield from project_stream(request.role, response)

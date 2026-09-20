@@ -12,6 +12,7 @@ import {
   type ApiFetchOptions,
   resolveApiUrl,
 } from '@/lib/api/client';
+import { apiStream, type StreamHandlers } from '@/lib/api/stream';
 import {
   type ClassroomHelpResponse,
   classroomHelpResponseSchema,
@@ -56,9 +57,9 @@ export async function getClassroomThread(
 export async function submitClassroomTurn(
   threadId: string,
   body: ClassroomTurnRequest,
-  options: ApiFetchOptions = {}
+  options: ApiFetchOptions & StreamHandlers = {}
 ): Promise<ClassroomTurnResponse> {
-  return apiFetch(
+  return apiStream(
     `${BASE}/classroom/threads/${encodeURIComponent(threadId)}/turns`,
     classroomTurnResponseSchema,
     {

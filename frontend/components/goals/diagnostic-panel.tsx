@@ -1,17 +1,18 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
+import { LiveText, StreamFailure } from '@/components/stream/live-text';
 import { useApiErrorMessage } from '@/lib/api/use-api-error-message';
 import {
+  useDiagnosticFollowupMutation,
   useDiagnosticQuery,
-  useFinishDiagnosticMutation,
   useSubmitDiagnosticAnswerMutation,
 } from '@/lib/query/hooks';
 import {
-  type DiagnosticQuestion,
   followupQuestionText,
   questionAfterAnswer,
+  visibleDiagnosticQuestion,
 } from '@/lib/schemas/goals';
 
 type Props = {
@@ -19,6 +20,9 @@ type Props = {
   openingText: string;
   enabled: boolean;
   onLeaveDiagnostic: (status: string) => void;
+  onBeginGenerate: () => void;
+  generatePending?: boolean;
+  generateError?: string | null;
 };
 
 export function DiagnosticPanel({
@@ -26,27 +30,31 @@ export function DiagnosticPanel({
   openingText,
   enabled,
   onLeaveDiagnostic,
+  onBeginGenerate,
+  generatePending = false,
+  generateError = null,
 }: Props) {
   const t = useTranslations('goals');
   const apiErrorMessage = useApiErrorMessage();
   const diagnosticQuery = useDiagnosticQuery(goalId, enabled);
   const submitAnswer = useSubmitDiagnosticAnswerMutation(goalId);
-  const finishDiagnostic = useFinishDiagnosticMutation(goalId);
+  const followup = useDiagnosticFollowupMutation(goalId);
   const [answer, setAnswer] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [blankNote, setBlankNote] = useState(false);
+  const [stemDraft, setStemDraft] = useState<string | null>(null);
+  const [followupFailed, setFollowupFailed] = useState(false);
+  const followupStartedRef = useRef(false);
 
   const session = diagnosticQuery.data;
   const answeredCount =
     submitAnswer.data?.answered_count ?? session?.answered_count ?? 0;
-  const goalStatus =
-    submitAnswer.data?.goal_status ??
-    finishDiagnostic.data?.goal_status ??
-    session?.goal_status;
+  const goalStatus = submitAnswer.data?.goal_status ?? session?.goal_status;
 
-  const serverQuestion: DiagnosticQuestion | null = submitAnswer.data
-    ? questionAfterAnswer(submitAnswer.data)
-    : (session?.current_question ?? null);
+  const serverQuestion = visibleDiagnosticQuestion({
+    sessionQuestion: session?.current_question,
+    answer: submitAnswer.data,
+  });
   const questionText = followupQuestionText(serverQuestion);
 
   useEffect(() => {
@@ -55,7 +63,48 @@ export function DiagnosticPanel({
     }
   }, [goalStatus, onLeaveDiagnostic]);
 
-  const pending = submitAnswer.isPending || finishDiagnostic.isPending;
+  const pending =
+    submitAnswer.isPending || followup.isPending || generatePending;
+
+  const runFollowup = () => {
+    setFollowupFailed(false);
+    setStemDraft('');
+    followup.mutate(
+      {
+        onVisible: (fields) => {
+          setStemDraft(fields.question || fields.text);
+        },
+      },
+      {
+        onSuccess: () => {
+          setStemDraft(null);
+        },
+        onError: () => {
+          setStemDraft(null);
+          setFollowupFailed(true);
+        },
+      }
+    );
+  };
+
+  useEffect(() => {
+    if (!enabled || !session || session.goal_status !== 'diagnosing') {
+      return;
+    }
+    if (
+      questionText ||
+      followupFailed ||
+      followup.isPending ||
+      stemDraft !== null
+    ) {
+      return;
+    }
+    if (followupStartedRef.current) {
+      return;
+    }
+    followupStartedRef.current = true;
+    runFollowup();
+  }, [enabled, session, questionText, followupFailed]);
 
   const onSubmit = () => {
     const text = answer.trim();
@@ -79,7 +128,9 @@ export function DiagnosticPanel({
             return;
           }
           if (!questionAfterAnswer(res)) {
-            setError(t('followupMissing'));
+            followupStartedRef.current = false;
+            setFollowupFailed(false);
+            setError(null);
           }
         },
         onError: (err) => {
@@ -92,18 +143,11 @@ export function DiagnosticPanel({
   const onFinish = () => {
     setBlankNote(false);
     setError(null);
-    finishDiagnostic.mutate(undefined, {
-      onSuccess: (res) => {
-        onLeaveDiagnostic(res.goal_status);
-      },
-      onError: (err) => {
-        setError(apiErrorMessage(err));
-      },
-    });
+    onBeginGenerate();
   };
 
   return (
-    <div className="rounded-3xl bg-white p-6 shadow-sm">
+    <div className="la-card-lg">
       <h2 className="text-2xl">{t('phaseDiagnostic')}</h2>
       <p className="mt-3 text-sm text-[var(--muted)]">{t('openingRecorded')}</p>
       <p className="mt-2 text-lg leading-relaxed">{openingText}</p>
@@ -127,7 +171,7 @@ export function DiagnosticPanel({
           </p>
           <button
             type="button"
-            className="mt-4 rounded-full border border-black/15 px-5 py-2"
+            className="la-btn-secondary mt-4"
             onClick={() => {
               void diagnosticQuery.refetch();
             }}
@@ -139,18 +183,35 @@ export function DiagnosticPanel({
 
       {!diagnosticQuery.isPending &&
       !diagnosticQuery.isError &&
-      !questionText ? (
-        <div className="mt-6" role="alert">
-          <p className="text-red-800">{t('followupMissing')}</p>
-          <button
-            type="button"
-            className="mt-4 rounded-full border border-black/15 px-5 py-2"
-            onClick={() => {
-              void diagnosticQuery.refetch();
+      !questionText &&
+      stemDraft !== null ? (
+        <div className="mt-6" aria-busy="true">
+          <LiveText text={stemDraft} active />
+        </div>
+      ) : null}
+
+      {!diagnosticQuery.isPending &&
+      !diagnosticQuery.isError &&
+      !questionText &&
+      followupFailed ? (
+        <div className="mt-6">
+          <StreamFailure
+            onRetry={() => {
+              followupStartedRef.current = false;
+              runFollowup();
             }}
-          >
-            {t('retry')}
-          </button>
+          />
+        </div>
+      ) : null}
+
+      {!diagnosticQuery.isPending &&
+      !diagnosticQuery.isError &&
+      !questionText &&
+      stemDraft === null &&
+      !followupFailed &&
+      !followup.isPending ? (
+        <div className="mt-6" role="status">
+          <p className="text-[var(--slate)]">{t('followupWaiting')}</p>
         </div>
       ) : null}
 
@@ -189,7 +250,7 @@ export function DiagnosticPanel({
           <div className="mt-4 flex flex-wrap gap-3">
             <button
               type="submit"
-              className="rounded-full bg-[var(--accent)] px-5 py-3 text-white disabled:opacity-50"
+              className="la-btn disabled:opacity-50"
               disabled={pending}
             >
               {submitAnswer.isPending
@@ -198,11 +259,11 @@ export function DiagnosticPanel({
             </button>
             <button
               type="button"
-              className="rounded-full border border-black/15 px-5 py-3 disabled:opacity-50"
+              className="la-btn-secondary disabled:opacity-50"
               disabled={pending}
               onClick={onFinish}
             >
-              {finishDiagnostic.isPending
+              {generatePending
                 ? t('finishingGenerate')
                 : t('finishAndGenerate')}
             </button>
@@ -210,22 +271,23 @@ export function DiagnosticPanel({
         </form>
       ) : null}
 
-      {!questionText && !diagnosticQuery.isPending ? (
+      {!questionText &&
+      !diagnosticQuery.isPending &&
+      stemDraft === null &&
+      !followupFailed ? (
         <button
           type="button"
-          className="mt-6 rounded-full border border-black/15 px-5 py-3 disabled:opacity-50"
+          className="la-btn-secondary mt-6 disabled:opacity-50"
           disabled={pending}
           onClick={onFinish}
         >
-          {finishDiagnostic.isPending
-            ? t('finishingGenerate')
-            : t('finishAndGenerate')}
+          {generatePending ? t('finishingGenerate') : t('finishAndGenerate')}
         </button>
       ) : null}
 
-      {error ? (
-        <p className="mt-4 text-sm text-red-800" role="alert">
-          {error}
+      {error || generateError ? (
+        <p className="la-error mt-4 text-sm" role="alert">
+          {error || generateError}
         </p>
       ) : null}
     </div>

@@ -33,7 +33,7 @@ export function ClassroomComposer({
   };
 
   return (
-    <div className="rounded-3xl bg-white p-4 shadow-sm">
+    <div className="la-card-lg">
       <form onSubmit={handleSubmit} className="flex flex-col gap-3">
         <label className="sr-only" htmlFor="classroom-input">
           {t('inputLabel')}
@@ -45,13 +45,13 @@ export function ClassroomComposer({
           onChange={(e) => setDraft(e.target.value)}
           disabled={busy}
           placeholder={t('inputPlaceholder')}
-          className="w-full resize-y rounded-2xl border border-black/10 bg-[var(--background)] px-4 py-3 outline-none focus:border-[var(--accent)] disabled:opacity-50"
+          className="la-input mt-0 resize-y disabled:opacity-50"
         />
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="submit"
             disabled={busy || !draft.trim()}
-            className="rounded-full bg-[var(--accent)] px-5 py-2.5 text-white disabled:opacity-50"
+            className="la-btn disabled:opacity-50"
           >
             {submitting ? t('sending') : t('send')}
           </button>
@@ -59,7 +59,7 @@ export function ClassroomComposer({
             type="button"
             disabled={busy}
             onClick={onHelp}
-            className="rounded-full border border-black/15 px-5 py-2.5 disabled:opacity-50"
+            className="la-btn-secondary disabled:opacity-50"
           >
             {helping ? t('helping') : t('help')}
           </button>

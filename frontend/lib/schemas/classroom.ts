@@ -105,7 +105,8 @@ export type ClassroomTurnRequest = z.infer<typeof classroomTurnRequestSchema>;
 export const classroomTurnResponseSchema = z.object({
   assistant_message: z.string(),
   phase: classroomPhaseSchema,
-  decision: classroomDecisionPayloadSchema,
+  /** Omitted from streamed snapshots. Never render this payload. */
+  decision: classroomDecisionPayloadSchema.optional(),
   checkpoint_ref: z.string().nullable().optional(),
   request_id: z.string(),
   turn_id: z.string(),

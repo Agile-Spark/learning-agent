@@ -78,7 +78,7 @@ ClickUp speaks in a sharp, high-contrast productivity dialect: a white canvas wh
 
 **Density:** compact
 
-- **Page max-width:** 1200px
+- **Page max-width:** content `max-w-7xl` (80rem); top bar `max-w-8xl` (88rem, custom)
 - **Section gap:** 80px
 - **Card padding:** 28px
 - **Element gap:** 12px

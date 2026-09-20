@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import logging
 import time
+from collections.abc import Iterator
 from typing import Any
 from urllib.parse import urljoin
 
@@ -252,6 +253,186 @@ class OpenAICompatibleModelGateway:
             usage=usage,
             raw_model_ref=f"openai_compatible://{model_name}:{provider_req_id or 'na'}",
         )
+
+    def stream(self, request: ModelRequest) -> Iterator[Any]:
+        """Token stream. Failure here is the attempt's failure — no buffered fallback."""
+
+        from app.application.visible_stream import USER_VISIBLE_ROLES, VisibleGrowth
+
+        settings = self._settings
+        self._require_live(request)
+        model_name = settings.model_name_for_role(request.role)
+        timeout_ms = (
+            request.timeout_ms
+            if request.timeout_ms is not None
+            else settings.model_timeout_ms_for_role(request.role)
+        )
+        max_tokens = (
+            request.max_output_tokens
+            if request.max_output_tokens is not None
+            else settings.model_max_output_tokens
+        )
+        messages = self._build_messages(request)
+        growth = VisibleGrowth(request.role)
+        sink: list[tuple[str, TokenUsage, str | None, bool]] = []
+        try:
+            yield from self._iter_provider_text(
+                model=model_name,
+                messages=messages,
+                max_tokens=max_tokens,
+                timeout_ms=timeout_ms,
+                role=request.role,
+                growth=growth,
+                sink=sink,
+            )
+        except AppError:
+            raise
+        except httpx.TimeoutException as exc:
+            raise AppError(
+                code="UPSTREAM_TIMEOUT",
+                message="Upstream model request timed out",
+                status_code=504,
+                details={"role": request.role, "timeout_ms": timeout_ms},
+            ) from exc
+        except httpx.HTTPError as exc:
+            raise AppError(
+                code="UPSTREAM_MODEL_ERROR",
+                message="Upstream model HTTP transport failed",
+                status_code=502,
+                details={"role": request.role},
+            ) from exc
+        if not sink:
+            raise AppError(
+                code="UPSTREAM_MODEL_ERROR",
+                message="Upstream model stream produced no result",
+                status_code=502,
+                details={"role": request.role},
+            )
+        content, usage, provider_req_id, saw_delta = sink[0]
+
+        structured = self._parse_structured(content, role=request.role)
+        if structured is None:
+            raise AppError(
+                code="UPSTREAM_MODEL_ERROR",
+                message="Upstream model returned unparseable structured output",
+                status_code=502,
+                details={"role": request.role, "content_empty": not bool(content.strip())},
+            )
+        if request.role in USER_VISIBLE_ROLES and not saw_delta:
+            raise AppError(
+                code="UPSTREAM_MODEL_ERROR",
+                message="Upstream model did not stream incremental output",
+                status_code=502,
+                details={"role": request.role},
+            )
+        structured = self._normalize_structured(request, structured)
+        yield ModelResponse(
+            structured=structured,
+            prompt_ref=request.prompt_ref,
+            usage=usage,
+            raw_model_ref=f"openai_compatible://{model_name}:{provider_req_id or 'na'}",
+        )
+
+    def _require_live(self, request: ModelRequest) -> None:
+        settings = self._settings
+        if settings.effective_model_gateway_mode != "live":
+            raise AppError(
+                code="UPSTREAM_MODEL_ERROR",
+                message="OpenAICompatibleModelGateway requires MODEL_GATEWAY_MODE=live",
+                status_code=502,
+                details={"gateway_mode": settings.effective_model_gateway_mode},
+            )
+        missing = _missing_live_fields(settings)
+        if missing:
+            surface = (
+                "profile_chat"
+                if request.role == "profile_chat"
+                else "classroom"
+                if request.role in {"teaching_decision", "teaching_reply"}
+                else None
+            )
+            raise_model_config_missing(
+                missing_fields=missing,
+                gateway_mode="live",
+                role=request.role,
+                surface=surface,
+            )
+
+    def _iter_provider_text(
+        self,
+        *,
+        model: str,
+        messages: list[dict[str, str]],
+        max_tokens: int,
+        timeout_ms: int,
+        role: str,
+        growth: Any,
+        sink: list[tuple[str, TokenUsage, str | None, bool]],
+    ) -> Any:
+
+        from app.application.visible_stream import StreamDelta
+
+        settings = self._settings
+        base_url = (settings.model_base_url or "").rstrip("/") + "/"
+        url = urljoin(base_url, "chat/completions")
+        body: dict[str, Any] = {
+            "model": model,
+            "messages": messages,
+            "max_tokens": max_tokens,
+            "temperature": 0.2,
+            "stream": True,
+            "response_format": {"type": "json_object"},
+        }
+        if "deepseek.com" in (settings.model_base_url or "").lower():
+            body["thinking"] = {"type": "disabled"}
+        headers = {
+            "Authorization": f"Bearer {settings.model_api_key}",
+            "Content-Type": "application/json",
+        }
+        timeout_s = max(timeout_ms, 1) / 1000.0
+        client = self._client_or_create(timeout_s)
+        saw_delta = False
+        parts: list[str] = []
+        usage = TokenUsage()
+        provider_req_id: str | None = None
+        iterator: Iterator[StreamDelta]
+        with client.stream("POST", url, headers=headers, json=body, timeout=timeout_s) as response:
+            if response.status_code >= 400:
+                raise AppError(
+                    code="UPSTREAM_MODEL_ERROR",
+                    message="Upstream model rejected the stream",
+                    status_code=502,
+                    details={"role": role, "provider_status": response.status_code},
+                )
+            provider_req_id = response.headers.get("x-request-id")
+            for line in response.iter_lines():
+                if not line or not str(line).startswith("data:"):
+                    continue
+                data = str(line)[5:].strip()
+                if data == "[DONE]":
+                    break
+                try:
+                    payload = json.loads(data)
+                except json.JSONDecodeError:
+                    continue
+                if not isinstance(payload, dict):
+                    continue
+                if payload.get("id"):
+                    provider_req_id = str(payload.get("id"))
+                choices = payload.get("choices")
+                if isinstance(choices, list) and choices and isinstance(choices[0], dict):
+                    delta = choices[0].get("delta")
+                    if isinstance(delta, dict):
+                        piece = delta.get("content")
+                        if isinstance(piece, str) and piece:
+                            saw_delta = True
+                            parts.append(piece)
+                            iterator = iter(growth.feed("".join(parts)))
+                            yield from iterator
+                mapped = self._map_usage(payload.get("usage"))
+                if mapped.total_tokens:
+                    usage = mapped
+        sink.append(("".join(parts), usage, provider_req_id, saw_delta))
 
     def _client_or_create(self, timeout_s: float) -> httpx.Client:
         if self._client is not None:

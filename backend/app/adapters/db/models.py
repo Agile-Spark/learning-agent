@@ -28,10 +28,17 @@ class UserAccount(Base, TimestampMixin):
 
     id: Mapped[str] = mapped_column(Text, primary_key=True)
     email: Mapped[str] = mapped_column(Text, unique=True, nullable=False, index=True)
-    password_hash: Mapped[str] = mapped_column(Text, nullable=False)
+    # NULL until new-user setup writes the first password. Empty string is not a password.
+    password_hash: Mapped[str | None] = mapped_column(Text, nullable=True)
     display_name: Mapped[str | None] = mapped_column(Text, nullable=True)
     status: Mapped[str] = mapped_column(Text, nullable=False, default="active")
     external_subject: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # MVP-5.5: backend | frontend | ai_application. Not learner_profile.role.
+    tech_directions: Mapped[list[Any]] = mapped_column(JSON, nullable=False, default=list)
+    # NULL = setup not finished. Rows that existed before this column are backfilled.
+    setup_completed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
 
 
 class LearnerProfile(Base, TimestampMixin):

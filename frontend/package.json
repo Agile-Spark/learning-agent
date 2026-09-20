@@ -12,6 +12,9 @@
     "test:e2e:product": "playwright test --config=playwright.config.ts"
   },
   "dependencies": {
+    "@fontsource/inter": "^5.3.0",
+    "@fontsource/jetbrains-mono": "^5.3.0",
+    "@fontsource/plus-jakarta-sans": "^5.3.0",
     "@heroui/react": "3.2.5",
     "@heroui/styles": "3.2.5",
     "@react-aria/i18n": "3.13.1",

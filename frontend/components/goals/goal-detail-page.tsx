@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { AuthGateActions } from '@/components/auth/auth-gate-actions';
 import { DiagnosticPanel } from '@/components/goals/diagnostic-panel';
@@ -8,8 +8,13 @@ import { LearningProgressCard } from '@/components/goals/learning-progress-card'
 import { PlanPanel } from '@/components/goals/plan-panel';
 import { ProjectPanel } from '@/components/goals/project-panel';
 import { Link, usePathname } from '@/i18n/navigation';
+import { createStreamFields, type StreamFields } from '@/lib/api/stream';
 import { useApiErrorMessage } from '@/lib/api/use-api-error-message';
-import { useGoalQuery, useMeQuery } from '@/lib/query/hooks';
+import {
+  useFinishDiagnosticMutation,
+  useGoalQuery,
+  useMeQuery,
+} from '@/lib/query/hooks';
 import { isUnauthenticated } from '@/lib/query/retry';
 import {
   canEnterClassroom,
@@ -28,6 +33,9 @@ export function GoalDetailPage({ goalId }: Props) {
   const apiErrorMessage = useApiErrorMessage();
   const pathname = usePathname();
   const [phaseOverride, setPhaseOverride] = useState<GoalUiPhase | null>(null);
+  const [livePlan, setLivePlan] = useState<StreamFields | null>(null);
+  const [finishError, setFinishError] = useState<string | null>(null);
+  const finishMutation = useFinishDiagnosticMutation(goalId);
 
   const statusLabel = useCallback(
     (status: GoalStatus) =>
@@ -40,6 +48,50 @@ export function GoalDetailPage({ goalId }: Props) {
   const meQuery = useMeQuery();
   const authenticated = meQuery.isSuccess;
   const goalQuery = useGoalQuery(goalId, authenticated);
+
+  const finishAbortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    return () => {
+      finishAbortRef.current?.abort();
+    };
+  }, []);
+
+  const beginFinish = useCallback(() => {
+    setFinishError(null);
+    setLivePlan(createStreamFields());
+    setPhaseOverride('generating');
+    finishAbortRef.current?.abort();
+    const controller = new AbortController();
+    finishAbortRef.current = controller;
+    finishMutation.mutate(
+      {
+        signal: controller.signal,
+        onVisible: (fields) => {
+          setLivePlan(fields);
+        },
+      },
+      {
+        onSuccess: (res) => {
+          if (controller.signal.aborted) {
+            return;
+          }
+          setLivePlan(null);
+          setPhaseOverride(goalUiPhase(res.goal_status as GoalStatus));
+          void goalQuery.refetch();
+        },
+        onError: (err) => {
+          if (controller.signal.aborted) {
+            return;
+          }
+          setLivePlan(null);
+          setFinishError(apiErrorMessage(err));
+          setPhaseOverride(null);
+          void goalQuery.refetch();
+        },
+      }
+    );
+  }, [apiErrorMessage, finishMutation, goalQuery]);
 
   const onLeaveDiagnostic = useCallback(
     (status: string) => {
@@ -70,7 +122,7 @@ export function GoalDetailPage({ goalId }: Props) {
         </p>
         <button
           type="button"
-          className="mt-4 rounded-full border border-black/15 px-5 py-2"
+          className="la-btn-secondary mt-4"
           onClick={() => {
             void meQuery.refetch();
           }}
@@ -84,14 +136,14 @@ export function GoalDetailPage({ goalId }: Props) {
   if (!authenticated) {
     return (
       <section className="py-12">
-        <Link href="/goals" className="text-sm text-[var(--accent)]">
+        <Link href="/goals" className="la-link">
           ← {t('backToList')}
         </Link>
         <h1 className="mt-6 text-4xl">{tGate('goalsTitle')}</h1>
         <p className="mt-4 max-w-lg text-[var(--muted)]">
           {tGate('goalsBody')}
         </p>
-        <AuthGateActions returnPath={pathname} showHomeLink className="mt-8" />
+        <AuthGateActions returnPath={pathname} className="mt-8" />
       </section>
     );
   }
@@ -107,7 +159,7 @@ export function GoalDetailPage({ goalId }: Props) {
   if (goalQuery.isError) {
     return (
       <section className="py-16" role="alert">
-        <Link href="/goals" className="text-sm text-[var(--accent)]">
+        <Link href="/goals" className="la-link">
           ← {t('backToList')}
         </Link>
         <p className="mt-6 text-red-800">
@@ -115,7 +167,7 @@ export function GoalDetailPage({ goalId }: Props) {
         </p>
         <button
           type="button"
-          className="mt-4 rounded-full border border-black/15 px-5 py-2"
+          className="la-btn-secondary mt-4"
           onClick={() => {
             void goalQuery.refetch();
           }}
@@ -138,28 +190,23 @@ export function GoalDetailPage({ goalId }: Props) {
     phase === 'confirm';
 
   return (
-    <section className="py-12">
-      <Link href="/goals" className="text-sm text-[var(--accent)]">
+    <section className="mx-auto max-w-7xl py-8">
+      <Link href="/goals" className="la-link">
         ← {t('backToList')}
       </Link>
 
-      <div className="mt-6 flex flex-wrap items-start justify-between gap-3">
-        <h1 className="max-w-3xl text-3xl leading-tight md:text-4xl">
-          {goal.raw_text}
-        </h1>
-        <span className="rounded-full bg-white px-3 py-1 text-sm text-[var(--muted)] shadow-sm">
+      <div className="mt-4 flex flex-wrap items-baseline gap-3">
+        <h1 className="la-account-title">{goal.raw_text}</h1>
+        <span className="text-sm text-[var(--slate)]">
           {statusLabel(goal.status)}
         </span>
       </div>
 
       <div className="mt-8">
         {phase !== 'active' ? (
-          <div
-            className="mb-6 rounded-3xl bg-white p-6 shadow-sm"
-            role="status"
-          >
-            <h2 className="text-xl">{t('confirmSaveFirst')}</h2>
-            <p className="mt-2 text-[var(--muted)]">
+          <div className="border-t border-[var(--bone)] pt-6" role="status">
+            <h2>{t('confirmSaveFirst')}</h2>
+            <p className="mt-2 text-sm text-[var(--slate)]">
               {t('confirmSaveFirstBody')}
             </p>
           </div>
@@ -171,25 +218,35 @@ export function GoalDetailPage({ goalId }: Props) {
             openingText={goal.raw_text}
             enabled
             onLeaveDiagnostic={onLeaveDiagnostic}
+            onBeginGenerate={beginFinish}
+            generatePending={finishMutation.isPending}
+            generateError={finishError}
           />
         ) : null}
 
         {showPlan ? (
-          <PlanPanel goalId={goal.id} enabled onConfirmed={onConfirmed} />
+          <PlanPanel
+            goalId={goal.id}
+            enabled
+            onConfirmed={onConfirmed}
+            liveSyllabus={livePlan}
+          />
         ) : null}
 
         {phase === 'active' ? (
-          <div className="grid gap-6">
-            <div className="rounded-3xl bg-white p-6 shadow-sm">
-              <h2 className="text-2xl">{t('phaseActive')}</h2>
-              <p className="mt-3 text-[var(--muted)]">{t('planConfirmed')}</p>
-              <p className="mt-2 text-sm text-[var(--muted)]">
+          <>
+            <div className="border-t border-[var(--bone)] pt-6">
+              <h2>{t('phaseActive')}</h2>
+              <p className="mt-3 text-sm text-[var(--slate)]">
+                {t('planConfirmed')}
+              </p>
+              <p className="mt-2 text-sm text-[var(--slate)]">
                 {t('classroomHint')}
               </p>
               {canEnterClassroom(goal.status) ? (
                 <Link
                   href={`/goals/${goal.id}/classroom`}
-                  className="mt-6 inline-block rounded-full bg-[var(--accent)] px-5 py-3 text-white"
+                  className="la-btn mt-4"
                 >
                   {t('enterClassroom')}
                 </Link>
@@ -200,11 +257,11 @@ export function GoalDetailPage({ goalId }: Props) {
               goalId={goal.id}
               enabled={canEnterClassroom(goal.status)}
             />
-          </div>
+          </>
         ) : null}
 
         {phase === 'other' ? (
-          <div className="rounded-3xl bg-white p-6 shadow-sm">
+          <div className="la-card-lg">
             <p className="text-[var(--muted)]">{t('noSeparateClarify')}</p>
             <p className="mt-2 text-sm text-[var(--muted)]">
               {t('otherStatus')}

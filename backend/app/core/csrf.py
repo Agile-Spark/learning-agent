@@ -22,6 +22,9 @@ _CSRF_EXEMPT_SUFFIXES = (
     "/auth/register",
     "/auth/login",
     "/auth/dev/login",
+    "/auth/email-codes",
+    "/auth/email-codes/verify",
+    "/auth/password-resets",
     "/health/live",
     "/health/ready",
 )

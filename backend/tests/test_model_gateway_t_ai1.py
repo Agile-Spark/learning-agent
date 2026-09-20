@@ -466,12 +466,16 @@ def test_profile_chat_http_live_missing_config_returns_503(
             headers={CSRF_HEADER: csrf},
             json={"message": "I use Python daily."},
         )
-        assert chat.status_code == 503
-        body = chat.json()["error"]
-        assert body["code"] == "MODEL_CONFIG_MISSING"
-        assert body["details"]["gateway_mode"] == "live"
-        assert body["details"]["surface"] == "profile_chat"
-        assert "MODEL_API_KEY" in body["details"]["missing_fields"]
+        assert chat.status_code == 200
+        from tests.helpers.sse import generation_events
+
+        events = generation_events(chat)
+        error = next(payload for name, payload in events if name == "error")
+        assert error["code"] == "MODEL_CONFIG_MISSING"
+        assert error["details"]["gateway_mode"] == "live"
+        assert error["details"]["surface"] == "profile_chat"
+        assert "MODEL_API_KEY" in error["details"]["missing_fields"]
+        assert "done" not in [name for name, _payload in events]
         # Must not silently succeed with Fake/mock copy.
         assert "[mock]" not in (chat.text or "").lower()
 

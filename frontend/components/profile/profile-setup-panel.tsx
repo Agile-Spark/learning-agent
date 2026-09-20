@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
+import { LiveText, StreamFailure } from '@/components/stream/live-text';
 import type { AppLocale } from '@/i18n/routing';
 import { useApiErrorMessage } from '@/lib/api/use-api-error-message';
 import { ROLE_PRESETS } from '@/lib/profile-display';
@@ -59,6 +60,11 @@ export function ProfileSetupPanel({ open, profile, onClose }: Props) {
   const [customLabel, setCustomLabel] = useState(initialRole.customLabel);
   const [message, setMessage] = useState('');
   const [chat, setChat] = useState<ChatLine[]>([]);
+  const [draftAssistant, setDraftAssistant] = useState<string | null>(null);
+  const [chatFailed, setChatFailed] = useState(false);
+  const [summaryDraft, setSummaryDraft] = useState<string | null>(null);
+  const [summaryFailed, setSummaryFailed] = useState(false);
+  const lastChatRef = useRef('');
   const [toast, setToast] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [confirmError, setConfirmError] = useState<string | null>(null);
@@ -154,22 +160,66 @@ export function ProfileSetupPanel({ open, profile, onClose }: Props) {
       return;
     }
     const text = message.trim();
-    if (!text) {
+    if (!text || draftAssistant !== null) {
       return;
     }
     setMessage('');
+    setChatFailed(false);
+    setSummaryFailed(false);
+    lastChatRef.current = text;
     setChat((prev) => [...prev, { role: 'user', text }]);
-    chatTurn.mutate(text, {
-      onSuccess: (res) => {
-        setChat((prev) => [
-          ...prev,
-          { role: 'assistant', text: res.assistant_message },
-        ]);
+    setDraftAssistant('');
+    chatTurn.mutate(
+      {
+        message: text,
+        onVisible: (fields) => {
+          setDraftAssistant(fields.assistant_message || fields.text);
+        },
       },
-      onError: (err) => {
-        setError(apiErrorMessage(err));
+      {
+        onSuccess: (res) => {
+          setDraftAssistant(null);
+          setChat((prev) => [
+            ...prev,
+            { role: 'assistant', text: res.assistant_message },
+          ]);
+        },
+        onError: () => {
+          setDraftAssistant(null);
+          setChatFailed(true);
+        },
+      }
+    );
+  };
+
+  const retryChat = () => {
+    const text = lastChatRef.current;
+    if (!text) {
+      return;
+    }
+    setChatFailed(false);
+    setDraftAssistant('');
+    chatTurn.mutate(
+      {
+        message: text,
+        onVisible: (fields) => {
+          setDraftAssistant(fields.assistant_message || fields.text);
+        },
       },
-    });
+      {
+        onSuccess: (res) => {
+          setDraftAssistant(null);
+          setChat((prev) => [
+            ...prev,
+            { role: 'assistant', text: res.assistant_message },
+          ]);
+        },
+        onError: () => {
+          setDraftAssistant(null);
+          setChatFailed(true);
+        },
+      }
+    );
   };
 
   const regenerate = () => {
@@ -178,14 +228,26 @@ export function ProfileSetupPanel({ open, profile, onClose }: Props) {
       setError(t('chatDisabledNoRole'));
       return;
     }
-    regenerateProfile.mutate(locale === 'en' ? 'en' : 'zh', {
-      onSuccess: () => {
-        showToast(t('regenerated'));
+    setSummaryFailed(false);
+    setSummaryDraft('');
+    regenerateProfile.mutate(
+      {
+        locale: locale === 'en' ? 'en' : 'zh',
+        onVisible: (fields) => {
+          setSummaryDraft(fields.summary || fields.text);
+        },
       },
-      onError: () => {
-        setError(t('regenerateFailedKeep'));
-      },
-    });
+      {
+        onSuccess: () => {
+          setSummaryDraft(null);
+          showToast(t('regenerated'));
+        },
+        onError: () => {
+          setSummaryDraft(null);
+          setSummaryFailed(true);
+        },
+      }
+    );
   };
 
   const confirmSave = () => {
@@ -311,17 +373,12 @@ export function ProfileSetupPanel({ open, profile, onClose }: Props) {
           ) : null}
         </section>
 
-        {busy === 'regen' ? (
-          <section aria-busy="true" role="status">
-            <h3 className="text-sm tracking-wide text-[var(--muted)]">
-              {t('summaryTitle')}
-            </h3>
-            <p className="mt-2 text-sm text-[var(--muted)]">
-              {t('regeneratingSummary')}
-            </p>
-            {summary ? (
-              <p className="mt-2 text-sm leading-relaxed">{summary}</p>
-            ) : null}
+        {summaryDraft !== null ? (
+          <section aria-busy="true">
+            <h3 className="text-sm text-[var(--slate)]">{t('summaryTitle')}</h3>
+            <div className="mt-2">
+              <LiveText text={summaryDraft} active />
+            </div>
           </section>
         ) : summary ? (
           <section>
@@ -377,6 +434,8 @@ export function ProfileSetupPanel({ open, profile, onClose }: Props) {
           </section>
         )}
 
+        {summaryFailed ? <StreamFailure onRetry={regenerate} /> : null}
+
         <section aria-labelledby="profile-step-chat">
           <h3
             id="profile-step-chat"
@@ -409,6 +468,10 @@ export function ProfileSetupPanel({ open, profile, onClose }: Props) {
                 </div>
               ))
             )}
+            {draftAssistant !== null ? (
+              <LiveText text={draftAssistant} active />
+            ) : null}
+            {chatFailed ? <StreamFailure onRetry={retryChat} /> : null}
           </div>
 
           <label className="mt-4 block">

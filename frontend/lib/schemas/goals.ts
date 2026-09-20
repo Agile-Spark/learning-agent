@@ -166,6 +166,31 @@ export function questionAfterAnswer(
   return null;
 }
 
+/**
+ * The answer response does not carry the next stem. Once the follow-up
+ * snapshot arrives, its question replaces the one that was just answered.
+ * Until then, keep hiding that answered stem so the panel can stream the next.
+ */
+export function visibleDiagnosticQuestion(input: {
+  sessionQuestion?: DiagnosticQuestion | null;
+  answer?: DiagnosticAnswerResponse | null;
+}): DiagnosticQuestion | null {
+  const sessionQuestion = input.sessionQuestion ?? null;
+  const sessionText = followupQuestionText(sessionQuestion);
+  const answeredId = input.answer?.question_id;
+  if (
+    sessionQuestion &&
+    sessionText &&
+    (!input.answer || sessionQuestion.question_id !== answeredId)
+  ) {
+    return sessionQuestion;
+  }
+  if (input.answer) {
+    return questionAfterAnswer(input.answer);
+  }
+  return sessionText ? sessionQuestion : null;
+}
+
 const diagnosticFinishShape = z.object({
   goal_id: z.string(),
   goal_status: goalStatusSchema,

@@ -1,8 +1,10 @@
 'use client';
 
-import { type ReactNode, useState, useSyncExternalStore } from 'react';
+import { type ReactNode, useRef, useState, useSyncExternalStore } from 'react';
 import { useTranslations } from 'next-intl';
+import { LiveText, StreamFailure } from '@/components/stream/live-text';
 import { ApiError } from '@/lib/api/errors';
+import { createStreamFields, type StreamFields } from '@/lib/api/stream';
 import { useApiErrorMessage } from '@/lib/api/use-api-error-message';
 import {
   useAbandonPlanMutation,
@@ -49,9 +51,48 @@ type Props = {
   goalId: string;
   enabled: boolean;
   onConfirmed: () => void;
+  liveSyllabus?: StreamFields | null;
 };
 
-export function PlanPanel({ goalId, enabled, onConfirmed }: Props) {
+function LiveSyllabus({ fields }: { fields: StreamFields }) {
+  const spoken = fields.text || fields.assistant_message;
+  return (
+    <div className="space-y-3">
+      {fields.title ? (
+        <p className="text-lg text-[var(--onyx)]">{fields.title}</p>
+      ) : null}
+      <LiveText text={spoken} active />
+      {fields.nodes.length > 0 ? (
+        <ol className="space-y-2">
+          {fields.nodes.map((node) => (
+            <li key={node.node_id}>
+              <p className="font-medium text-[var(--ink)]">
+                {node.order}. {node.title}
+              </p>
+              {node.lesson_script ? (
+                <p className="mt-1 whitespace-pre-wrap text-[var(--slate)]">
+                  {node.lesson_script}
+                </p>
+              ) : null}
+            </li>
+          ))}
+        </ol>
+      ) : null}
+      {fields.completion_project ? (
+        <p className="whitespace-pre-wrap text-[var(--ink)]">
+          {fields.completion_project}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+export function PlanPanel({
+  goalId,
+  enabled,
+  onConfirmed,
+  liveSyllabus = null,
+}: Props) {
   const t = useTranslations('goals');
   const apiErrorMessage = useApiErrorMessage();
   const planQuery = usePlanQuery(goalId, enabled, true);
@@ -70,6 +111,10 @@ export function PlanPanel({ goalId, enabled, onConfirmed }: Props) {
   >([]);
   const [refineBlocked, setRefineBlocked] = useState(false);
   const [localRegen, setLocalRegen] = useState(false);
+  const [live, setLive] = useState<StreamFields | null>(null);
+  const [streamFailed, setStreamFailed] = useState(false);
+  const lastKindRef = useRef<'retry' | 'abandon' | 'refine' | null>(null);
+  const lastRefineRef = useRef('');
   const storedRegen = useSyncExternalStore(
     () => () => undefined,
     () => readRegenerating(goalId),
@@ -156,6 +201,25 @@ export function PlanPanel({ goalId, enabled, onConfirmed }: Props) {
     }
   };
 
+  const beginLive = (kind: 'retry' | 'abandon' | 'refine') => {
+    lastKindRef.current = kind;
+    setStreamFailed(false);
+    setLive(createStreamFields());
+  };
+
+  const onVisible = (fields: StreamFields) => {
+    setLive(fields);
+  };
+
+  const clearLive = () => {
+    setLive(null);
+  };
+
+  const failLive = () => {
+    setLive(null);
+    setStreamFailed(true);
+  };
+
   const onAbandon = () => {
     setError(null);
     setDraft(null);
@@ -163,14 +227,40 @@ export function PlanPanel({ goalId, enabled, onConfirmed }: Props) {
     setChat([]);
     writeRegenerating(goalId, true);
     setLocalRegen(true);
-    abandonMutation.mutate(undefined, {
-      onError: (err) => {
-        writeRegenerating(goalId, false);
-        setLocalRegen(false);
-        setError(apiErrorMessage(err));
-        void planQuery.refetch();
-      },
-    });
+    beginLive('abandon');
+    abandonMutation.mutate(
+      { onVisible },
+      {
+        onSuccess: () => {
+          clearLive();
+        },
+        onError: (err) => {
+          writeRegenerating(goalId, false);
+          setLocalRegen(false);
+          failLive();
+          setError(apiErrorMessage(err));
+          void planQuery.refetch();
+        },
+      }
+    );
+  };
+
+  const runRetry = () => {
+    setError(null);
+    setDraft(null);
+    beginLive('retry');
+    retryMutation.mutate(
+      { onVisible },
+      {
+        onSuccess: () => {
+          clearLive();
+        },
+        onError: (err) => {
+          failLive();
+          setError(apiErrorMessage(err));
+        },
+      }
+    );
   };
 
   const onRefine = () => {
@@ -181,10 +271,13 @@ export function PlanPanel({ goalId, enabled, onConfirmed }: Props) {
     setError(null);
     setChat((prev) => [...prev, { role: 'user', text: message }]);
     setRefineText('');
+    lastRefineRef.current = message;
+    beginLive('refine');
     refineMutation.mutate(
-      { message },
+      { message, onVisible },
       {
         onSuccess: (res) => {
+          clearLive();
           const note = res.assistant_message.trim() || t('refineChatOnly');
           setChat((prev) => [...prev, { role: 'assistant', text: note }]);
           if (res.updated && res.plan) {
@@ -196,6 +289,7 @@ export function PlanPanel({ goalId, enabled, onConfirmed }: Props) {
           }
         },
         onError: (err) => {
+          failLive();
           if (err instanceof ApiError && err.code === 'REFINE_LIMIT_REACHED') {
             setRefineBlocked(true);
           }
@@ -219,7 +313,7 @@ export function PlanPanel({ goalId, enabled, onConfirmed }: Props) {
         <p>{apiErrorMessage(planQuery.error) || t('loadError')}</p>
         <button
           type="button"
-          className="mt-4 rounded-full border border-black/15 px-5 py-2"
+          className="la-btn-secondary mt-4"
           onClick={() => {
             void planQuery.refetch();
           }}
@@ -240,14 +334,41 @@ export function PlanPanel({ goalId, enabled, onConfirmed }: Props) {
     return (
       <PhaseCard
         title={regenerating ? t('regeneratingTitle') : t('generatingTitle')}
-        busy
+        busy={!streamFailed}
+        alert={streamFailed}
       >
-        <p>{regenerating ? t('regeneratingBody') : t('generatingBody')}</p>
+        {streamFailed ? (
+          <>
+            <p>{t('generationFailedBody')}</p>
+            <div className="mt-4">
+              <StreamFailure
+                onRetry={() => {
+                  if (lastKindRef.current === 'abandon') {
+                    onAbandon();
+                    return;
+                  }
+                  runRetry();
+                }}
+              />
+            </div>
+          </>
+        ) : live || liveSyllabus ? (
+          <LiveSyllabus fields={live ?? liveSyllabus!} />
+        ) : (
+          <p>{regenerating ? t('regeneratingBody') : t('generatingBody')}</p>
+        )}
       </PhaseCard>
     );
   }
 
   if (phase === 'generation_failed' || !editorDraft) {
+    if (live) {
+      return (
+        <PhaseCard title={t('generatingTitle')} busy>
+          <LiveSyllabus fields={live} />
+        </PhaseCard>
+      );
+    }
     return (
       <PhaseCard title={t('generationFailedTitle')} alert>
         <p>{t('generationFailedBody')}</p>
@@ -256,26 +377,11 @@ export function PlanPanel({ goalId, enabled, onConfirmed }: Props) {
             {apiErrorMessageCode(view.error_code, t)}
           </p>
         ) : null}
-        <button
-          type="button"
-          className="mt-4 rounded-full border border-black/15 px-5 py-2 disabled:opacity-50"
-          disabled={busy}
-          onClick={() => {
-            setError(null);
-            setDraft(null);
-            retryMutation.mutate(undefined, {
-              onError: (err) => {
-                setError(apiErrorMessage(err));
-              },
-            });
-          }}
-        >
-          {retryMutation.isPending
-            ? t('generationRetrying')
-            : t('generationRetry')}
-        </button>
+        <div className="mt-4">
+          <StreamFailure onRetry={runRetry} />
+        </div>
         {error ? (
-          <p className="mt-4 text-sm text-red-800" role="alert">
+          <p className="la-error mt-4 text-sm" role="alert">
             {error}
           </p>
         ) : null}
@@ -286,7 +392,7 @@ export function PlanPanel({ goalId, enabled, onConfirmed }: Props) {
   const formDraft = editorDraft;
 
   return (
-    <div className="rounded-3xl bg-white p-6 shadow-sm">
+    <div className="la-card-lg">
       <h2 className="text-2xl">{t('planTitle')}</h2>
       <p className="mt-2 text-sm text-[var(--muted)]">{t('planSameDraft')}</p>
 
@@ -309,7 +415,7 @@ export function PlanPanel({ goalId, enabled, onConfirmed }: Props) {
           <h3 className="text-base font-medium">{t('planNodes')}</h3>
           <button
             type="button"
-            className="rounded-full border border-black/15 px-4 py-2 text-sm disabled:opacity-50"
+            className="la-btn-secondary disabled:opacity-50"
             disabled={busy || formDraft.nodes.length >= MAX_NODES}
             onClick={() => {
               const node: SyllabusNode = {
@@ -483,6 +589,43 @@ export function PlanPanel({ goalId, enabled, onConfirmed }: Props) {
               </p>
             ))
           )}
+          {live && lastKindRef.current === 'refine' ? (
+            <LiveText text={live.assistant_message || live.text} active />
+          ) : null}
+          {streamFailed && lastKindRef.current === 'refine' ? (
+            <StreamFailure
+              onRetry={() => {
+                if (!lastRefineRef.current) {
+                  return;
+                }
+                setRefineText(lastRefineRef.current);
+                setError(null);
+                beginLive('refine');
+                refineMutation.mutate(
+                  { message: lastRefineRef.current, onVisible },
+                  {
+                    onSuccess: (res) => {
+                      clearLive();
+                      const note =
+                        res.assistant_message.trim() || t('refineChatOnly');
+                      setChat((prev) => [
+                        ...prev,
+                        { role: 'assistant', text: note },
+                      ]);
+                      if (res.updated && res.plan) {
+                        setDraft(res.plan);
+                        setDirty(false);
+                      }
+                    },
+                    onError: (err) => {
+                      failLive();
+                      setError(apiErrorMessage(err));
+                    },
+                  }
+                );
+              }}
+            />
+          ) : null}
         </div>
         {refineLimitReached ? (
           <p className="mt-3 text-sm" role="status">
@@ -503,7 +646,7 @@ export function PlanPanel({ goalId, enabled, onConfirmed }: Props) {
             />
             <button
               type="button"
-              className="rounded-full border border-black/15 px-5 py-2 disabled:opacity-50"
+              className="la-btn-secondary disabled:opacity-50"
               disabled={busy || !refineText.trim()}
               onClick={onRefine}
             >
@@ -522,7 +665,7 @@ export function PlanPanel({ goalId, enabled, onConfirmed }: Props) {
       <div className="mt-6 flex flex-wrap gap-3">
         <button
           type="button"
-          className="rounded-full bg-[var(--accent)] px-5 py-3 text-white disabled:opacity-50"
+          className="la-btn disabled:opacity-50"
           disabled={busy || !complete}
           onClick={() => {
             void onConfirm();
@@ -534,7 +677,7 @@ export function PlanPanel({ goalId, enabled, onConfirmed }: Props) {
         </button>
         <button
           type="button"
-          className="rounded-full border border-black/15 px-5 py-3 disabled:opacity-50"
+          className="la-btn-secondary disabled:opacity-50"
           disabled={busy}
           onClick={onAbandon}
         >
@@ -564,7 +707,7 @@ function PhaseCard({
 }) {
   return (
     <div
-      className="rounded-3xl bg-white p-6 shadow-sm"
+      className="la-card-lg"
       role={alert ? 'alert' : 'status'}
       aria-busy={busy || undefined}
     >

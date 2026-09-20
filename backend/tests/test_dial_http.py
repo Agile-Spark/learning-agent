@@ -45,6 +45,7 @@ from app.domain.goal.status import GoalStatus
 from app.domain.plan.catalog_v0_mock import DEFAULT_COURSE_VERSION_ID
 from app.main import create_app
 from tests.helpers.auth import login_as
+from tests.helpers.sse import response_data
 
 
 @pytest.fixture()
@@ -194,13 +195,8 @@ def test_dial_01_02_help_then_turn_forces_explain(client: TestClient) -> None:
         json={"message": "我还是不懂，再讲一遍？"},
     )
     assert turn.status_code == 200
-    body = turn.json()
-    decision = body["decision"]
-    assert decision["intensity"] == "explain"
-    assert decision["dial"] == 0.0
-    assert decision["action"] == "explain"
-    assert "DIAL_HELP" in decision["reason_codes"]
-
+    body = response_data(turn)
+    assert "decision" not in body
     after = client.get(f"/api/v1/classroom/threads/{thread_id}")
     assert after.json()["intensity"] == "explain"
     assert after.json()["dial"] == 0.0
@@ -229,7 +225,7 @@ def test_dial_same_l2_two_fails_remediating_e2e(client: TestClient) -> None:
         json={"message": "我随便猜一个答案。"},
     )
     assert first.status_code == 200
-    assert first.json()["phase"] == "CHECKING"
+    assert response_data(first)["phase"] == "CHECKING"
     snap1 = client.get(f"/api/v1/classroom/threads/{thread_id}")
     assert snap1.json()["same_level_attempt_count"] == 1
     assert snap1.json()["phase"] == "CHECKING"
@@ -243,13 +239,9 @@ def test_dial_same_l2_two_fails_remediating_e2e(client: TestClient) -> None:
         json={"message": "再猜一次还是错。"},
     )
     assert second.status_code == 200
-    body = second.json()
+    body = response_data(second)
+    assert "decision" not in body
     assert body["phase"] == "REMEDIATING"
-    assert body["decision"]["proposed_transition"] == "REMEDIATING"
-    assert body["decision"]["intensity"] == "explain"
-    assert body["decision"]["dial"] == 0.0
-    assert body["decision"]["action"] == "explain"
-    assert "DIAL_SAME_L2" in body["decision"]["reason_codes"]
 
     snap2 = client.get(f"/api/v1/classroom/threads/{thread_id}")
     assert snap2.json()["phase"] == "REMEDIATING"
@@ -288,10 +280,11 @@ def test_dial_gate_rejects_fake_intensity_override_http(client: TestClient) -> N
         json={"message": "试着挑战我。"},
     )
     assert turn.status_code == 200
-    decision = turn.json()["decision"]
-    assert decision["intensity"] == "hint"
-    assert decision["dial"] == 0.5
-    assert "DIAL_UP_DENIED" in decision["reason_codes"]
+    body = response_data(turn)
+    assert "decision" not in body
+    snap = client.get(f"/api/v1/classroom/threads/{thread_id}")
+    assert snap.json()["intensity"] == "hint"
+    assert snap.json()["dial"] == 0.5
 
     events = get_thread_store().list_events(thread_id, limit=50)
     gate_events = [e for e in events if e.event_type == "dial_policy_gate"]
@@ -325,7 +318,7 @@ def test_dial_check_pass_marker_resets_counter(client: TestClient) -> None:
         json={"message": "这次对了 __CHECK_PASS__"},
     )
     assert passed.status_code == 200
-    assert passed.json()["phase"] == "TEACHING"
+    assert response_data(passed)["phase"] == "TEACHING"
     snap = client.get(f"/api/v1/classroom/threads/{thread_id}")
     assert snap.json()["same_level_attempt_count"] == 0
     assert snap.json()["phase"] == "TEACHING"

@@ -42,7 +42,6 @@ export {
   postProfileChatTurn,
   postProfileConfirm,
   postProfileRegenerate,
-  postRegister,
   putProfileRole,
 } from './me';
 export {

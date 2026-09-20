@@ -4,7 +4,13 @@ import { useLocale, useTranslations } from 'next-intl';
 import { usePathname, useRouter } from '@/i18n/navigation';
 import type { AppLocale } from '@/i18n/routing';
 
-export function LocaleSwitcher({ className = '' }: { className?: string }) {
+export function LocaleSwitcher({
+  className = '',
+  variant = 'text',
+}: {
+  className?: string;
+  variant?: 'text' | 'icon';
+}) {
   const t = useTranslations('language');
   const locale = useLocale() as AppLocale;
   const router = useRouter();
@@ -16,6 +22,23 @@ export function LocaleSwitcher({ className = '' }: { className?: string }) {
     }
     router.replace(pathname, { locale: next });
   };
+
+  if (variant === 'icon') {
+    const next: AppLocale = locale === 'zh' ? 'en' : 'zh';
+    const label = next === 'zh' ? t('switchToZh') : t('switchToEn');
+    return (
+      <button
+        type="button"
+        className={`la-locale-icon ${className}`.trim()}
+        data-locale={next}
+        aria-label={label}
+        title={label}
+        onClick={() => switchTo(next)}
+      >
+        {next === 'zh' ? '中' : 'EN'}
+      </button>
+    );
+  }
 
   return (
     <div

@@ -30,6 +30,7 @@ from app.domain.goal.status import GoalStatus
 from app.domain.plan.catalog_v0_mock import DEFAULT_COURSE_VERSION_ID
 from app.main import create_app
 from tests.helpers.auth import login_as
+from tests.helpers.sse import response_data
 
 
 @pytest.fixture()
@@ -160,7 +161,7 @@ def test_history_and_learning_progress(client: TestClient) -> None:
         json={"message": "请用 Python 例子讲一下"},
     )
     assert turn.status_code == 200, turn.text
-    body = turn.json()
+    body = response_data(turn)
     assert body["context_meta"]["current_message_included"] is True
     assert "Python" in body["assistant_message"] or "python" in body[
         "assistant_message"
@@ -200,10 +201,10 @@ def test_context_meta_second_turn_uses_history(client: TestClient) -> None:
         json={"message": "还是用公式吧"},
     )
     assert second.status_code == 200, second.text
-    meta = second.json()["context_meta"]
+    meta = response_data(second)["context_meta"]
     assert meta["context_used"] is True
     assert meta["recent_turns_injected"] >= 1
-    assert "公式" in second.json()["assistant_message"]
+    assert "公式" in response_data(second)["assistant_message"]
 
 
 def test_profile_confirm_and_no_structure(client: TestClient) -> None:
@@ -228,9 +229,10 @@ def test_profile_confirm_and_no_structure(client: TestClient) -> None:
         json={"message": "I use Python and prefer Socratic hints"},
     )
     assert chat.status_code == 200, chat.text
-    assert chat.json()["pending_draft"]["has_structure"] is True
-    version_before = chat.json()["profile"]["profile_version"]
-    stacks = chat.json()["profile"]["tech_basics"].get("mentioned_stacks")
+    chat_body = response_data(chat)
+    assert chat_body["pending_draft"]["has_structure"] is True
+    version_before = chat_body["profile"]["profile_version"]
+    stacks = chat_body["profile"]["tech_basics"].get("mentioned_stacks")
     assert isinstance(stacks, list) and "python" in stacks
 
     confirm = client.post(

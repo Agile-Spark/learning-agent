@@ -7,15 +7,15 @@ import { HealthStatus } from '@/components/health-status';
 import { LocaleSwitcher } from '@/components/i18n/locale-switcher';
 import { BadgesPanel } from '@/components/me/badges-panel';
 import { ProfileSetupPanel } from '@/components/profile/profile-setup-panel';
-import { Link, usePathname } from '@/i18n/navigation';
+import { usePathname } from '@/i18n/navigation';
 import { useApiErrorMessage } from '@/lib/api/use-api-error-message';
 import {
   useProfileSummaryText,
   useRoleLabel,
 } from '@/lib/profile-display-hooks';
 import {
-  useLogoutMutation,
   useMeQuery,
+  usePasswordResetRequestMutation,
   usePointsQuery,
   useProfileQuery,
 } from '@/lib/query/hooks';
@@ -23,14 +23,13 @@ import { isUnauthenticated } from '@/lib/query/retry';
 
 export function PersonalCenter() {
   const t = useTranslations('me');
-  const tRoot = useTranslations();
+  const tAuth = useTranslations('auth');
   const apiErrorMessage = useApiErrorMessage();
   const roleLabel = useRoleLabel();
   const profileSummaryText = useProfileSummaryText();
   const pathname = usePathname();
   const [panelOpen, setPanelOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
-  const [langFocus, setLangFocus] = useState(false);
 
   const showToast = useCallback((text: string) => {
     setToast(text);
@@ -41,21 +40,8 @@ export function PersonalCenter() {
   const authenticated = meQuery.isSuccess;
   const profileQuery = useProfileQuery(authenticated);
   const pointsQuery = usePointsQuery(authenticated);
-  const logoutMutation = useLogoutMutation();
-
-  const actionBusy = logoutMutation.isPending ? 'logout' : null;
-
-  const onLogout = () => {
-    logoutMutation.mutate(undefined, {
-      onSuccess: () => {
-        setPanelOpen(false);
-        showToast(t('logoutDone'));
-      },
-      onError: (err) => {
-        showToast(apiErrorMessage(err));
-      },
-    });
-  };
+  const resetRequest = usePasswordResetRequestMutation();
+  const [resetNotice, setResetNotice] = useState<string | null>(null);
 
   const onRecharge = () => {
     showToast(t('rechargeUnavailable'));
@@ -98,52 +84,16 @@ export function PersonalCenter() {
 
   if (!authenticated) {
     return (
-      <section className="grid gap-8 py-12 md:grid-cols-[1.4fr_1fr]">
-        <div>
-          <p className="mb-3 text-sm tracking-[.25em] text-[var(--accent)] uppercase">
-            {tRoot('subtitle')}
+      <section className="mx-auto max-w-7xl py-8">
+        <h1 className="la-account-title">{t('signedOutTitle')}</h1>
+        <p className="mt-3 text-[var(--muted)]">{t('signedOutBody')}</p>
+        <p className="mt-2 text-sm text-[var(--muted)]">{t('signedOutHint')}</p>
+        <AuthGateActions returnPath={pathname} className="mt-6" />
+        {toast ? (
+          <p className="mt-6 text-sm text-[var(--muted)]" role="status">
+            {toast}
           </p>
-          <h1 className="max-w-xl text-5xl leading-tight">
-            {t('signedOutTitle')}
-          </h1>
-          <p className="mt-6 max-w-lg text-[var(--muted)]">
-            {t('signedOutBody')}
-          </p>
-          <p className="mt-3 max-w-lg text-sm text-[var(--muted)]">
-            {t('signedOutHint')}
-          </p>
-          <AuthGateActions returnPath={pathname} className="mt-8" />
-          {toast ? (
-            <p className="mt-6 text-sm text-[var(--muted)]" role="status">
-              {toast}
-            </p>
-          ) : null}
-        </div>
-        <div className="rounded-3xl bg-white p-7 shadow-sm">
-          <h2 className="text-xl">{t('title')}</h2>
-          <p className="mt-3 text-[var(--muted)]">{t('profileEmpty')}</p>
-          <div className="mt-6 border-t pt-4">
-            <p className="text-sm font-medium">{t('settingsLanguage')}</p>
-            <p className="mt-1 text-sm text-[var(--muted)]">
-              {t('settingsLanguageHint')}
-            </p>
-            <div
-              className={`mt-3 inline-block rounded-lg p-1 ${langFocus ? 'ring-2 ring-[var(--accent)]' : ''}`}
-            >
-              <LocaleSwitcher />
-            </div>
-            <button
-              type="button"
-              className="mt-3 block text-sm underline"
-              onClick={() => setLangFocus(true)}
-            >
-              {t('settingsLanguage')}
-            </button>
-          </div>
-          <div className="mt-8 border-t pt-4">
-            <HealthStatus />
-          </div>
-        </div>
+        ) : null}
       </section>
     );
   }
@@ -164,134 +114,134 @@ export function PersonalCenter() {
 
   return (
     <>
-      <section className="grid gap-8 py-12 md:grid-cols-[1.4fr_1fr]">
-        <div>
-          <p className="mb-3 text-sm tracking-[.25em] text-[var(--accent)] uppercase">
-            {tRoot('subtitle')}
-          </p>
-          <h1 className="max-w-xl text-5xl leading-tight">
+      <section className="mx-auto flex max-w-7xl flex-col gap-4 py-8">
+        <header>
+          <h1 className="la-account-title">{t('title')}</h1>
+          <p className="mt-2 text-sm text-[var(--slate)]">
             {displayName
               ? t('greetingNamed', { name: displayName })
               : t('greeting')}
-            <br />
-            {t('tagline')}
-          </h1>
-          <dl className="mt-8 grid max-w-md gap-3 text-sm">
-            <div className="flex justify-between gap-4 border-b border-black/8 py-2">
+          </p>
+        </header>
+
+        <section className="la-card-lg">
+          <h2>{t('accountSection')}</h2>
+          <dl className="mt-4 grid gap-3 text-sm">
+            <div className="flex justify-between gap-4 border-b border-[var(--bone)] py-2">
               <dt className="text-[var(--muted)]">{t('nickname')}</dt>
               <dd>{displayName ?? t('nicknameEmpty')}</dd>
             </div>
-            <div className="flex justify-between gap-4 border-b border-black/8 py-2">
+            <div className="flex justify-between gap-4 border-b border-[var(--bone)] py-2">
               <dt className="text-[var(--muted)]">{t('userId')}</dt>
               <dd className="font-mono text-xs">{me.user_id}</dd>
             </div>
-            <div className="flex justify-between gap-4 border-b border-black/8 py-2">
+            <div className="flex justify-between gap-4 border-b border-[var(--bone)] py-2">
               <dt className="text-[var(--muted)]">{t('role')}</dt>
               <dd>{roleLabel(profile.role)}</dd>
             </div>
           </dl>
-          <div className="mt-8 flex flex-wrap gap-3">
-            <Link
-              className="rounded-full bg-[var(--accent)] px-5 py-3 text-white"
-              href="/goals"
-            >
-              {t('viewGoals')}
-            </Link>
-            <Link
-              className="rounded-full border border-black/15 px-5 py-3"
-              href="/practices"
-            >
-              {t('viewPractices')}
-            </Link>
-            <button
-              type="button"
-              className="rounded-full border border-black/15 px-5 py-3 disabled:opacity-50"
-              onClick={onLogout}
-              disabled={actionBusy !== null}
-            >
-              {actionBusy === 'logout' ? t('loggingOut') : t('logout')}
-            </button>
-          </div>
-          {toast ? (
-            <p className="mt-6 text-sm text-[var(--muted)]" role="status">
-              {toast}
+          <button
+            type="button"
+            className="la-btn mt-6"
+            disabled={resetRequest.isPending}
+            onClick={() => {
+              setResetNotice(null);
+              resetRequest.mutate(undefined, {
+                onSuccess: () => setResetNotice(tAuth('resetSent')),
+                onError: () => setResetNotice(tAuth('resetSendFailed')),
+              });
+            }}
+          >
+            {resetRequest.isPending
+              ? tAuth('resetSending')
+              : tAuth('resetSend')}
+          </button>
+          {resetNotice ? (
+            <p className="mt-3 text-sm text-[var(--slate)]" role="status">
+              {resetNotice}
             </p>
           ) : null}
-        </div>
+        </section>
 
-        <div className="grid gap-5">
-          <div className="rounded-3xl bg-white p-7 shadow-sm">
-            <h2 className="text-xl">{t('profileSummary')}</h2>
-            {summary ? (
-              <p className="mt-3 leading-relaxed text-[var(--muted)]">
-                {summary}
-              </p>
-            ) : (
-              <p className="mt-3 text-[var(--muted)]">{t('profileEmpty')}</p>
-            )}
-            <p className="mt-2 text-xs text-[var(--muted)]">
-              {t('profileVersion', { version: profile.profile_version ?? 0 })}
+        <section className="la-card-lg">
+          <h2>{t('profileSummary')}</h2>
+          {summary ? (
+            <p className="mt-3 leading-relaxed text-[var(--muted)]">
+              {summary}
             </p>
-            <button
-              type="button"
-              className="mt-6 rounded-full border border-black/15 px-4 py-2"
-              onClick={() => setPanelOpen(true)}
-            >
-              {t('openProfile')}
-            </button>
-          </div>
+          ) : (
+            <p className="mt-3 text-[var(--muted)]">{t('profileEmpty')}</p>
+          )}
+          <p className="mt-2 text-xs text-[var(--muted)]">
+            {t('profileVersion', { version: profile.profile_version ?? 0 })}
+          </p>
+          <button
+            type="button"
+            className="la-btn-secondary mt-4"
+            onClick={() => setPanelOpen(true)}
+          >
+            {t('openProfile')}
+          </button>
+        </section>
 
-          <div className="rounded-3xl bg-white p-7 shadow-sm">
-            <h2 className="text-xl">{t('pointsTitle')}</h2>
-            <dl className="mt-4 grid grid-cols-2 gap-4">
-              <div>
-                <dt className="text-sm text-[var(--muted)]">
-                  {t('pointsEarned')}
-                </dt>
-                <dd className="mt-1 text-2xl">
-                  {points.earned}
-                  <span className="ml-1 text-sm text-[var(--muted)]">
-                    {t('pointsUnit')}
-                  </span>
-                </dd>
-              </div>
-              <div>
-                <dt className="text-sm text-[var(--muted)]">
-                  {t('pointsRemaining')}
-                </dt>
-                <dd className="mt-1 text-2xl">
-                  {points.remaining}
-                  <span className="ml-1 text-sm text-[var(--muted)]">
-                    {t('pointsUnit')}
-                  </span>
-                </dd>
-              </div>
-            </dl>
-            <button
-              type="button"
-              className="mt-6 rounded-full border border-black/15 px-4 py-2"
-              onClick={onRecharge}
-            >
-              {t('recharge')}
-            </button>
-          </div>
-
-          <div className="rounded-3xl bg-white p-7 shadow-sm">
-            <p className="text-sm font-medium">{t('settingsLanguage')}</p>
-            <p className="mt-1 text-sm text-[var(--muted)]">
-              {t('settingsLanguageHint')}
-            </p>
-            <div className="mt-3">
-              <LocaleSwitcher />
+        <section className="la-card-lg">
+          <h2>{t('pointsTitle')}</h2>
+          <dl className="mt-4 grid grid-cols-2 gap-4">
+            <div>
+              <dt className="text-sm text-[var(--muted)]">
+                {t('pointsEarned')}
+              </dt>
+              <dd className="mt-1 text-2xl">
+                {points.earned}
+                <span className="ml-1 text-sm text-[var(--muted)]">
+                  {t('pointsUnit')}
+                </span>
+              </dd>
             </div>
-          </div>
+            <div>
+              <dt className="text-sm text-[var(--muted)]">
+                {t('pointsRemaining')}
+              </dt>
+              <dd className="mt-1 text-2xl">
+                {points.remaining}
+                <span className="ml-1 text-sm text-[var(--muted)]">
+                  {t('pointsUnit')}
+                </span>
+              </dd>
+            </div>
+          </dl>
+          <button
+            type="button"
+            className="la-btn-secondary mt-4"
+            onClick={onRecharge}
+          >
+            {t('recharge')}
+          </button>
+        </section>
 
+        <section className="la-card-lg">
+          <h2>{t('settingsLanguage')}</h2>
+          <p className="mt-1 text-sm text-[var(--muted)]">
+            {t('settingsLanguageHint')}
+          </p>
+          <div className="mt-3">
+            <LocaleSwitcher />
+          </div>
+        </section>
+
+        <section className="la-card-lg">
           <BadgesPanel enabled={authenticated} />
+        </section>
 
-          <div className="rounded-3xl bg-white px-7 py-5 shadow-sm">
-            <HealthStatus />
-          </div>
-        </div>
+        <section className="la-card-lg">
+          <HealthStatus />
+        </section>
+
+        {toast ? (
+          <p className="text-sm text-[var(--muted)]" role="status">
+            {toast}
+          </p>
+        ) : null}
       </section>
 
       {panelOpen ? (

@@ -8,6 +8,7 @@ from __future__ import annotations
 import secrets
 from typing import Any
 
+from app.application.generation_gate import GenerationCancelled, raise_if_cancelled
 from app.application.model_call import call_json_role
 from app.core.auth import Principal
 from app.core.config import get_settings
@@ -38,6 +39,7 @@ PUT_PLAN_ROUTE = "PUT /goals/{goal_id}/plan"
 CONFIRM_ROUTE = "POST /goals/{goal_id}/plan/confirm"
 
 _LIVE_JOB = frozenset({"pending", "leased", "running"})
+_IN_FLIGHT: set[str] = set()
 
 
 def _not_found() -> AppError:
@@ -224,6 +226,7 @@ def ensure_pending_question(
         return goal
     locale_value = locale if locale in {"zh", "en"} else "zh"
     question = _fetch_question(session, locale=locale_value)
+    raise_if_cancelled()
     # The model call is slow. Finish may have moved the goal to generating
     # while this request still held the old diagnosing copy.
     fresh = store.get(goal.id)
@@ -299,29 +302,16 @@ def submit_answer(
         session["pending_question"] = None
         session["finished"] = True
         session["finish_reason"] = "cap"
-        goal.status = GoalStatus.generating
+        goal.status = GoalStatus.diagnosing
         stored = _save_session(goal, session, store)
-        _kick_generate(stored, purpose="initial")
         _remember(store, principal, key, ANSWER_ROUTE, stored.id, body_hash, 200)
         return diagnostic_view(stored), 200
 
-    # Count only after the next question is written.
-    trial = {
-        **session,
-        "turns": [*session["turns"], {"question": pending.get("question"), "answer": cleaned}],
-        "counted_answers": next_count,
-        "pending_question": None,
-    }
-    try:
-        question = _fetch_question(trial, locale=locale if locale in {"zh", "en"} else "zh")
-    except AppError:
-        raise
-    trial["pending_question"] = {
-        "question_id": f"fu_{secrets.token_hex(4)}",
-        "question": question,
-    }
-    trial["locale"] = locale if locale in {"zh", "en"} else session.get("locale") or "zh"
-    stored = _save_session(goal, trial, store)
+    session["turns"].append({"question": pending.get("question"), "answer": cleaned})
+    session["counted_answers"] = next_count
+    session["pending_question"] = None
+    session["locale"] = locale if locale in {"zh", "en"} else session.get("locale") or "zh"
+    stored = _save_session(goal, session, store)
     _remember(store, principal, key, ANSWER_ROUTE, stored.id, body_hash, 200)
     return diagnostic_view(stored), 200
 
@@ -348,9 +338,130 @@ def finish_diagnostic(
     session["pending_question"] = None
     goal.status = GoalStatus.generating
     stored = _save_session(goal, session, store)
-    _kick_generate(stored, purpose="initial")
-    _remember(store, principal, key, FINISH_ROUTE, stored.id, body_hash, 202)
     return stored, 202
+
+
+def run_finish_syllabus(
+    store: GoalStore,
+    principal: Principal,
+    goal: GoalEntity,
+    *,
+    idempotency_key: str,
+) -> GoalEntity:
+    """Finish diagnostic and generate on this request. Disconnect restores the prior goal."""
+    import copy
+
+    key = _require_key(idempotency_key)
+    body_hash = hash_request_body({"finish": True})
+    replay = _replay(store, principal, key, FINISH_ROUTE, goal.id, body_hash)
+    if replay is not None:
+        return replay
+    snap_status = goal.status
+    snap_plan = copy.deepcopy(goal.plan_json)
+    snap_diag = copy.deepcopy(goal.diagnostic_json)
+    try:
+        stored, _status = finish_diagnostic(
+            store, principal, goal, idempotency_key=idempotency_key
+        )
+        run_generate_for_goal(stored.id, purpose="initial")
+    except GenerationCancelled:
+        _restore_goal(store, goal.id, snap_status, snap_plan, snap_diag)
+        raise
+    fresh = store.get(goal.id)
+    if fresh is None or fresh.status != GoalStatus.awaiting_confirmation:
+        raise AppError(
+            code="PLAN_GENERATION_FAILED",
+            message="Syllabus generation failed",
+            status_code=502,
+        )
+    _remember(store, principal, key, FINISH_ROUTE, fresh.id, body_hash, 200)
+    return fresh
+
+
+def run_retry_syllabus(
+    store: GoalStore,
+    principal: Principal,
+    goal: GoalEntity,
+    *,
+    idempotency_key: str,
+) -> GoalEntity:
+    import copy
+
+    key = _require_key(idempotency_key)
+    body_hash = hash_request_body({"retry": True})
+    replay = _replay(store, principal, key, RETRY_ROUTE, goal.id, body_hash)
+    if replay is not None:
+        return replay
+    snap_status = goal.status
+    snap_plan = copy.deepcopy(goal.plan_json)
+    snap_diag = copy.deepcopy(goal.diagnostic_json)
+    try:
+        stored, _status = retry_plan(store, principal, goal, idempotency_key=idempotency_key)
+        run_generate_for_goal(stored.id, purpose="initial")
+    except GenerationCancelled:
+        _restore_goal(store, goal.id, snap_status, snap_plan, snap_diag)
+        raise
+    fresh = store.get(goal.id)
+    if fresh is None or fresh.status != GoalStatus.awaiting_confirmation:
+        raise AppError(
+            code="PLAN_GENERATION_FAILED",
+            message="Syllabus generation failed",
+            status_code=502,
+        )
+    _remember(store, principal, key, RETRY_ROUTE, fresh.id, body_hash, 200)
+    return fresh
+
+
+def run_abandon_syllabus(
+    store: GoalStore,
+    principal: Principal,
+    goal: GoalEntity,
+    *,
+    idempotency_key: str,
+) -> GoalEntity:
+    key = _require_key(idempotency_key)
+    body_hash = hash_request_body({"abandon": True})
+    replay = _replay(store, principal, key, ABANDON_ROUTE, goal.id, body_hash)
+    if replay is not None:
+        return replay
+    stored, _status = abandon_plan(store, principal, goal, idempotency_key=idempotency_key)
+    try:
+        run_generate_for_goal(stored.id, purpose="regenerate")
+    except GenerationCancelled:
+        current = store.get(stored.id)
+        if current is not None and current.status == GoalStatus.generating:
+            current.status = GoalStatus.generation_failed
+            doc = _plan_doc(current)
+            doc["phase"] = "abandoned"
+            doc["draft"] = None
+            current.plan_json = doc
+            store.put(current)
+        raise
+    fresh = store.get(goal.id)
+    if fresh is None or fresh.status != GoalStatus.awaiting_confirmation:
+        raise AppError(
+            code="PLAN_GENERATION_FAILED",
+            message="Syllabus generation failed",
+            status_code=502,
+        )
+    _remember(store, principal, key, ABANDON_ROUTE, fresh.id, body_hash, 200)
+    return fresh
+
+
+def _restore_goal(
+    store: GoalStore,
+    goal_id: str,
+    status: GoalStatus,
+    plan_json: dict[str, Any] | None,
+    diagnostic_json: dict[str, Any] | None,
+) -> None:
+    goal = store.get(goal_id)
+    if goal is None or goal.status == GoalStatus.awaiting_confirmation:
+        return
+    goal.status = status
+    goal.plan_json = plan_json
+    goal.diagnostic_json = diagnostic_json
+    store.put(goal)
 
 
 def _empty_plan() -> dict[str, Any]:
@@ -419,6 +530,8 @@ def plan_payload(goal: GoalEntity) -> dict[str, Any]:
 def _recover_lost_job(goal: GoalEntity) -> None:
     if goal.status != GoalStatus.generating:
         return
+    if goal.id in _IN_FLIGHT:
+        return
     jobs = [
         job
         for job in get_job_store().list_jobs()
@@ -437,31 +550,22 @@ def _recover_lost_job(goal: GoalEntity) -> None:
 
 
 def _kick_generate(goal: GoalEntity, *, purpose: str) -> None:
-    from app.core.goals import get_goal_store
-
-    store = get_goal_store()
-    # Reload in case caller holds a stale copy; status must already be generating.
-    current = store.get(goal.id) or goal
-    if current.status != GoalStatus.generating:
-        current.status = GoalStatus.generating
-        store.put(current)
-    get_job_store().enqueue_typed(
-        job_type=JOB_TYPE_PLAN_GENERATE,
-        payload={
-            "goal_id": current.id,
-            "owner_user_id": current.owner_user_id,
-            "purpose": purpose,
-        },
-    )
-    settings = get_settings()
-    if settings.plan_generate_inline:
-        from app.workers.handlers.plan_generate import drain_plan_jobs
-
-        drain_plan_jobs(max_jobs=4)
+    """Request-bound generation. Detached workers must not write the draft later."""
+    _ = goal
+    run_generate_for_goal(goal.id, purpose=purpose)
 
 
 def run_generate_for_goal(goal_id: str, *, purpose: str) -> None:
-    """Worker body. Failure leaves generation_failed and does not restore old drafts."""
+    """Generate on the current request. Failure does not restore an abandoned draft."""
+
+    _IN_FLIGHT.add(goal_id)
+    try:
+        _run_generate_for_goal(goal_id, purpose=purpose)
+    finally:
+        _IN_FLIGHT.discard(goal_id)
+
+
+def _run_generate_for_goal(goal_id: str, *, purpose: str) -> None:
     from app.core.goals import get_goal_store
 
     store = get_goal_store()
@@ -490,6 +594,8 @@ def run_generate_for_goal(goal_id: str, *, purpose: str) -> None:
             timeout_ms=90_000,
             max_output_tokens=8192,
         )
+    except GenerationCancelled:
+        raise
     except AppError:
         doc = _plan_doc(goal)
         doc["phase"] = "failed"
@@ -499,6 +605,7 @@ def run_generate_for_goal(goal_id: str, *, purpose: str) -> None:
         goal.updated_at = utc_now()
         store.put(goal)
         return
+    raise_if_cancelled()
     previous_rounds = int(_plan_doc(goal).get("optimize_rounds") or 0)
     goal.plan_json = {
         "flow": "mvp54",
@@ -538,8 +645,6 @@ def retry_plan(
     goal.plan_json = doc
     goal.status = GoalStatus.generating
     stored = store.put(goal)
-    _kick_generate(stored, purpose="initial")
-    _remember(store, principal, key, RETRY_ROUTE, stored.id, body_hash, 202)
     return stored, 202
 
 
@@ -614,6 +719,7 @@ def refine_plan(
     except AppError as exc:
         raise _map_model_error(exc) from exc
     if parsed.get("updated") and isinstance(parsed.get("draft"), dict):
+        raise_if_cancelled()
         doc["draft"] = parsed["draft"]
         doc["optimize_rounds"] = rounds + 1
         doc["plan_version"] = int(doc.get("plan_version") or 1) + 1
@@ -621,6 +727,7 @@ def refine_plan(
         stored = store.put(goal)
     else:
         stored = goal
+    raise_if_cancelled()
     _remember(store, principal, key, REFINE_ROUTE, stored.id, body_hash, 200)
     payload = plan_payload(stored)
     payload["assistant_message"] = parsed.get("assistant_message") or ""
@@ -659,8 +766,6 @@ def abandon_plan(
     }
     goal.status = GoalStatus.generating
     stored = store.put(goal)
-    _kick_generate(stored, purpose="regenerate")
-    _remember(store, principal, key, ABANDON_ROUTE, stored.id, body_hash, 202)
     return stored, 202
 
 

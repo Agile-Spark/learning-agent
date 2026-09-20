@@ -51,7 +51,7 @@ export function TeacherPanel({
 
   return (
     <aside
-      className="flex flex-col gap-4 rounded-3xl bg-white p-6 shadow-sm"
+      className="la-card-lg flex flex-col gap-4"
       aria-label={t('teacherRegion')}
     >
       <div className="flex items-center gap-4">

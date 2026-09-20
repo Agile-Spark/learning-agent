@@ -50,6 +50,8 @@ class MeResponse(BaseModel):
         description="MVP: workspace_id equals owner_user_id.",
         examples=["usr_01hxyz"],
     )
+    setup_complete: bool = False
+    tech_directions: list[str] = Field(default_factory=list)
 
 
 class ProfileRolePreset(StrEnum):

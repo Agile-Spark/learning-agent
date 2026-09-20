@@ -10,6 +10,7 @@ import {
   followupQuestionText,
   planRefineResponseSchema,
   syllabusIsComplete,
+  visibleDiagnosticQuestion,
 } from '@/lib/schemas/goals';
 import { isPracticeSystemFault } from '@/lib/schemas/practices';
 
@@ -92,6 +93,33 @@ describe('课纲确认相位', () => {
     });
     expect(parsed.current_question?.question).toBe('你做过检索吗？');
     expect(parsed.current_question?.question_id).toBe('fu_1');
+  });
+
+  it('作答结果没有下一题时，改用追问快照里的新题', () => {
+    const answered = {
+      goal_id: 'goal_1',
+      goal_status: 'diagnosing' as const,
+      question_id: 'fu_1',
+      answered_count: 2,
+      counted: undefined,
+      current_question: null,
+      next_question: null,
+      request_id: 'req_1',
+    };
+    const previous = { question_id: 'fu_1', question: '你做过检索吗？' };
+    const next = { question_id: 'fu_2', question: '检索结果怎么拼进提示词？' };
+    expect(
+      visibleDiagnosticQuestion({
+        sessionQuestion: previous,
+        answer: answered,
+      })
+    ).toBeNull();
+    expect(
+      visibleDiagnosticQuestion({
+        sessionQuestion: next,
+        answer: answered,
+      })?.question
+    ).toBe('检索结果怎么拼进提示词？');
   });
 });
 

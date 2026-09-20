@@ -94,7 +94,7 @@ export function GoalsListPage() {
         <p className="mt-4 max-w-lg text-[var(--muted)]">
           {tGate('goalsBody')}
         </p>
-        <AuthGateActions returnPath={pathname} showHomeLink className="mt-8" />
+        <AuthGateActions returnPath={pathname} className="mt-8" />
         {toast ? (
           <p className="mt-6 text-sm text-[var(--muted)]" role="status">
             {toast}
@@ -134,71 +134,63 @@ export function GoalsListPage() {
   const items = goalsQuery.data?.items ?? [];
 
   return (
-    <section className="py-12">
-      <h1 className="text-4xl">{t('title')}</h1>
-      <p className="mt-3 text-[var(--muted)]">{t('subtitle')}</p>
-
+    <section className="mx-auto max-w-7xl py-8">
       <form
-        className="mt-10 rounded-3xl bg-white p-6 shadow-sm"
         onSubmit={(e) => {
           e.preventDefault();
           onCreate();
         }}
       >
-        <label htmlFor="goal-raw-text" className="block text-sm font-medium">
+        <p className="text-sm text-[var(--slate)]">{t('chatLead')}</p>
+        <label htmlFor="goal-raw-text" className="sr-only">
           {t('createLabel')}
         </label>
-        <textarea
-          id="goal-raw-text"
-          className="mt-3 w-full rounded-2xl border border-black/10 bg-[var(--background)] px-4 py-3 outline-none focus:border-[var(--accent)]"
-          rows={3}
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          placeholder={t('createPlaceholder')}
-          maxLength={4000}
-          disabled={createMutation.isPending}
-        />
-        <button
-          type="submit"
-          className="mt-4 rounded-full bg-[var(--accent)] px-5 py-3 text-white disabled:opacity-50"
-          disabled={createMutation.isPending}
-        >
-          {createMutation.isPending ? t('creating') : t('createSubmit')}
-        </button>
+        <div className="la-composer">
+          <textarea
+            id="goal-raw-text"
+            className="max-h-40 min-h-32 flex-1 resize-none px-2 py-2"
+            rows={2}
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            placeholder={t('createPlaceholder')}
+            maxLength={4000}
+            disabled={createMutation.isPending}
+          />
+          <button
+            type="submit"
+            className="la-btn"
+            disabled={createMutation.isPending}
+          >
+            {createMutation.isPending ? t('creating') : t('chatSend')}
+          </button>
+        </div>
       </form>
 
+      {toast ? (
+        <p className="mt-3 text-sm text-[var(--muted)]" role="status">
+          {toast}
+        </p>
+      ) : null}
+
       {items.length === 0 ? (
-        <div className="mt-10 rounded-3xl border border-dashed p-12 text-center">
-          <p className="text-[var(--muted)]">{t('empty')}</p>
-          <p className="mt-2 text-sm text-[var(--muted)]">{t('emptyHint')}</p>
-        </div>
+        <p className="mt-8 text-sm text-[var(--slate)]">{t('empty')}</p>
       ) : (
-        <ul className="mt-10 grid gap-4" aria-label={t('title')}>
+        <ul className="mt-8" aria-label={t('historyLabel')}>
           {items.map((goal) => (
-            <li key={goal.id}>
+            <li key={goal.id} className="border-b border-[var(--bone)]">
               <Link
                 href={`/goals/${goal.id}`}
-                className="block rounded-3xl bg-white p-6 shadow-sm transition hover:ring-1 hover:ring-[var(--accent)]/30"
+                className="flex items-center justify-between gap-4 py-3 text-sm"
               >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <p className="line-clamp-2 text-lg leading-snug">
-                    {goal.raw_text}
-                  </p>
-                  <span className="shrink-0 rounded-full bg-[var(--background)] px-3 py-1 text-sm text-[var(--muted)]">
-                    {statusLabel(goal.status)}
-                  </span>
-                </div>
+                <span className="truncate">{goal.raw_text}</span>
+                <span className="shrink-0 text-xs text-[var(--slate)]">
+                  {statusLabel(goal.status)}
+                </span>
               </Link>
             </li>
           ))}
         </ul>
       )}
-
-      {toast ? (
-        <p className="mt-6 text-sm text-[var(--muted)]" role="status">
-          {toast}
-        </p>
-      ) : null}
     </section>
   );
 }

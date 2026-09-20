@@ -5,7 +5,9 @@ from __future__ import annotations
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Header, Request, Response
+from fastapi.responses import StreamingResponse
 
+from app.api.stream_turn import SSE_HEADERS, iter_generation_sse
 from app.api.v1.schemas import (
     ClassroomThreadResponse,
     DiagnosticAnswerRequest,
@@ -39,9 +41,16 @@ from app.application.goal_service import (
     plan_preview_to_response,
     plan_revise_to_response,
 )
+from app.application.mvp54_goal import (
+    ensure_pending_question,
+    run_abandon_syllabus,
+    run_finish_syllabus,
+    run_retry_syllabus,
+)
 from app.core.auth import Principal, require_user
 from app.core.classroom import get_thread_store
 from app.core.errors import OPENAPI_ERROR_RESPONSES, ErrorResponse, get_request_id
+from app.core.goals import get_goal_store
 from app.domain.classroom.path_progress import project_path_index_v1
 
 router = APIRouter(tags=["goals"])
@@ -223,6 +232,36 @@ def get_diagnostic(
 
 
 @router.post(
+    "/goals/{goal_id}/diagnostic/followups",
+    responses=GOAL_ERROR_RESPONSES,
+    summary="Stream the next diagnostic question",
+    description=(
+        "Reads no model on GET. This POST streams the question stem and "
+        "saves it only if the client stays connected."
+    ),
+)
+def post_diagnostic_followup(
+    goal_id: str,
+    request: Request,
+    principal: Principal = Depends(require_user),
+    service: GoalService = Depends(get_goal_service),
+) -> StreamingResponse:
+    goal = service.get_goal(principal, goal_id)
+
+    def work() -> dict[str, Any]:
+        stored = ensure_pending_question(goal, get_goal_store(), locale="zh")
+        view = service.get_or_start_diagnostic(principal, stored.id)
+        payload = diagnostic_session_to_response(view, request_id=get_request_id(request))
+        return DiagnosticSessionResponse.model_validate(payload).model_dump(mode="json")
+
+    return StreamingResponse(
+        iter_generation_sse(work, lambda payload: payload),
+        media_type="text/event-stream",
+        headers=SSE_HEADERS,
+    )
+
+
+@router.post(
     "/goals/{goal_id}/diagnostic/answers",
     response_model=DiagnosticAnswerResponse,
     responses=GOAL_ERROR_RESPONSES,
@@ -265,23 +304,31 @@ def submit_diagnostic_answer(
 
 @router.post(
     "/goals/{goal_id}/diagnostic/finish",
-    response_model=GoalResponse,
-    status_code=202,
     responses=GOAL_ERROR_RESPONSES,
-    summary="Finish diagnostic and generate a syllabus",
+    summary="Finish diagnostic and stream a syllabus",
 )
 def finish_diagnostic(
     goal_id: str,
-    response: Response,
     idempotency_key: IdempotencyKeyHeader,
     principal: Principal = Depends(require_user),
     service: GoalService = Depends(get_goal_service),
-) -> GoalResponse:
-    goal, status = service.finish_diagnostic(
-        principal, goal_id, idempotency_key=idempotency_key
+) -> StreamingResponse:
+    goal = service.get_goal(principal, goal_id)
+
+    def work() -> dict[str, Any]:
+        entity = run_finish_syllabus(
+            get_goal_store(),
+            principal,
+            goal,
+            idempotency_key=idempotency_key,
+        )
+        return _to_goal_response(entity).model_dump(mode="json")
+
+    return StreamingResponse(
+        iter_generation_sse(work, lambda payload: payload),
+        media_type="text/event-stream",
+        headers=SSE_HEADERS,
     )
-    response.status_code = status
-    return _to_goal_response(goal)
 
 
 @router.get(
@@ -331,9 +378,8 @@ def put_plan(
 
 @router.post(
     "/goals/{goal_id}/plan/refine",
-    response_model=PlanPreviewResponse,
     responses=GOAL_ERROR_RESPONSES,
-    summary="Optimize the same draft (method C)",
+    summary="Stream a natural-language syllabus optimization",
 )
 def refine_plan(
     goal_id: str,
@@ -342,58 +388,81 @@ def refine_plan(
     idempotency_key: IdempotencyKeyHeader,
     principal: Principal = Depends(require_user),
     service: GoalService = Depends(get_goal_service),
-) -> PlanPreviewResponse:
-    view, _status = service.refine_plan(
-        principal,
-        goal_id,
-        message=body.message,
-        locale=body.locale,
-        idempotency_key=idempotency_key,
+) -> StreamingResponse:
+    def work() -> dict[str, Any]:
+        view, _status = service.refine_plan(
+            principal,
+            goal_id,
+            message=body.message,
+            locale=body.locale,
+            idempotency_key=idempotency_key,
+        )
+        payload = plan_preview_to_response(view, request_id=get_request_id(request))
+        return PlanPreviewResponse.model_validate(payload).model_dump(mode="json")
+
+    return StreamingResponse(
+        iter_generation_sse(work, lambda payload: payload),
+        media_type="text/event-stream",
+        headers=SSE_HEADERS,
     )
-    payload = plan_preview_to_response(view, request_id=get_request_id(request))
-    return PlanPreviewResponse.model_validate(payload)
 
 
 @router.post(
     "/goals/{goal_id}/plan/abandon",
-    response_model=GoalResponse,
-    status_code=202,
     responses=GOAL_ERROR_RESPONSES,
-    summary="Invalidate the draft and regenerate from the same diagnosis",
+    summary="Abandon the draft and stream a new syllabus",
 )
 def abandon_plan(
     goal_id: str,
-    response: Response,
     idempotency_key: IdempotencyKeyHeader,
     principal: Principal = Depends(require_user),
     service: GoalService = Depends(get_goal_service),
-) -> GoalResponse:
-    goal, status = service.abandon_plan(
-        principal, goal_id, idempotency_key=idempotency_key
+) -> StreamingResponse:
+    goal = service.get_goal(principal, goal_id)
+
+    def work() -> dict[str, Any]:
+        entity = run_abandon_syllabus(
+            get_goal_store(),
+            principal,
+            goal,
+            idempotency_key=idempotency_key,
+        )
+        return _to_goal_response(entity).model_dump(mode="json")
+
+    return StreamingResponse(
+        iter_generation_sse(work, lambda payload: payload),
+        media_type="text/event-stream",
+        headers=SSE_HEADERS,
     )
-    response.status_code = status
-    return _to_goal_response(goal)
 
 
 @router.post(
     "/goals/{goal_id}/plan/retry",
-    response_model=GoalResponse,
-    status_code=202,
     responses=GOAL_ERROR_RESPONSES,
-    summary="Retry syllabus generation after failure",
+    summary="Retry syllabus generation as a stream",
 )
 def retry_plan(
     goal_id: str,
-    response: Response,
     idempotency_key: IdempotencyKeyHeader,
     principal: Principal = Depends(require_user),
     service: GoalService = Depends(get_goal_service),
-) -> GoalResponse:
-    goal, status = service.retry_plan(
-        principal, goal_id, idempotency_key=idempotency_key
+) -> StreamingResponse:
+    goal = service.get_goal(principal, goal_id)
+
+    def work() -> dict[str, Any]:
+        entity = run_retry_syllabus(
+            get_goal_store(),
+            principal,
+            goal,
+            idempotency_key=idempotency_key,
+        )
+        return _to_goal_response(entity).model_dump(mode="json")
+
+    return StreamingResponse(
+        iter_generation_sse(work, lambda payload: payload),
+        media_type="text/event-stream",
+        headers=SSE_HEADERS,
     )
-    response.status_code = status
-    return _to_goal_response(goal)
 
 
 @router.post(

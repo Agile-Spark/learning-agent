@@ -78,6 +78,22 @@ class Settings(BaseSettings):
     # Password policy (镇岳 MUST).
     auth_password_min_length: int = Field(default=8, ge=8, le=128)
     auth_password_max_length: int = Field(default=128, ge=8, le=128)
+    # Login still accepts legacy hashes up to auth_password_max_length.
+    # Setup and reset use the product 8–16 rule in password_policy.py.
+
+    # --- Mail (MVP-5.5). Secrets stay in the uncommitted root .env. ---
+    # capture is for CI only. Local acceptance uses smtp.
+    mail_transport: str | None = None
+    smtp_host: str | None = None
+    smtp_port: int = Field(default=587, ge=1, le=65535)
+    smtp_username: str | None = None
+    smtp_password: str | None = None
+    smtp_from: str | None = None
+    smtp_starttls: bool = True
+    # Implicit TLS (port 465). Do not also use STARTTLS.
+    smtp_ssl: bool = False
+    # Browser origin for reset links (Next), not the API port.
+    public_app_origin: str = "http://127.0.0.1:3000"
 
     # --- Model / LLM gateway (MVP-5.1 T-AI-1) ---
     # None → local/development → live; APP_ENV=test → fake. Never silent Fake under live.

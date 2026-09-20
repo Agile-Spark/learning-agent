@@ -17,7 +17,7 @@ export function LearningProgressCard({ progress }: Props) {
 
   return (
     <section
-      className="rounded-3xl bg-white p-6 shadow-sm"
+      className="mt-8 border-t border-[var(--bone)] pt-6"
       aria-labelledby="learning-progress-heading"
     >
       <h2 id="learning-progress-heading" className="text-base font-medium">

@@ -2,14 +2,16 @@
 
 | 项目 | 内容 |
 | --- | --- |
-| 现行收口版本 | **MVP-5.4**（本地验证补齐收口；**不**对外公开灰度；**不**宣称工程 `ready_to_ship` 或沙箱已安全） |
-| 进行中 initiative | **无** |
+| 现行收口版本 | **MVP-5.5**（本地验证收口；**不**对外公开灰度；**不**宣称工程 `ready_to_ship` 或生产身份） |
+| 进行中 initiative | **MVP-5.6**（`draft`，需求收集中，版本号待确认） |
+| 交付结论（5.5） | [DELIVERY](../../releases/MVP-5.5/DELIVERY.md) |
 | 交付结论（5.4） | [DELIVERY](../../releases/MVP-5.4/DELIVERY.md) |
 | 交付结论（5.3） | [DELIVERY](../../releases/MVP-5.3/DELIVERY.md) |
 | 交付结论（5.2） | [DELIVERY](../../releases/MVP-5.2/DELIVERY.md) |
 | 交付结论（5.1） | [DELIVERY](../../releases/MVP-5.1/DELIVERY.md) |
 | 交付结论（5.0） | [DELIVERY](../../releases/MVP-5.0/DELIVERY.md) |
 | 权威过程表（5.0） | [05 全量（冻结）](../../releases/MVP-5.0/specs/05-ADR任务拆分风险与验收.md) |
+| 5.5 过程规格 | [releases/MVP-5.5/specs](../../releases/MVP-5.5/specs/) |
 | 5.4 过程规格 | [releases/MVP-5.4/specs](../../releases/MVP-5.4/specs/) |
 | 5.3 过程规格 | [releases/MVP-5.3/specs](../../releases/MVP-5.3/specs/) |
 | 5.2 过程规格 | [releases/MVP-5.2/specs](../../releases/MVP-5.2/specs/) |
@@ -28,7 +30,7 @@
 | 语音课堂回合 | P0 不做 |
 | 已会节点自动跳过 | OFF |
 | 积分支付/兑换/改路径 | 纯展示 |
-| 生产 IdP / OAuth / OTP | 邮箱密码本地狗粮 ≠ 生产就绪 |
+| 生产 IdP / OAuth / OTP | 邮箱密码本地狗粮 ≠ 生产就绪。MVP-5.5 本地登录决议见 [北辰-MVP-5.5-产品决议](../product/北辰-MVP-5.5-产品决议.md)，**不等于**生产身份，本行不关 |
 | 多设备课堂同步 | 5.2 H3-c 明确不做 |
 | 掌握度条 / Me 进度模块 / 跨目标仪表盘 | 5.2 N-04 明确不做 |
 
