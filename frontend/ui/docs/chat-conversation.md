@@ -25,10 +25,11 @@
 
 ## 关键 API
 
-| Prop      | 说明                                      |
-| --------- | ----------------------------------------- |
-| `initial` | 首次滚动：`instant` \| `smooth`           |
-| `resize`  | 内容高度变化时滚动：`instant` \| `smooth` |
+| Prop               | 说明                                      |
+| ------------------ | ----------------------------------------- |
+| `initial`          | 首次滚动：`instant` \| `smooth`           |
+| `resize`           | 内容高度变化时滚动：`instant` \| `smooth` |
+| `stickToBottomKey` | 值变化时强制滚到最新消息                  |
 
 子件：`Content`、`ScrollAnchor`、`ScrollButton`。
 

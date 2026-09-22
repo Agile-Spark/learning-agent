@@ -10,6 +10,7 @@ import {
 import { requestClassroomHelp, submitClassroomTurn } from '@/lib/api/classroom';
 import {
   abandonPlan,
+  clarifyGoal,
   confirmPlan,
   createGoal,
   finishDiagnostic,
@@ -61,6 +62,7 @@ import {
 import type { ClassroomTurnRequest } from '@/lib/schemas/classroom';
 import type {
   DiagnosticAnswerRequest,
+  GoalClarifyRequest,
   GoalCreateRequest,
   PlanConfirmRequest,
   PlanRefineRequest,
@@ -332,6 +334,24 @@ export function useCreateGoalMutation() {
     onSuccess: async (goal) => {
       emitRuntimeAction('goal-create');
       queryClient.setQueryData(queryKeys.goal(goal.id), goal);
+      await queryClient.invalidateQueries({ queryKey: queryKeys.goals });
+    },
+  });
+}
+
+export function useClarifyGoalMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      goalId,
+      body,
+    }: {
+      goalId: string;
+      body: GoalClarifyRequest;
+    }) => clarifyGoal(goalId, body),
+    onSuccess: async (res, variables) => {
+      emitRuntimeAction('goal-clarify');
+      queryClient.setQueryData(queryKeys.goal(variables.goalId), res.goal);
       await queryClient.invalidateQueries({ queryKey: queryKeys.goals });
     },
   });

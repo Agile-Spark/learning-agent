@@ -25,6 +25,8 @@ export interface ChatConversationRootProps extends Omit<
   children: ReactNode;
   initial?: 'instant' | 'smooth';
   resize?: 'instant' | 'smooth';
+  /** When this value changes, force-scroll to the latest message. */
+  stickToBottomKey?: number | string;
 }
 
 export interface ChatConversationContentProps extends ComponentPropsWithRef<'div'> {
@@ -90,6 +92,7 @@ const ChatConversationRoot = ({
   onScroll,
   ref,
   resize = 'smooth',
+  stickToBottomKey,
   ...props
 }: ChatConversationRootProps) => {
   const slots = useMemo(() => chatConversationVariants(), []);
@@ -99,6 +102,7 @@ const ChatConversationRoot = ({
   const stickyFollowRef = useRef(true);
   const isProgrammaticScrollRef = useRef(false);
   const lastScrollTopRef = useRef(0);
+  const stickKeyRef = useRef<number | string | undefined>(undefined);
   const mergedRef = useMemo(() => mergeRefs(ref ?? null, scrollRef), [ref]);
 
   const [scrollState, setScrollState] =
@@ -161,6 +165,14 @@ const ChatConversationRoot = ({
     measureScrollState({ preserveAtBottom: true });
     scrollToBottom(initial, true);
   }, [initial, measureScrollState, scrollToBottom]);
+
+  useLayoutEffect(() => {
+    if (stickToBottomKey === undefined) return;
+    if (stickKeyRef.current === stickToBottomKey) return;
+    stickKeyRef.current = stickToBottomKey;
+    stickyFollowRef.current = true;
+    scrollToBottom(resize, true);
+  }, [resize, scrollToBottom, stickToBottomKey]);
 
   useEffect(() => {
     const el = scrollRef.current;
@@ -313,16 +325,32 @@ const ChatConversationContent = ({
   }, [isAtBottom, measureScrollState, resize, scrollToBottom]);
 
   useEffect(() => {
-    if (!isAtBottom) return;
     const el = innerRef.current;
     if (!el || typeof ResizeObserver === 'undefined') return;
     const observer = new ResizeObserver(() => {
       measureScrollState?.({ preserveAtBottom: true });
+      // Respects stickyFollowRef; no-op if the user scrolled away.
       scrollToBottom?.(resize);
     });
     observer.observe(el);
     return () => observer.disconnect();
-  }, [isAtBottom, measureScrollState, resize, scrollToBottom]);
+  }, [measureScrollState, resize, scrollToBottom]);
+
+  useEffect(() => {
+    const el = innerRef.current;
+    if (!el || typeof MutationObserver === 'undefined') return;
+    const observer = new MutationObserver(() => {
+      measureScrollState?.({ preserveAtBottom: true });
+      // Do not close over React isAtBottom — stickyFollowRef is the source of truth.
+      scrollToBottom?.(resize);
+    });
+    observer.observe(el, {
+      characterData: true,
+      childList: true,
+      subtree: true,
+    });
+    return () => observer.disconnect();
+  }, [measureScrollState, resize, scrollToBottom]);
 
   return (
     <div

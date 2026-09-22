@@ -3,7 +3,7 @@
 import { useCallback, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { AuthGateActions } from '@/components/auth/auth-gate-actions';
-import { Link, usePathname, useRouter } from '@/i18n/navigation';
+import { Link, usePathname } from '@/i18n/navigation';
 import { useApiErrorMessage } from '@/lib/api/use-api-error-message';
 import {
   useCreateGoalMutation,
@@ -17,7 +17,6 @@ export function GoalsListPage() {
   const t = useTranslations('goals');
   const tGate = useTranslations('gate');
   const apiErrorMessage = useApiErrorMessage();
-  const router = useRouter();
   const pathname = usePathname();
   const [draft, setDraft] = useState('');
   const [toast, setToast] = useState<string | null>(null);
@@ -51,7 +50,7 @@ export function GoalsListPage() {
       {
         onSuccess: (goal) => {
           setDraft('');
-          router.push(`/goals/${goal.id}`);
+          showToast(t('dashboard.createdAck', { text: goal.raw_text }));
         },
         onError: (err) => {
           showToast(apiErrorMessage(err));

@@ -45,8 +45,8 @@ export function Shell({ children }: { children: React.ReactNode }) {
   }, [pathname, router, setupIncomplete]);
 
   return (
-    <div className="min-h-screen bg-white">
-      <header className="mx-auto flex max-w-8xl flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-6">
+    <div className="flex h-dvh flex-col overflow-hidden bg-white">
+      <header className="mx-auto flex w-full max-w-8xl shrink-0 flex-wrap items-center justify-between gap-3 border-b border-gray-200 px-4 py-4 sm:px-6">
         <Link href={setupIncomplete ? '/setup' : '/'} className="la-brand">
           <img src="/logo.png" alt="" width={32} height={32} />
           <span>{t('brand')}</span>
@@ -108,7 +108,13 @@ export function Shell({ children }: { children: React.ReactNode }) {
           )}
         </nav>
       </header>
-      <main className="mx-auto max-w-7xl px-4 pb-16 sm:px-6">
+      <main
+        className={
+          pathname === '/goals'
+            ? 'mx-auto flex min-h-0 w-full max-w-7xl flex-1 flex-col overflow-hidden px-4 pb-0 sm:px-6'
+            : 'mx-auto min-h-0 w-full max-w-7xl flex-1 overflow-y-auto px-4 pb-16 sm:px-6'
+        }
+      >
         {/* Pages are passed in as children and take no props, so a Shell
             update does not re-render them. After logout the header can show
             登录 while a page still paints the previous goal list. Remount when

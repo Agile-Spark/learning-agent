@@ -101,6 +101,8 @@ describe('课纲确认相位', () => {
       goal_status: 'diagnosing' as const,
       question_id: 'fu_1',
       answered_count: 2,
+      required_question_count: undefined,
+      session_status: undefined,
       counted: undefined,
       current_question: null,
       next_question: null,

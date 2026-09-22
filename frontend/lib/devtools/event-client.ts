@@ -20,6 +20,7 @@ export type LearningAgentEventMap = {
       | 'profile-regenerate'
       | 'profile-confirm'
       | 'goal-create'
+      | 'goal-clarify'
       | 'goal-diagnostic-answer'
       | 'goal-diagnostic-finish'
       | 'goal-plan-confirm'

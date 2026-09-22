@@ -90,6 +90,8 @@ export const diagnosticSessionResponseSchema = z
     goal_id: z.string(),
     goal_status: goalStatusSchema,
     answered_count: z.number().int().nonnegative(),
+    required_question_count: z.number().int().positive().optional(),
+    session_status: z.enum(['in_progress', 'completed']).optional(),
     followup_limit: z.number().int().nonnegative().optional(),
     answer_limit: z.number().int().positive().optional(),
     current_question: diagnosticQuestionSchema.nullable().optional(),
@@ -101,8 +103,10 @@ export const diagnosticSessionResponseSchema = z
     goal_id: value.goal_id,
     goal_status: value.goal_status,
     answered_count: value.answered_count,
+    required_question_count: value.required_question_count,
+    session_status: value.session_status,
     followup_limit: value.followup_limit,
-    answer_limit: value.answer_limit,
+    answer_limit: value.answer_limit ?? value.required_question_count,
     current_question: value.current_question ?? value.current_item ?? null,
     request_id: value.request_id,
   }));
@@ -131,6 +135,8 @@ export const diagnosticAnswerResponseSchema = z
     goal_status: goalStatusSchema,
     question_id: z.string().optional(),
     answered_count: z.number().int().nonnegative(),
+    required_question_count: z.number().int().positive().optional(),
+    session_status: z.enum(['in_progress', 'completed']).optional(),
     counted: z.boolean().optional(),
     current_question: diagnosticQuestionSchema.nullable().optional(),
     next_question: diagnosticQuestionSchema.nullable().optional(),
@@ -143,6 +149,8 @@ export const diagnosticAnswerResponseSchema = z
     goal_status: value.goal_status,
     question_id: value.question_id,
     answered_count: value.answered_count,
+    required_question_count: value.required_question_count,
+    session_status: value.session_status,
     counted: value.counted,
     current_question:
       value.current_question ?? value.next_question ?? value.next_item ?? null,
@@ -213,6 +221,23 @@ export const diagnosticFinishResponseSchema = z.union([
 export type DiagnosticFinishResponse = z.infer<
   typeof diagnosticFinishResponseSchema
 >;
+
+/** Diagnostic intake is at the answer cap (or marked completed). */
+export function diagnosticQuotaReached(input: {
+  answered_count: number;
+  required_question_count?: number | null;
+  session_status?: 'in_progress' | 'completed' | null;
+  current_question?: DiagnosticQuestion | null;
+}): boolean {
+  if (input.session_status === 'completed') {
+    return true;
+  }
+  const required = input.required_question_count;
+  if (typeof required === 'number' && required > 0) {
+    return input.answered_count >= required;
+  }
+  return false;
+}
 
 export const syllabusNodeSchema = z.object({
   node_id: z.string().min(1).max(32),
