@@ -1,0 +1,69 @@
+@keyframes text-shimmer {
+  0% {
+    translate: -100%;
+  }
+  to {
+    translate: 100%;
+  }
+}
+
+.text-shimmer {
+  --spread: 4ch;
+  width: fit-content;
+  display: inline-block;
+  position: relative;
+}
+
+.text-shimmer__text {
+  display: inherit;
+  align-items: inherit;
+  gap: inherit;
+  color: oklch(from currentColor l c h / calc(alpha * 0.45));
+}
+
+.text-shimmer__highlight {
+  pointer-events: none;
+  inset: calc(var(--spacing, 0.25rem) * 0);
+  display: inherit;
+  align-items: inherit;
+  gap: inherit;
+  contain: strict;
+  -webkit-text-fill-color: transparent;
+  position: absolute;
+  overflow: clip;
+}
+
+@supports ((-webkit-mask-clip: text)) {
+  .text-shimmer__highlight {
+    -webkit-mask-image: linear-gradient(#fff, #fff);
+    mask-image: linear-gradient(#fff, #fff);
+    -webkit-mask-clip: text;
+  }
+}
+
+@supports ((-webkit-mask-image: -moz-element(#text)) or (mask-image: -moz-element(#text))) {
+  .text-shimmer__highlight {
+    -webkit-mask-image: var(--_firefox-mask);
+    -webkit-mask-image: var(--_firefox-mask);
+    mask-image: var(--_firefox-mask);
+  }
+}
+
+.text-shimmer__highlight:after {
+  pointer-events: none;
+  inset: calc(var(--spacing, 0.25rem) * 0);
+  content: "";
+  background: linear-gradient(90deg, transparent calc(50% - var(--spread)), currentColor 50%, transparent calc(50% + var(--spread)));
+  will-change: transform;
+  animation: 2.5s infinite text-shimmer;
+  position: absolute;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .text-shimmer__highlight {
+    display: none;
+  }
+  .text-shimmer__text {
+    color: currentColor;
+  }
+}

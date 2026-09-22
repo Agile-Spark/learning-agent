@@ -8,7 +8,7 @@ export default defineConfig(
       extends: [eslintPluginBetterTailwindcss.configs.correctness],
       settings: {
         'better-tailwindcss': {
-          entryPoint: './app/globals.css',
+          entryPoint: './themes/globals.css',
         },
       },
     },
@@ -35,6 +35,13 @@ export default defineConfig(
             patterns: ['@hyperse-portal/*/*'],
           },
         ],
+      },
+    },
+    {
+      files: ['ui/**/*.styles.ts'],
+      rules: {
+        // These files name BEM classes from themes/chat, not Tailwind utilities.
+        'better-tailwindcss/no-unknown-classes': 'off',
       },
     },
   ],

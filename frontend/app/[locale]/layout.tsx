@@ -3,7 +3,7 @@ import { NextIntlClientProvider } from 'next-intl';
 import { getLocale, getMessages } from 'next-intl/server';
 import { Providers } from '@/app/providers';
 import { routing } from '@/i18n/routing';
-import '../globals.css';
+import '@/themes/globals.css';
 
 export function generateStaticParams() {
   return routing.locales.map((locale) => ({ locale }));

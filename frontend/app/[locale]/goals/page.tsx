@@ -1,10 +1,11 @@
-import { GoalsListPage } from '@/components/goals/goals-list-page';
+import { GoalsDashboard } from '@/components/goals/goals-dashborad';
 import { Shell } from '@/components/shell';
 
 export default function Goals() {
   return (
     <Shell>
-      <GoalsListPage />
+      {/* <GoalsListPage /> */}
+      <GoalsDashboard />
     </Shell>
   );
 }
