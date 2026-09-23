@@ -1,0 +1,13 @@
+{
+  "bootstrap_chars": 6000,
+  "packet_chars": 16000,
+  "packet_fragments": 8,
+  "fragment_chars": 6000,
+  "handoff_chars": 2400,
+  "handoff_lines": 40,
+  "impact_chars": 6000,
+  "impact_lines": 80,
+  "card_line_chars": 400,
+  "tool_output_chars": 2400,
+  "task_input_chars": 32000
+}

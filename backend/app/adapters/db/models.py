@@ -90,6 +90,10 @@ class ClassroomThreadRow(Base, TimestampMixin):
     same_level_attempt_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     help_pending_retest: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     schema_version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    # RELEASE-1.0 v2 extensions（迁移 0005；与 MVP 列并存）
+    business_version: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    active_run_id: Mapped[str | None] = mapped_column(Text, nullable=True)
+    event_head: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
 
 
 class LearningEventRow(Base):
@@ -163,3 +167,28 @@ class DurableRecord(Base):
         server_default=func.now(),
         nullable=False,
     )
+
+
+# RELEASE-1.0 Classroom v2 ORM（业务表在 modules；此处 re-export 供 Alembic 注册）
+from app.modules.classroom.adapters.orm import (  # noqa: E402
+    AgentAttemptRow,
+    AgentRunRow,
+    ClassroomEventJournalRow,
+)
+
+# dependency_job ORM：勿在此 re-export（避免 ``adapters.pg_uow``→orm→db.models 环导入）。
+# Alembic／建表请 ``import app.modules.dependency_job.adapters.orm`` 侧载。
+
+__all__ = [
+    "UserAccount",
+    "LearnerProfile",
+    "LearningGoal",
+    "ClassroomThreadRow",
+    "LearningEventRow",
+    "IdempotencyRecordRow",
+    "ClassroomCheckpoint",
+    "DurableRecord",
+    "AgentRunRow",
+    "AgentAttemptRow",
+    "ClassroomEventJournalRow",
+]

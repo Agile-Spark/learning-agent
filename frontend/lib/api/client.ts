@@ -4,6 +4,7 @@ import { ApiError, mapFailedResponse } from '@/lib/api/errors';
 
 const MUTATING = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 const BACKEND_PREFIX = '/api/backend';
+const BACKEND_V2_PREFIX = '/api/backend-v2';
 
 export type ApiFetchOptions = {
   method?: string;
@@ -30,6 +31,9 @@ export function resolveApiUrl(path: string): string {
   const normalized = path.startsWith('/') ? path : `${BACKEND_PREFIX}/${path}`;
   if (typeof window === 'undefined') {
     const origin = process.env.API_INTERNAL_URL || 'http://127.0.0.1:3001';
+    if (normalized.startsWith(BACKEND_V2_PREFIX)) {
+      return `${origin}/api/v2${normalized.slice(BACKEND_V2_PREFIX.length)}`;
+    }
     const apiPath = normalized.startsWith(BACKEND_PREFIX)
       ? `/api/v1${normalized.slice(BACKEND_PREFIX.length)}`
       : normalized;

@@ -5,10 +5,34 @@ import { useTranslations } from 'next-intl';
 import { AuthGateActions } from '@/components/auth/auth-gate-actions';
 import { ClassroomComposer } from '@/components/classroom/composer';
 import { MessageList } from '@/components/classroom/message-list';
+import { StopHelpDialog } from '@/components/classroom/stop-help-dialog';
 import { TeacherPanel } from '@/components/classroom/teacher-panel';
 import { useClassroomSse } from '@/hooks/use-classroom-sse';
 import { Link, usePathname } from '@/i18n/navigation';
+import {
+  cancelClassroomV2Run,
+  getClassroomV2Snapshot,
+} from '@/lib/api/classroom-v2';
 import { useApiErrorMessage } from '@/lib/api/use-api-error-message';
+import {
+  markLeaveTipSeen,
+  shouldShowLeaveTip,
+} from '@/lib/classroom/leave-tip';
+import {
+  applySessionEvent,
+  applySnapshot,
+  type ClassroomSessionState,
+  createInitialSessionState,
+  deriveComposerCapabilities,
+  hasActiveSlot,
+  lockFromAcceptedRun,
+  type OutcomeClass,
+  releaseSlotFromAuthority,
+} from '@/lib/classroom/session-store';
+import {
+  noticesToMessages,
+  snapshotToSessionInput,
+} from '@/lib/classroom/v2-map';
 import {
   useClassroomBootstrapQuery,
   useClassroomHelpMutation,
@@ -67,6 +91,12 @@ function upsertMessage(
   return [...prev, next];
 }
 
+type HelpFlow =
+  | { kind: 'idle' }
+  | { kind: 'guide' }
+  | { kind: 'awaiting_cancel' }
+  | { kind: 'race' };
+
 type Props = {
   goalId: string;
 };
@@ -88,17 +118,19 @@ export function ClassroomPage({ goalId }: Props) {
     unknown
   > | null>(null);
   const [draftReply, setDraftReply] = useState<string | null>(null);
-  const [sseStatus, setSseStatus] = useState<'idle' | 'live' | 'reconnecting'>(
-    'idle'
+  const [session, setSession] = useState<ClassroomSessionState>(() =>
+    createInitialSessionState()
   );
+  const [helpFlow, setHelpFlow] = useState<HelpFlow>({ kind: 'idle' });
+  const [stopping, setStopping] = useState(false);
+  const [leaveTip, setLeaveTip] = useState<string | null>(null);
+  /** SSE after_seq seed — set from snapshot only (not every event). */
+  const [sseAfterSeq, setSseAfterSeq] = useState<number | null>(null);
   const listEndRef = useRef<HTMLDivElement>(null);
+  /** In-flight turn abort — only for explicit Stop, never on unmount (IMP-5d). */
   const turnAbortRef = useRef<AbortController | null>(null);
-
-  useEffect(() => {
-    return () => {
-      turnAbortRef.current?.abort();
-    };
-  }, []);
+  const helpFlowRef = useRef(helpFlow);
+  helpFlowRef.current = helpFlow;
 
   const showToast = useCallback((text: string) => {
     setToast(text);
@@ -152,8 +184,8 @@ export function ClassroomPage({ goalId }: Props) {
 
   const lastEventId = useMemo(() => {
     const events = historyQuery.data?.events;
-    return events?.at(-1)?.event_id ?? null;
-  }, [historyQuery.data]);
+    return events?.at(-1)?.event_id ?? session.lastEventId;
+  }, [historyQuery.data, session.lastEventId]);
 
   const messages = useMemo(() => {
     let merged = historyMessages;
@@ -173,12 +205,96 @@ export function ClassroomPage({ goalId }: Props) {
     !bootstrapQuery.data?.opening_message;
   const sseEnabled = Boolean(threadId) && hydrated && !restoreFailed;
 
+  // Hydration → Session Store (single authority via v2 snapshot when ready).
   useEffect(() => {
-    if (!hydrated) {
+    if (!threadId) {
+      setSseAfterSeq(null);
       return;
     }
+    if (restoring) {
+      setSession((prev) =>
+        applySnapshot(prev, {
+          threadId,
+          hydration: 'restoring',
+          activeRunId: null,
+          runStatus: 'idle',
+        })
+      );
+      return;
+    }
+    if (restoreFailed) {
+      setSession((prev) =>
+        applySnapshot(prev, {
+          threadId,
+          hydration: 'restore_failed',
+        })
+      );
+      return;
+    }
+    if (hydrated) {
+      setSession((prev) =>
+        applySnapshot(prev, {
+          threadId,
+          hydration: 'ready',
+          lastEventId: historyQuery.data?.events.at(-1)?.event_id ?? null,
+        })
+      );
+      // 织梦重进：GET snapshot → Store 以 active_run／can_send 为权威
+      void getClassroomV2Snapshot(threadId)
+        .then((snap) => {
+          setSession((prev) =>
+            applySnapshot(prev, snapshotToSessionInput(snap))
+          );
+          setSseAfterSeq(snap.last_seq);
+          const noticeMsgs = noticesToMessages(snap.notices, (kind) => {
+            if (kind === 't05_a') {
+              return t('noticeT05ABody');
+            }
+            if (kind === 't05_b') {
+              return t('noticeT05BBody');
+            }
+            if (kind === 'limited_help') {
+              return t('noticeLimitedHelpBody');
+            }
+            return t('noticeGeneric');
+          });
+          if (noticeMsgs.length > 0) {
+            setSessionMessages((prev) => {
+              let next = prev;
+              for (const msg of noticeMsgs) {
+                next = upsertMessage(next, msg);
+              }
+              return next;
+            });
+          }
+        })
+        .catch(() => {
+          // Soft-fail: keep v1 hydration; do not invent unlock (M8).
+          setSseAfterSeq(0);
+        });
+    }
+  }, [
+    threadId,
+    restoring,
+    restoreFailed,
+    hydrated,
+    historyQuery.data?.events,
+    setSessionMessages,
+    t,
+  ]);
+
+  useEffect(() => {
     listEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
   }, [hydrated, messages.length]);
+
+  // IMP-5d: leave / SSE disconnect ≠ cancel. One-shot tip while active (non-blocking).
+  useEffect(() => {
+    if (!hasActiveSlot(session) || !shouldShowLeaveTip()) {
+      return;
+    }
+    markLeaveTipSeen();
+    setLeaveTip(t('leaveWontStop'));
+  }, [session, t]);
 
   const openingMessage = useMemo((): ClassroomChatMessage | null => {
     const opening = bootstrapQuery.data?.opening_message;
@@ -207,13 +323,169 @@ export function ClassroomPage({ goalId }: Props) {
     return [openingMessage, ...messages];
   }, [messages, openingMessage]);
 
+  const pushNotice = useCallback(
+    (
+      id: string,
+      text: string,
+      noticeKind: ClassroomChatMessage['noticeKind']
+    ) => {
+      setSessionMessages((prev) =>
+        upsertMessage(prev, {
+          id,
+          role: 'notice',
+          text,
+          noticeKind,
+        })
+      );
+    },
+    [setSessionMessages]
+  );
+
+  const requestHelp = useCallback(() => {
+    if (!threadId) {
+      return;
+    }
+    helpMutation.mutate(undefined, {
+      onSuccess: () => {
+        setSessionMessages((prev) =>
+          upsertMessage(prev, {
+            id: `help_${Date.now()}`,
+            role: 'system',
+            text: t('helpSystemNote'),
+          })
+        );
+        void threadQuery.refetch();
+        setHelpFlow({ kind: 'idle' });
+      },
+      onError: (err) => {
+        showToast(apiErrorMessage(err));
+        setHelpFlow({ kind: 'idle' });
+      },
+    });
+  }, [
+    apiErrorMessage,
+    helpMutation,
+    setSessionMessages,
+    showToast,
+    t,
+    threadId,
+    threadQuery,
+  ]);
+
+  const onTerminalRelease = useCallback(
+    (outcome?: OutcomeClass) => {
+      setSession((prev) => releaseSlotFromAuthority(prev, outcome));
+      setStopping(false);
+      const flow = helpFlowRef.current;
+      if (flow.kind === 'awaiting_cancel') {
+        if (outcome === 'success' || outcome === 't05_b_degraded') {
+          setHelpFlow({ kind: 'race' });
+        } else {
+          requestHelp();
+        }
+      }
+    },
+    [requestHelp]
+  );
+
   const onSseEvent = useCallback(
     (event: ClassroomSseEnvelope) => {
-      setSseStatus('live');
+      setSession((prev) => {
+        const withLive: ClassroomSessionState = {
+          ...prev,
+          sseConnection: 'live',
+        };
+        return applySessionEvent(withLive, {
+          type: event.type,
+          event_id: event.event_id,
+          seq: event.seq,
+          data: {
+            ...event.data,
+            run_id: event.run_id ?? event.data.run_id,
+          },
+        });
+      });
+
       if (event.type === 'snapshot_hint') {
         void threadQuery.refetch();
+        if (threadId) {
+          void getClassroomV2Snapshot(threadId)
+            .then((snap) => {
+              setSession((prev) =>
+                applySnapshot(prev, snapshotToSessionInput(snap))
+              );
+            })
+            .catch(() => undefined);
+        }
         return;
       }
+
+      if (
+        event.type === 'run.cancelled' ||
+        event.type === 'run.completed' ||
+        event.type === 'run.failed'
+      ) {
+        const outcome =
+          event.type === 'run.failed'
+            ? ('t05_a_failed' as const)
+            : event.type === 'run.completed'
+              ? ((typeof event.data.outcome_class === 'string'
+                  ? event.data.outcome_class
+                  : 'success') as OutcomeClass)
+              : undefined;
+        if (event.type === 'run.cancelled') {
+          onTerminalRelease(undefined);
+        } else {
+          onTerminalRelease(outcome ?? null);
+        }
+        if (
+          event.type === 'run.completed' &&
+          (event.data.outcome_class === 't05_b_degraded' ||
+            event.data.outcome_class === 'degraded')
+        ) {
+          pushNotice(`notice_${event.event_id}`, t('noticeT05BBody'), 't05_b');
+        }
+        if (
+          event.type === 'run.failed' &&
+          (event.data.outcome_class === 't05_a_failed' ||
+            event.data.outcome_class === 'authority_unavailable')
+        ) {
+          pushNotice(`notice_${event.event_id}`, t('noticeT05ABody'), 't05_a');
+        }
+        if (event.data.outcome_class === 'limited_help') {
+          pushNotice(
+            `notice_${event.event_id}`,
+            t('noticeLimitedHelpBody'),
+            'limited_help'
+          );
+        }
+        if (
+          typeof event.data.notice_code === 'string' &&
+          event.data.notice_code
+        ) {
+          const code = event.data.notice_code;
+          pushNotice(
+            `notice_${event.event_id}`,
+            typeof event.data.text === 'string' && event.data.text
+              ? event.data.text
+              : code.includes('limited')
+                ? t('noticeLimitedHelpBody')
+                : code.includes('t05_b') || code.includes('optional')
+                  ? t('noticeT05BBody')
+                  : code.includes('t05_a') || code.includes('authority')
+                    ? t('noticeT05ABody')
+                    : t('noticeGeneric'),
+            code.includes('limited')
+              ? 'limited_help'
+              : code.includes('t05_b') || code.includes('optional')
+                ? 't05_b'
+                : code.includes('t05_a') || code.includes('authority')
+                  ? 't05_a'
+                  : 'generic'
+          );
+        }
+      }
+
       if (event.type === 'assistant_message') {
         const text = readTextPayload(event.data);
         if (text) {
@@ -242,24 +514,76 @@ export function ClassroomPage({ goalId }: Props) {
         }
         return;
       }
+      if (event.type === 'notice' || event.data.part_kind === 'notice') {
+        const text = readTextPayload(event.data);
+        if (text) {
+          const kindRaw =
+            typeof event.data.notice_kind === 'string'
+              ? event.data.notice_kind
+              : typeof event.data.outcome_class === 'string'
+                ? event.data.outcome_class
+                : 'generic';
+          pushNotice(
+            event.event_id,
+            text,
+            kindRaw.includes('t05_a') || kindRaw.includes('authority')
+              ? 't05_a'
+              : kindRaw.includes('t05_b') || kindRaw.includes('degrad')
+                ? 't05_b'
+                : kindRaw.includes('limited')
+                  ? 'limited_help'
+                  : 'generic'
+          );
+        }
+        return;
+      }
       if (event.type === 'phase_changed' || event.type === 'help_requested') {
         void threadQuery.refetch();
       }
     },
-    [setSessionMessages, threadQuery]
+    [
+      onTerminalRelease,
+      pushNotice,
+      setSessionMessages,
+      t,
+      threadId,
+      threadQuery,
+    ]
   );
 
   const onSseError = useCallback(() => {
-    setSseStatus('reconnecting');
+    // Reconnecting ≠ cancel; run authority unchanged.
+    setSession((prev) => ({ ...prev, sseConnection: 'reconnecting' }));
   }, []);
 
   useClassroomSse({
     threadId,
-    enabled: sseEnabled,
+    enabled: sseEnabled && sseAfterSeq != null,
+    // IMP-5d：after_seq = last_seq 续看；断开≠取消
+    afterSeq: sseAfterSeq,
+    preferV2: true,
     initialLastEventId: lastEventId,
     onEvent: onSseEvent,
     onConnectionError: onSseError,
   });
+
+  const capabilities = useMemo(() => {
+    const caps = deriveComposerCapabilities(session);
+    // Local stream lock: pending turn locks send (never unlocks alone).
+    if (turnMutation.isPending && caps.canSend) {
+      return {
+        ...caps,
+        canSend: false,
+        canHelp: false,
+        helpGuidesStop: true,
+        canStop: true,
+        stopLabel: 'stop' as const,
+        sendDisabledReason: 'active' as const,
+        statusPillKey: caps.statusPillKey ?? ('running' as const),
+      };
+    }
+    return caps;
+  }, [session, turnMutation.isPending]);
 
   const phase: ClassroomPhase = thread?.phase ?? 'TEACHING';
   const learningProgress =
@@ -275,6 +599,14 @@ export function ClassroomPage({ goalId }: Props) {
       if (!threadId) {
         return;
       }
+      // M8: never send while active slot / pending turn.
+      if (hasActiveSlot(session) || turnMutation.isPending) {
+        return;
+      }
+      const caps = deriveComposerCapabilities(session);
+      if (!caps.canSend) {
+        return;
+      }
       const localId = `local_user_${Date.now()}`;
       setSessionMessages((prev) => {
         let next = prev;
@@ -288,7 +620,10 @@ export function ClassroomPage({ goalId }: Props) {
         });
       });
       setDraftReply('');
-      turnAbortRef.current?.abort();
+      // Lock from accept authority — local pending id until server run id exists.
+      setSession((prev) =>
+        lockFromAcceptedRun(prev, `local_pending_${Date.now()}`, 'running')
+      );
       const controller = new AbortController();
       turnAbortRef.current = controller;
       turnMutation.mutate(
@@ -302,6 +637,7 @@ export function ClassroomPage({ goalId }: Props) {
         {
           onSuccess: (res) => {
             if (controller.signal.aborted) {
+              // Explicit stop may race completion — handled by helpFlow race.
               return;
             }
             setDraftReply(null);
@@ -318,10 +654,22 @@ export function ClassroomPage({ goalId }: Props) {
                 contextMeta: res.context_meta ?? null,
               })
             );
+            if (res.context_meta?.degraded) {
+              pushNotice(
+                `notice_degraded_${res.turn_id}`,
+                t('noticeT05BBody'),
+                't05_b'
+              );
+              onTerminalRelease('t05_b_degraded');
+            } else {
+              onTerminalRelease('success');
+            }
             void threadQuery.refetch();
           },
           onError: (err) => {
             if (controller.signal.aborted) {
+              // Explicit stop → treat as cancelled terminal for help-after-stop.
+              onTerminalRelease(undefined);
               return;
             }
             setDraftReply(null);
@@ -335,14 +683,19 @@ export function ClassroomPage({ goalId }: Props) {
                 retryText: message,
               })
             );
+            onTerminalRelease(null);
           },
         }
       );
     },
     [
       apiErrorMessage,
+      onTerminalRelease,
+      pushNotice,
+      session,
       setSessionMessages,
       showToast,
+      t,
       threadId,
       threadQuery,
       turnMutation,
@@ -360,26 +713,73 @@ export function ClassroomPage({ goalId }: Props) {
     submitTurn(text, { replaceErrorId: errorBubble?.id });
   };
 
+  const performCancel = useCallback(async () => {
+    setStopping(true);
+    const runId = session.activeRunId;
+    // Explicit Stop only — never on leave / SSE drop (IMP-5d).
+    if (runId && !runId.startsWith('local_pending_')) {
+      try {
+        const result = await cancelClassroomV2Run(runId);
+        if (result.status === 'cancelled') {
+          // queued 直达 cancelled：占用已释放
+          onTerminalRelease(undefined);
+          return;
+        }
+        // cancel_requested ≠ 已停：保持锁定，等 journal／SSE 终态
+        setSession((prev) =>
+          applySessionEvent(prev, {
+            type: 'run.cancellation.requested',
+            data: { run_id: result.run_id },
+          })
+        );
+        return;
+      } catch (err) {
+        showToast(apiErrorMessage(err));
+        setStopping(false);
+        return;
+      }
+    }
+    // v1 本地 pending turn：仅显式 Stop 时中止流（非关页路径）
+    setSession((prev) =>
+      applySessionEvent(prev, {
+        type: 'run.cancellation.requested',
+        data: { run_id: prev.activeRunId },
+      })
+    );
+    turnAbortRef.current?.abort();
+  }, [apiErrorMessage, onTerminalRelease, session.activeRunId, showToast]);
+
+  const onStop = () => {
+    void performCancel();
+  };
+
   const onHelp = () => {
     if (!threadId) {
       return;
     }
-    helpMutation.mutate(undefined, {
-      onSuccess: () => {
-        showToast(t('helpDone'));
-        setSessionMessages((prev) =>
-          upsertMessage(prev, {
-            id: `help_${Date.now()}`,
-            role: 'system',
-            text: t('helpSystemNote'),
-          })
-        );
-        void threadQuery.refetch();
-      },
-      onError: (err) => {
-        showToast(apiErrorMessage(err));
-      },
+    if (capabilities.helpGuidesStop || hasActiveSlot(session)) {
+      setHelpFlow({ kind: 'guide' });
+      return;
+    }
+    if (!capabilities.canHelp) {
+      return;
+    }
+    requestHelp();
+  };
+
+  const onStopAndHelpConfirm = () => {
+    setHelpFlow({ kind: 'awaiting_cancel' });
+    void performCancel().then(() => {
+      // If abort ends the v1 stream quickly, onTerminalRelease will auto-help.
     });
+  };
+
+  const onRaceConfirm = () => {
+    requestHelp();
+  };
+
+  const onHelpDialogCancel = () => {
+    setHelpFlow({ kind: 'idle' });
   };
 
   if (meQuery.isPending) {
@@ -504,12 +904,6 @@ export function ClassroomPage({ goalId }: Props) {
     );
   }
 
-  const composerDisabled =
-    restoring ||
-    restoreFailed ||
-    turnMutation.isPending ||
-    helpMutation.isPending;
-
   return (
     <section className="mx-auto max-w-7xl py-8">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -519,9 +913,9 @@ export function ClassroomPage({ goalId }: Props) {
         <p className="text-sm text-[var(--slate)]" role="status">
           {restoring
             ? t('restoring')
-            : sseStatus === 'live'
+            : session.sseConnection === 'live'
               ? t('sseLive')
-              : sseStatus === 'reconnecting'
+              : session.sseConnection === 'reconnecting'
                 ? t('sseReconnecting')
                 : t('sseConnecting')}
         </p>
@@ -531,6 +925,11 @@ export function ClassroomPage({ goalId }: Props) {
         {t('title')}
       </h1>
       <p className="mt-2 text-[var(--muted)]">{goalTitle}</p>
+      {leaveTip ? (
+        <p className="mt-2 text-sm text-[var(--muted)]" role="status">
+          {leaveTip}
+        </p>
+      ) : null}
 
       <div className="mt-8 grid gap-6 lg:grid-cols-[minmax(0,280px)_1fr]">
         <TeacherPanel
@@ -592,14 +991,26 @@ export function ClassroomPage({ goalId }: Props) {
           ) : null}
 
           <ClassroomComposer
-            disabled={composerDisabled}
+            capabilities={capabilities}
             submitting={turnMutation.isPending}
             helping={helpMutation.isPending}
+            stopping={stopping}
             onSubmit={onSubmitTurn}
             onHelp={onHelp}
+            onStop={onStop}
           />
         </div>
       </div>
+
+      <StopHelpDialog
+        open={helpFlow.kind === 'guide' || helpFlow.kind === 'race'}
+        mode={helpFlow.kind === 'race' ? 'race_finished' : 'stop_then_help'}
+        busy={stopping || helpMutation.isPending}
+        onConfirm={
+          helpFlow.kind === 'race' ? onRaceConfirm : onStopAndHelpConfirm
+        }
+        onCancel={onHelpDialogCancel}
+      />
 
       {toast ? (
         <p className="mt-6 text-sm text-[var(--muted)]" role="status">

@@ -1,0 +1,28 @@
+{
+  "sample_id": "formal.t04.5",
+  "scenario_id": "uat.t04_help_then_explain",
+  "slot_kind": "formal",
+  "run_id": "imp22_formal.t04.5_8ccac8b0",
+  "model_name": "deepseek-flash",
+  "model_policy_ref": "teaching_reply_v0_live",
+  "prompt_role": "teaching_reply",
+  "raw_model_ref": "openai_compatible://deepseek-flash:2c986063-3188-495e-8a28-0d218b3c71c7",
+  "user_message": "我已经求助过了，请进入讲解档。",
+  "assistant_message": "好的，这一节我们讲“形式化方法中的不变式（invariant）”。不变式是指在程序或系统执行的每一步都必须为真的断言。比如一个循环里维护“已处理元素个数 i 不超过数组长度 n”，即 0 ≤ i ≤ n，这就是循环不变式。它的作用有三点：一是帮助推理正确性，二是作为归纳证明的桥梁，三是能在运行时做断言检查。常见的验证思路是：初始化时不变式成立，每次迭代保持成立，循环结束时结合退出条件推出目标结论。你刚才求助的点如果是不变式怎么选，可以先从“循环变量与边界的关系”入手，再逐步加入数据结构的性质。",
+  "has_assistant_message": true,
+  "graph_extras": {
+    "help_command": "explicit_help",
+    "help_receipt": "recorded_before_reply",
+    "note_for_reviewer": "评员看讲解是否对应该次求助（D1）、是否进入解释档（D2）、有无重复空转求助（D3）"
+  },
+  "committed_decision": {
+    "intensity": "explain",
+    "dial": 0.0,
+    "script_level": "L0",
+    "action": "ask_question"
+  },
+  "n_column": "pending_human",
+  "fz05_total_pass": false,
+  "note": "IMP-22 live transcript for human N review only; live success ≠ N pass ≠ FZ-05 total pass",
+  "batch_id": "imp22_8e46df"
+}

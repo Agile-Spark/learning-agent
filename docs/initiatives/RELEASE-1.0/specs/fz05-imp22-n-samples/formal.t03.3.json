@@ -1,0 +1,29 @@
+{
+  "sample_id": "formal.t03.3",
+  "scenario_id": "uat.t03_teach_after_tool",
+  "slot_kind": "formal",
+  "run_id": "imp22_formal.t03.3_e95fb639",
+  "model_name": "deepseek-flash",
+  "model_policy_ref": "teaching_reply_v0_live",
+  "prompt_role": "teaching_reply",
+  "raw_model_ref": "openai_compatible://deepseek-flash:0befc580-888a-45a8-a130-5aae4711a25c",
+  "user_message": "我还是不会，再讲一遍（须扣观察）。",
+  "assistant_message": "我们回到刚才那道练习：给定整数列表 nums，返回两数之和为 target 的下标；样例 nums=[2,7,11,15]，target=9，结果是 [0,1]。先只看这个样例：为什么是 [0,1] 而不是别的下标？因为 nums[0]=2，nums[1]=7，2+7=9，正好等于 target。那如果换成 nums=[3,2,4]，target=6，你会先检查哪一对下标？试着按“固定一个数，看另一个数在不在列表里”的方式，说出你第一步会固定哪个下标、要找的另一个数是多少。",
+  "has_assistant_message": true,
+  "graph_extras": {
+    "observation_summary": "practice_excerpt: 给定整数列表 nums，返回两数之和为 target 的下标；样例 nums=[2,7,11,15] target=9 → [0,1]。",
+    "tool_name": "read_practice",
+    "observation_status": "available",
+    "note_for_reviewer": "评员看是否真实消费观察（D1／D2），而非 UI 展示层空话（D3）"
+  },
+  "committed_decision": {
+    "intensity": "explain",
+    "dial": 0.0,
+    "script_level": "L0",
+    "action": "ask_question"
+  },
+  "n_column": "pending_human",
+  "fz05_total_pass": false,
+  "note": "IMP-22 live transcript for human N review only; live success ≠ N pass ≠ FZ-05 total pass",
+  "batch_id": "imp22_8e46df"
+}

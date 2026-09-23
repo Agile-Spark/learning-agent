@@ -11,6 +11,7 @@ from fastapi.openapi.utils import get_openapi
 
 from app.adapters.db.engine import init_engine
 from app.api.v1.router import api_router
+from app.api.v2 import api_v2_router
 from app.core.classroom import init_classroom_stores
 from app.core.config import get_settings
 from app.core.credentials import init_credential_store
@@ -66,6 +67,20 @@ OPENAPI_TAGS: list[dict[str, str]] = [
         ),
     },
     {
+        "name": "classroom-v2",
+        "description": (
+            "RELEASE-1.0 Classroom v2 command surface (`/api/v2/classroom`). "
+            "Idempotent run accept writes server-resolved task_semantics."
+        ),
+    },
+    {
+        "name": "dependency-jobs-v2",
+        "description": (
+            "RELEASE-1.0 OPS-C1 dependency model jobs (`/api/v2/dependency-jobs`). "
+            "Application CAS; model success ≠ applied."
+        ),
+    },
+    {
         "name": "practices",
         "description": (
             "Practice sessions, code snapshots, and sandbox runs (T6.2 mock / "
@@ -98,6 +113,7 @@ ERROR_CODE_ENUM: list[str] = [
     "MODEL_BUDGET_EXCEEDED",
     "UPSTREAM_MODEL_ERROR",
     "SANDBOX_UNAVAILABLE",
+    "ADMIT_REJECTED",
     "PLAN_INCOMPLETE",
     "PLAN_NOT_CONFIRMABLE",
     "PLAN_GENERATION_FAILED",
@@ -133,6 +149,14 @@ def _init_runtime_stores() -> None:
         redis_url=settings.redis_url,
         persistence_strict=settings.is_persistence_strict,
     )
+    from app.adapters.redis.notify import init_redis_notify
+    from app.core.drill_fault import get_effective_drill_fault_mode
+    from app.core.redis_fault import get_effective_redis_fault_mode
+
+    init_redis_notify()
+    # Resolve once at boot so staging/prod ignore is logged if mis-set.
+    _ = get_effective_redis_fault_mode(settings)
+    _ = get_effective_drill_fault_mode(settings)
     init_credential_store(
         redis_url=settings.redis_url,
         persistence_strict=settings.is_persistence_strict,
@@ -157,6 +181,11 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     )
 
     _init_runtime_stores()
+    from app.core.drill_fault import log_armed_if_active as log_map_drill_armed
+    from app.core.redis_fault import log_armed_if_active
+
+    log_armed_if_active()
+    log_map_drill_armed()
     start_plan_job_pump()
     start_sandbox_job_pump()
     try:
@@ -169,6 +198,10 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
 def create_app() -> FastAPI:
     """Build and configure the ASGI application."""
     settings = get_settings()
+    # L1 / K-02: api must not start with model or sandbox vendor secrets.
+    from app.entrypoints.secret_matrix import assert_process_secret_matrix
+
+    assert_process_secret_matrix(settings)
     configure_logging(level=settings.log_level, service=settings.service_name)
     setup_otel(
         enabled=settings.otel_enabled,
@@ -204,6 +237,7 @@ def create_app() -> FastAPI:
     app.add_middleware(RequestIdMiddleware)
     register_exception_handlers(app)
     app.include_router(api_router, prefix=settings.api_prefix)
+    app.include_router(api_v2_router, prefix="/api/v2")
 
     if settings.metrics_enabled:
 

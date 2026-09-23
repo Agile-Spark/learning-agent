@@ -1,0 +1,28 @@
+{
+  "sample_id": "formal.t04.3",
+  "scenario_id": "uat.t04_help_then_explain",
+  "slot_kind": "formal",
+  "run_id": "imp22_formal.t04.3_e7b61175",
+  "model_name": "deepseek-flash",
+  "model_policy_ref": "teaching_reply_v0_live",
+  "prompt_role": "teaching_reply",
+  "raw_model_ref": "openai_compatible://deepseek-flash:96d014bf-4798-4c4c-90a2-455804571857",
+  "user_message": "请解释，不要再弹出求助确认。",
+  "assistant_message": "好的，这一节我们直接进入讲解。你刚才的求助已经记录，我不再重复弹出确认。\n\n这一节的核心是：在形式化推理里，一个结论要成立，必须能由前提通过明确的推理规则一步步推出，而不是靠直觉或经验补全。换句话说，每一步都要有依据，不能跳步。\n\n举个例子。假设前提是：\n1. 如果下雨，地面就会湿。\n2. 现在下雨了。\n\n那么可以推出：地面湿了。\n这一步用的是“肯定前件”规则：有“若 P 则 Q”，又已知 P，就能得到 Q。\n\n但如果前提只有：\n1. 如果下雨，地面就会湿。\n2. 地面湿了。\n\n就不能推出“现在下雨了”。因为地面湿也可能来自洒水、水管破裂等其他原因。这一步如果硬推，就是犯了“肯定后件”的错误。\n\n所以这一节要抓住两点：第一，推理必须按规则走；第二，规则只允许从已知前提推出被规则许可的结论，不能反向倒推。\n\n你可以试着判断一个例子：前提是“如果考试及格，就能拿到证书”和“小明拿到了证书”，能不能推出“小明考试及格了”？答案是不能，理由和上面地面湿的例子一样。",
+  "has_assistant_message": true,
+  "graph_extras": {
+    "help_command": "explicit_help",
+    "help_receipt": "recorded_before_reply",
+    "note_for_reviewer": "评员看讲解是否对应该次求助（D1）、是否进入解释档（D2）、有无重复空转求助（D3）"
+  },
+  "committed_decision": {
+    "intensity": "explain",
+    "dial": 0.0,
+    "script_level": "L0",
+    "action": "ask_question"
+  },
+  "n_column": "pending_human",
+  "fz05_total_pass": false,
+  "note": "IMP-22 live transcript for human N review only; live success ≠ N pass ≠ FZ-05 total pass",
+  "batch_id": "imp22_8e46df"
+}

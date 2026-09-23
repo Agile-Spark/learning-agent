@@ -116,8 +116,32 @@ class Settings(BaseSettings):
     model_max_cost_usd_per_request: float | None = None
     model_log_prompt_preview: bool = False
 
+    # --- Classroom admit gates (M7 / AC-M7-01; 云舟阶段②冻结 §6) ---
+    # Production rollback: set both false, drain in-flight, do not reopen gray.
+    la_admit_new_v2_thread: bool = True
+    la_admit_new_execution_commands: bool = True
+
+    # --- LangGraph checkpointer (IMP-13 / langgraph_runtime) ---
+    # Independent DSN（可与业务库同实例，但 schema／事务边界独立）。
+    # Unset → agent_worker 仅在 local/dev/test 回退 Memory（诚实日志）；prod 拒装。
+    langgraph_database_url: str | None = None
+    langgraph_runtime_schema: str = "langgraph_runtime"
+
+    # --- Drill hooks (IMP-10 / F2a·F2b; local|dev|test only — staging/prod ignore) ---
+    # off | notify (N: redis_notify only) | session (S: session authority fail-closed)
+    # Never stop the whole Redis container to pretend F2a.
+    la_drill_redis_fault: str = "off"
+
+    # --- Drill hooks (IMP-15／16／17／21 / MAP; orthogonal to LA_DRILL_REDIS_FAULT) ---
+    # off | accept_precommit | help_reply | ckpt_write |
+    # accept_postcommit_lost | journal_write | worker_crash |
+    # sse_disconnect | ckpt_incompat | stop_race |
+    # tool_unknown (F1-b) | late_tool_result (SEC-3) — MAP-06；∪ H2
+    la_drill_fault: str = "off"
+
     # --- Observability (T0.3) ---
     log_level: str = "INFO"
+    # api | agent_worker | sandbox_worker (legacy "worker" deprecated)
     service_name: str = "api"
     metrics_enabled: bool = True
     # OTEL: off by default for local noise; enable via OTEL_ENABLED=true.
@@ -191,6 +215,24 @@ class Settings(BaseSettings):
             return stripped or "openai_compatible"
         return value
 
+    @field_validator("la_drill_redis_fault", mode="before")
+    @classmethod
+    def _normalize_drill_redis_fault(cls, value: object) -> object:
+        if value is None:
+            return "off"
+        if isinstance(value, str):
+            return value.strip().lower() or "off"
+        return value
+
+    @field_validator("la_drill_fault", mode="before")
+    @classmethod
+    def _normalize_drill_fault(cls, value: object) -> object:
+        if value is None:
+            return "off"
+        if isinstance(value, str):
+            return value.strip().lower() or "off"
+        return value
+
     @model_validator(mode="after")
     def _resolve_defaults(self) -> Self:
         if self.persistence_strict is None:
@@ -224,7 +266,85 @@ class Settings(BaseSettings):
                 "MODEL_LOG_PROMPT_PREVIEW cannot be true when APP_ENV is production"
             )
             raise ValueError(msg)
+
+        # LA_DRILL_REDIS_FAULT（IMP-10a）：取值校验；prod 拒启；staging 忽略挂接。
+        from app.core.redis_fault import normalize_drill_mode, resolve_effective_mode
+
+        requested = normalize_drill_mode(self.la_drill_redis_fault, strict=True)
+        if requested != "off" and self.app_env in PRODUCTION_ENVS:
+            msg = (
+                f"LA_DRILL_REDIS_FAULT={requested!r} cannot be used when "
+                f"APP_ENV={self.app_env!r}; refusing to start (IMP-10a／R-OPS-09)"
+            )
+            raise ValueError(msg)
+        # Store effective mode so mis-set staging remains off after load.
+        self.la_drill_redis_fault = resolve_effective_mode(
+            configured=requested,
+            app_env=self.app_env,
+        )
+
+        # LA_DRILL_FAULT（IMP-15b／16b／17b／21c）：与 Redis 键正交；prod 拒启；staging 忽略。
+        from app.core.drill_fault import (
+            normalize_drill_fault_mode,
+            resolve_effective_drill_fault_mode,
+        )
+
+        map_requested = normalize_drill_fault_mode(self.la_drill_fault, strict=True)
+        if map_requested != "off" and self.app_env in PRODUCTION_ENVS:
+            msg = (
+                f"LA_DRILL_FAULT={map_requested!r} cannot be used when "
+                f"APP_ENV={self.app_env!r}; refusing to start (IMP-15b／R-OPS-09)"
+            )
+            raise ValueError(msg)
+        self.la_drill_fault = resolve_effective_drill_fault_mode(
+            configured=map_requested,
+            app_env=self.app_env,
+        )
         return self
+
+    @property
+    def effective_drill_redis_fault(self) -> Literal["off", "notify", "session"]:
+        """Process-effective drill mode（已过门禁／coerce）。"""
+        mode = (self.la_drill_redis_fault or "off").strip().lower()
+        if mode in {"off", "notify", "session"}:
+            return mode  # type: ignore[return-value]
+        return "off"
+
+    @property
+    def effective_drill_fault(
+        self,
+    ) -> Literal[
+        "off",
+        "accept_precommit",
+        "help_reply",
+        "ckpt_write",
+        "accept_postcommit_lost",
+        "journal_write",
+        "worker_crash",
+        "sse_disconnect",
+        "ckpt_incompat",
+        "stop_race",
+        "tool_unknown",
+        "late_tool_result",
+    ]:
+        """Process-effective MAP drill mode（已过门禁／coerce）。"""
+        mode = (self.la_drill_fault or "off").strip().lower()
+        if mode in {
+            "off",
+            "accept_precommit",
+            "help_reply",
+            "ckpt_write",
+            "accept_postcommit_lost",
+            "journal_write",
+            "worker_crash",
+            "sse_disconnect",
+            "ckpt_incompat",
+            "stop_race",
+            "tool_unknown",
+            "late_tool_result",
+        }:
+            return mode  # type: ignore[return-value]
+        return "off"
 
     @property
     def effective_model_gateway_mode(self) -> ModelGatewayMode:

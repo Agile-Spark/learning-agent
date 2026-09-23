@@ -90,6 +90,7 @@ export function MessageList({
       {messages.map((msg) => {
         const isUser = msg.role === 'user';
         const isSystem = msg.role === 'system';
+        const isNotice = msg.role === 'notice';
         const showB2 = Boolean(
           msg.role === 'assistant' && msg.contextMeta?.context_used
         );
@@ -106,6 +107,31 @@ export function MessageList({
               ) : (
                 <p>{t('turnFailed')}</p>
               )}
+            </li>
+          );
+        }
+
+        if (isNotice) {
+          const kindLabel =
+            msg.noticeKind === 't05_a'
+              ? t('noticeT05A')
+              : msg.noticeKind === 't05_b'
+                ? t('noticeT05B')
+                : msg.noticeKind === 'limited_help'
+                  ? t('noticeLimitedHelp')
+                  : t('noticeGeneric');
+          return (
+            <li
+              key={msg.id}
+              className="rounded-2xl border border-black/10 bg-[var(--accent)]/5 px-4 py-3"
+              role="status"
+            >
+              <p className="text-xs font-medium text-[var(--muted)]">
+                {kindLabel}
+              </p>
+              <p className="mt-1 text-sm leading-relaxed whitespace-pre-wrap">
+                {msg.text}
+              </p>
             </li>
           );
         }

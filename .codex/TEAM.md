@@ -1,24 +1,30 @@
-# 团队编排规则
+# Codex 团队入口
 
-## 默认研发链路
+与根 AGENTS.md、rules/context-budget.md 构成唯一常驻包；同一上下文同修订只加载一次。以下路径相对 .codex/。
 
-`北辰 → 流光/丹青 → 穹顶 → 玄武/织梦/灵枢 → 明镜/镇岳 → 云舟 → 北辰`
+## 调度与状态
 
-## 阶段调度
+- 主会话先按影响选档：轻量（只读、明确修复既有行为、文档配置维护）只记简短范围、所有权和验证，不强制 initiative/完整 PRD/packet；普通新功能保留结束收集与评审通过双确认，产物按影响写 N/A；高风险跨模块、安全或迁移走完整流程。发现新增行为或风险升级时重判。
+- 主会话统一调度 agents/*.toml，按影响裁剪：北辰 → 流光/丹青 → 穹顶 → 开发 → 测试/安全 → 运维 → 北辰。
+- 独立任务以 `fork_turns="none"` 派发，传任务、阶段、所有权、验证、授权及 packet 路径（若适用）。工具不支持时使用最小历史能力并说明限制，不宣称已隔离。
+- 同任务同阶段复用子代理；正常代码、片段和指纹更新不触发重建或重新审批。实际批准范围、阶段或任务边界变化，或新增输入达 32000 字符，落盘后重建。
+- 正式迭代阶段切换保存 STATUS / IMPACT / HANDOFF，提供恢复入口；未经请求不自动创建桌面任务。原会话停止加载旧阶段资料，不声称历史已清空。
+- 普通/完整流程双确认记入 STATUS：原话/证据、获批修订及范围；既有有效授权不重问。
+- 每阶段指定唯一账本写入者（默认主调度，可委派北辰），STATUS 记录 writer；先完成交接再换 owner。其他角色只交差分，独立产物写分配文件。
+- open 总数不限，完整落盘；当前对话聚焦 ≤5，阻塞按任务依赖判断，已决保留并禁止无依据重开。
+- 并行只用于独立任务且文件所有权不重叠；不得覆盖其他角色的修改。
 
-- 需求阶段：调用 `beichen-product-manager`，必要时并行调用 `liuguang-interaction-designer` 和 `danqing-ui-designer`。
-- 技术设计阶段：调用 `qiongding-software-architect`，涉及 Agent、部署或安全时同时调用 `lingshu-ai-engineer`、`yunzhou-devops-sre`、`zhenyue-security-engineer`。
-- 后端实现阶段：调用 `xuanwu-backend-engineer`，完成后调用 `mingjing-test-engineer`。
-- 前端实现阶段：调用 `zhimeng-frontend-engineer`，完成后调用 `mingjing-test-engineer`。
-- 发布阶段：调用 `mingjing-test-engineer`、`zhenyue-security-engineer` 和 `yunzhou-devops-sre`，最后由 `beichen-product-manager` 验收。
+## 按阶段加载（只读相关章节）
 
-## 交接要求
+| 使用者 / 阶段 | 规则或技能 |
+| --- | --- |
+| 主调度首次进入对应阶段 | rules/team-orchestration.md |
+| 北辰、主调度建轮/状态转换/收口 | rules/docs-requirements-lifecycle.md |
+| 设计完成、开发准入、测试/发布 | rules/delivery-gates.md |
+| 修改后端 | rules/backend-quality.md + rules/package-managers.md 后端节 |
+| 修改前端 | rules/frontend-quality.md + rules/package-managers.md 前端节 |
+| 流光、丹青、视觉实现 | rules/design-system.md + DESIGN.md 指定章节 |
+| 聊天 UI | skills/frontend-ui/SKILL.md |
+| “北辰，开始需求收集” | skills/beichen/SKILL.md |
 
-每次交接必须说明：完成内容、变更文件、验证结果、遗留风险、下一角色和下一步动作。任何角色发现需求、架构或安全决策变化，都必须暂停实现并更新对应文档。
-
-## 共同约束
-
-- 使用中文输出项目文档和交接结论。
-- 不猜测缺失需求；将不确定项记录为待确认问题。
-- 不绕过质量 Hook，不提交真实密钥，不在日志中输出敏感数据。
-- 代码变更必须执行与影响范围匹配的验证，并在结果中报告未执行的检查。
+规则不按 glob 全载。正式交接/长文使用经 scripts/check_context.py 校验的 packet；高频代码用路径和必要片段，可无 manifest。获批 initiative 增量在明确批准范围内优先，未涉及部分用 baseline；验收并生效后才回写 baseline。

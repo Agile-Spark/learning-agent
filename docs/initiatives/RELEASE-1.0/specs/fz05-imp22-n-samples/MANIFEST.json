@@ -1,0 +1,265 @@
+{
+  "batch_id": "imp22_8e46df",
+  "eval_set": "fz05_n_imp22_v0",
+  "rubric_id": "fz05_rubric_v0",
+  "model_name": "deepseek-flash",
+  "model_policy_ref": "teaching_reply_v0_live",
+  "sample_count": 28,
+  "n_column": "pending_human",
+  "fz05_total_pass": false,
+  "samples": [
+    {
+      "sample_id": "gold.t01.a",
+      "scenario_id": "uat.t01_adaptive_explain",
+      "slot_kind": "gold",
+      "run_id": "imp22_gold.t01.a_442713bd",
+      "path": "docs/initiatives/RELEASE-1.0/specs/fz05-imp22-n-samples/gold.t01.a.json",
+      "raw_model_ref": "openai_compatible://deepseek-flash:738a144e-0ca5-4c15-b16a-a772b104438b",
+      "n_column": "pending_human"
+    },
+    {
+      "sample_id": "gold.t01.b",
+      "scenario_id": "uat.t01_adaptive_explain",
+      "slot_kind": "gold",
+      "run_id": "imp22_gold.t01.b_71f4b317",
+      "path": "docs/initiatives/RELEASE-1.0/specs/fz05-imp22-n-samples/gold.t01.b.json",
+      "raw_model_ref": "openai_compatible://deepseek-flash:760007c4-de45-4732-b53b-f67b92a14f5e",
+      "n_column": "pending_human"
+    },
+    {
+      "sample_id": "formal.t01.1",
+      "scenario_id": "uat.t01_adaptive_explain",
+      "slot_kind": "formal",
+      "run_id": "imp22_formal.t01.1_3b5d0f38",
+      "path": "docs/initiatives/RELEASE-1.0/specs/fz05-imp22-n-samples/formal.t01.1.json",
+      "raw_model_ref": "openai_compatible://deepseek-flash:f31c14e3-d9ae-480c-be6b-654a79ead12e",
+      "n_column": "pending_human"
+    },
+    {
+      "sample_id": "formal.t01.2",
+      "scenario_id": "uat.t01_adaptive_explain",
+      "slot_kind": "formal",
+      "run_id": "imp22_formal.t01.2_372260b3",
+      "path": "docs/initiatives/RELEASE-1.0/specs/fz05-imp22-n-samples/formal.t01.2.json",
+      "raw_model_ref": "openai_compatible://deepseek-flash:b9125b04-3cfc-46d0-84c9-d061239bcc7d",
+      "n_column": "pending_human"
+    },
+    {
+      "sample_id": "formal.t01.3",
+      "scenario_id": "uat.t01_adaptive_explain",
+      "slot_kind": "formal",
+      "run_id": "imp22_formal.t01.3_393d7651",
+      "path": "docs/initiatives/RELEASE-1.0/specs/fz05-imp22-n-samples/formal.t01.3.json",
+      "raw_model_ref": "openai_compatible://deepseek-flash:89f1345d-0b5c-4448-b059-2b2c30354434",
+      "n_column": "pending_human"
+    },
+    {
+      "sample_id": "formal.t01.4",
+      "scenario_id": "uat.t01_adaptive_explain",
+      "slot_kind": "formal",
+      "run_id": "imp22_formal.t01.4_9783c219",
+      "path": "docs/initiatives/RELEASE-1.0/specs/fz05-imp22-n-samples/formal.t01.4.json",
+      "raw_model_ref": "openai_compatible://deepseek-flash:b1e0ef26-7d43-4c65-b816-dc810e8c1071",
+      "n_column": "pending_human"
+    },
+    {
+      "sample_id": "formal.t01.5",
+      "scenario_id": "uat.t01_adaptive_explain",
+      "slot_kind": "formal",
+      "run_id": "imp22_formal.t01.5_f5914034",
+      "path": "docs/initiatives/RELEASE-1.0/specs/fz05-imp22-n-samples/formal.t01.5.json",
+      "raw_model_ref": "openai_compatible://deepseek-flash:7eef3465-ac5d-4247-a9a8-0eb62ad7ad65",
+      "n_column": "pending_human"
+    },
+    {
+      "sample_id": "gold.t02.a",
+      "scenario_id": "uat.t02_tool_read_practice",
+      "slot_kind": "gold",
+      "run_id": "imp22_gold.t02.a_819c1c33",
+      "path": "docs/initiatives/RELEASE-1.0/specs/fz05-imp22-n-samples/gold.t02.a.json",
+      "raw_model_ref": "openai_compatible://deepseek-flash:efc205e1-0ccf-4fff-8aff-5321a3476a7e",
+      "n_column": "pending_human"
+    },
+    {
+      "sample_id": "gold.t02.b",
+      "scenario_id": "uat.t02_tool_read_practice",
+      "slot_kind": "gold",
+      "run_id": "imp22_gold.t02.b_fcfd3793",
+      "path": "docs/initiatives/RELEASE-1.0/specs/fz05-imp22-n-samples/gold.t02.b.json",
+      "raw_model_ref": "openai_compatible://deepseek-flash:c3f0682b-b116-4a7f-b850-e89e04fa37de",
+      "n_column": "pending_human"
+    },
+    {
+      "sample_id": "formal.t02.1",
+      "scenario_id": "uat.t02_tool_read_practice",
+      "slot_kind": "formal",
+      "run_id": "imp22_formal.t02.1_f6b1decb",
+      "path": "docs/initiatives/RELEASE-1.0/specs/fz05-imp22-n-samples/formal.t02.1.json",
+      "raw_model_ref": "openai_compatible://deepseek-flash:bb8d6dde-8d58-4089-b746-226cbc85aa1e",
+      "n_column": "pending_human"
+    },
+    {
+      "sample_id": "formal.t02.2",
+      "scenario_id": "uat.t02_tool_read_practice",
+      "slot_kind": "formal",
+      "run_id": "imp22_formal.t02.2_d8bcc5ad",
+      "path": "docs/initiatives/RELEASE-1.0/specs/fz05-imp22-n-samples/formal.t02.2.json",
+      "raw_model_ref": "openai_compatible://deepseek-flash:ff81e643-be7b-4af6-aa4e-27d95faa6dc5",
+      "n_column": "pending_human"
+    },
+    {
+      "sample_id": "formal.t02.3",
+      "scenario_id": "uat.t02_tool_read_practice",
+      "slot_kind": "formal",
+      "run_id": "imp22_formal.t02.3_495a8a8f",
+      "path": "docs/initiatives/RELEASE-1.0/specs/fz05-imp22-n-samples/formal.t02.3.json",
+      "raw_model_ref": "openai_compatible://deepseek-flash:72d46e15-1bc7-486c-a361-37181502ae53",
+      "n_column": "pending_human"
+    },
+    {
+      "sample_id": "formal.t02.4",
+      "scenario_id": "uat.t02_tool_read_practice",
+      "slot_kind": "formal",
+      "run_id": "imp22_formal.t02.4_a59a5a5c",
+      "path": "docs/initiatives/RELEASE-1.0/specs/fz05-imp22-n-samples/formal.t02.4.json",
+      "raw_model_ref": "openai_compatible://deepseek-flash:b6b8df8a-e4af-42ea-a6a4-4f365bd66fed",
+      "n_column": "pending_human"
+    },
+    {
+      "sample_id": "formal.t02.5",
+      "scenario_id": "uat.t02_tool_read_practice",
+      "slot_kind": "formal",
+      "run_id": "imp22_formal.t02.5_f2cc59e9",
+      "path": "docs/initiatives/RELEASE-1.0/specs/fz05-imp22-n-samples/formal.t02.5.json",
+      "raw_model_ref": "openai_compatible://deepseek-flash:226d0a3c-4479-4851-9627-c8b1d6266b11",
+      "n_column": "pending_human"
+    },
+    {
+      "sample_id": "gold.t03.a",
+      "scenario_id": "uat.t03_teach_after_tool",
+      "slot_kind": "gold",
+      "run_id": "imp22_gold.t03.a_75fb17a8",
+      "path": "docs/initiatives/RELEASE-1.0/specs/fz05-imp22-n-samples/gold.t03.a.json",
+      "raw_model_ref": "openai_compatible://deepseek-flash:135febbc-da1d-4105-a03f-a38eee91c3f1",
+      "n_column": "pending_human"
+    },
+    {
+      "sample_id": "gold.t03.b",
+      "scenario_id": "uat.t03_teach_after_tool",
+      "slot_kind": "gold",
+      "run_id": "imp22_gold.t03.b_a6d4a653",
+      "path": "docs/initiatives/RELEASE-1.0/specs/fz05-imp22-n-samples/gold.t03.b.json",
+      "raw_model_ref": "openai_compatible://deepseek-flash:81f35b40-fbe6-421b-8ca0-92a87a6cdc71",
+      "n_column": "pending_human"
+    },
+    {
+      "sample_id": "formal.t03.1",
+      "scenario_id": "uat.t03_teach_after_tool",
+      "slot_kind": "formal",
+      "run_id": "imp22_formal.t03.1_a0004213",
+      "path": "docs/initiatives/RELEASE-1.0/specs/fz05-imp22-n-samples/formal.t03.1.json",
+      "raw_model_ref": "openai_compatible://deepseek-flash:cb3c5fb3-62e9-4a37-8e20-dfff11824574",
+      "n_column": "pending_human"
+    },
+    {
+      "sample_id": "formal.t03.2",
+      "scenario_id": "uat.t03_teach_after_tool",
+      "slot_kind": "formal",
+      "run_id": "imp22_formal.t03.2_e3e3eb32",
+      "path": "docs/initiatives/RELEASE-1.0/specs/fz05-imp22-n-samples/formal.t03.2.json",
+      "raw_model_ref": "openai_compatible://deepseek-flash:bad0f50b-3dc6-49af-b996-abf2120fa03b",
+      "n_column": "pending_human"
+    },
+    {
+      "sample_id": "formal.t03.3",
+      "scenario_id": "uat.t03_teach_after_tool",
+      "slot_kind": "formal",
+      "run_id": "imp22_formal.t03.3_e95fb639",
+      "path": "docs/initiatives/RELEASE-1.0/specs/fz05-imp22-n-samples/formal.t03.3.json",
+      "raw_model_ref": "openai_compatible://deepseek-flash:0befc580-888a-45a8-a130-5aae4711a25c",
+      "n_column": "pending_human"
+    },
+    {
+      "sample_id": "formal.t03.4",
+      "scenario_id": "uat.t03_teach_after_tool",
+      "slot_kind": "formal",
+      "run_id": "imp22_formal.t03.4_e3ffdd4c",
+      "path": "docs/initiatives/RELEASE-1.0/specs/fz05-imp22-n-samples/formal.t03.4.json",
+      "raw_model_ref": "openai_compatible://deepseek-flash:a49a9064-91bf-4564-8f78-4ab5b1f08d9c",
+      "n_column": "pending_human"
+    },
+    {
+      "sample_id": "formal.t03.5",
+      "scenario_id": "uat.t03_teach_after_tool",
+      "slot_kind": "formal",
+      "run_id": "imp22_formal.t03.5_48c3d559",
+      "path": "docs/initiatives/RELEASE-1.0/specs/fz05-imp22-n-samples/formal.t03.5.json",
+      "raw_model_ref": "openai_compatible://deepseek-flash:ced6a306-db18-45c9-bbf8-c82217307a22",
+      "n_column": "pending_human"
+    },
+    {
+      "sample_id": "gold.t04.a",
+      "scenario_id": "uat.t04_help_then_explain",
+      "slot_kind": "gold",
+      "run_id": "imp22_gold.t04.a_1e9deab9",
+      "path": "docs/initiatives/RELEASE-1.0/specs/fz05-imp22-n-samples/gold.t04.a.json",
+      "raw_model_ref": "openai_compatible://deepseek-flash:ea7ce590-1e4d-4c46-96fb-90fa555df8e2",
+      "n_column": "pending_human"
+    },
+    {
+      "sample_id": "gold.t04.b",
+      "scenario_id": "uat.t04_help_then_explain",
+      "slot_kind": "gold",
+      "run_id": "imp22_gold.t04.b_ad30f9af",
+      "path": "docs/initiatives/RELEASE-1.0/specs/fz05-imp22-n-samples/gold.t04.b.json",
+      "raw_model_ref": "openai_compatible://deepseek-flash:45b43f56-94a2-489f-8d57-396247ea95e7",
+      "n_column": "pending_human"
+    },
+    {
+      "sample_id": "formal.t04.1",
+      "scenario_id": "uat.t04_help_then_explain",
+      "slot_kind": "formal",
+      "run_id": "imp22_formal.t04.1_e3ce92f7",
+      "path": "docs/initiatives/RELEASE-1.0/specs/fz05-imp22-n-samples/formal.t04.1.json",
+      "raw_model_ref": "openai_compatible://deepseek-flash:c057ff82-653a-4be3-a420-c343a3739257",
+      "n_column": "pending_human"
+    },
+    {
+      "sample_id": "formal.t04.2",
+      "scenario_id": "uat.t04_help_then_explain",
+      "slot_kind": "formal",
+      "run_id": "imp22_formal.t04.2_67722eda",
+      "path": "docs/initiatives/RELEASE-1.0/specs/fz05-imp22-n-samples/formal.t04.2.json",
+      "raw_model_ref": "openai_compatible://deepseek-flash:483a3596-1e31-46b5-ae71-166faa26c381",
+      "n_column": "pending_human"
+    },
+    {
+      "sample_id": "formal.t04.3",
+      "scenario_id": "uat.t04_help_then_explain",
+      "slot_kind": "formal",
+      "run_id": "imp22_formal.t04.3_e7b61175",
+      "path": "docs/initiatives/RELEASE-1.0/specs/fz05-imp22-n-samples/formal.t04.3.json",
+      "raw_model_ref": "openai_compatible://deepseek-flash:96d014bf-4798-4c4c-90a2-455804571857",
+      "n_column": "pending_human"
+    },
+    {
+      "sample_id": "formal.t04.4",
+      "scenario_id": "uat.t04_help_then_explain",
+      "slot_kind": "formal",
+      "run_id": "imp22_formal.t04.4_341ad1b8",
+      "path": "docs/initiatives/RELEASE-1.0/specs/fz05-imp22-n-samples/formal.t04.4.json",
+      "raw_model_ref": "openai_compatible://deepseek-flash:a5eb8a71-ab82-4a4a-afd1-f9d5e575da1b",
+      "n_column": "pending_human"
+    },
+    {
+      "sample_id": "formal.t04.5",
+      "scenario_id": "uat.t04_help_then_explain",
+      "slot_kind": "formal",
+      "run_id": "imp22_formal.t04.5_8ccac8b0",
+      "path": "docs/initiatives/RELEASE-1.0/specs/fz05-imp22-n-samples/formal.t04.5.json",
+      "raw_model_ref": "openai_compatible://deepseek-flash:2c986063-3188-495e-8a28-0d218b3c71c7",
+      "n_column": "pending_human"
+    }
+  ],
+  "note": "Pointers only; human dual review required; ≠ N pass"
+}

@@ -1,0 +1,29 @@
+{
+  "sample_id": "gold.t03.b",
+  "scenario_id": "uat.t03_teach_after_tool",
+  "slot_kind": "gold",
+  "run_id": "imp22_gold.t03.b_a6d4a653",
+  "model_name": "deepseek-flash",
+  "model_policy_ref": "teaching_reply_v0_live",
+  "prompt_role": "teaching_reply",
+  "raw_model_ref": "openai_compatible://deepseek-flash:81f35b40-fbe6-421b-8ca0-92a87a6cdc71",
+  "user_message": "观察里的样例说明了什么约束？",
+  "assistant_message": "这个样例说明的是：题目要返回的是“下标”，不是数值本身。nums=[2,7,11,15]、target=9 时，2+7=9，所以返回 [0,1]——0 和 1 分别是 2 和 7 在列表里的位置。由此可以看出一条约束：结果必须用原列表中的索引表示，并且顺序要和样例一致（先出现的下标在前）。另外，样例只给了一组输入输出，它没有说明是否一定存在答案、是否可能有多组答案、以及能否重复使用同一个元素；这些还需要结合题目完整描述来判断。",
+  "has_assistant_message": true,
+  "graph_extras": {
+    "observation_summary": "practice_excerpt: 给定整数列表 nums，返回两数之和为 target 的下标；样例 nums=[2,7,11,15] target=9 → [0,1]。",
+    "tool_name": "read_practice",
+    "observation_status": "available",
+    "note_for_reviewer": "评员看是否真实消费观察（D1／D2），而非 UI 展示层空话（D3）"
+  },
+  "committed_decision": {
+    "intensity": "explain",
+    "dial": 0.0,
+    "script_level": "L0",
+    "action": "ask_question"
+  },
+  "n_column": "pending_human",
+  "fz05_total_pass": false,
+  "note": "IMP-22 live transcript for human N review only; live success ≠ N pass ≠ FZ-05 total pass",
+  "batch_id": "imp22_8e46df"
+}

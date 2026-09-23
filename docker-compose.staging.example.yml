@@ -1,14 +1,12 @@
 # LearningAgent · staging / 类生产 Compose 参考（非正式生产）
 #
 # 禁止：当作 prod 真理源；禁止默认弱口令；禁止在本文件内起 postgres/redis。
-# 正式生产：托管平台 + Secret Store（平台选型待定；见 docs/baseline/architecture/04）。
-# 用法（切勿直接用本机开发 `.env` 冒充 staging）：
-#   cp docker-compose.staging.example.yml /tmp/compose.staging.yml   # 可选
-#   export DATABASE_URL=... REDIS_URL=... MODEL_API_KEY=...         # Secret Store
-#   docker compose -f docker-compose.staging.example.yml --env-file /path/to/staging.env up -d --build
-# 注意：Compose 会自动读取项目根 `.env`；跑本文件前请用 staging 专用 env-file，避免本地密钥混入。
-
-# 无 web 服务；副本 / LB / 备份不在此伪造。
+# 用法：
+#   export DATABASE_URL=... REDIS_URL=... MODEL_API_KEY=... E2B_API_KEY=...
+#   docker compose -f docker-compose.staging.example.yml --profile workers \
+#     --env-file /path/to/staging.env up -d --build
+# L1：api 不挂 MODEL_API_KEY / E2B_API_KEY；生产回滚关双开关见阶段②冻结附录 A。
+# 演练钩子：staging 保持 LA_DRILL_REDIS_FAULT=off 与 LA_DRILL_FAULT=off（忽略挂接；见切片6／IMP15 短注；禁停整 Redis 冒充 F2a）。
 
 services:
   api:
@@ -24,11 +22,13 @@ services:
       MODEL_GATEWAY_MODE: ${MODEL_GATEWAY_MODE:-live}
       MODEL_PROVIDER: ${MODEL_PROVIDER:-openai_compatible}
       MODEL_BASE_URL: ${MODEL_BASE_URL:-}
-      MODEL_API_KEY: ${MODEL_API_KEY:-}
       MODEL_NAME: ${MODEL_NAME:-}
       SANDBOX_BACKEND: ${SANDBOX_BACKEND:-e2b}
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
       SERVICE_NAME: api
+      LA_ADMIT_NEW_V2_THREAD: ${LA_ADMIT_NEW_V2_THREAD:-true}
+      LA_ADMIT_NEW_EXECUTION_COMMANDS: ${LA_ADMIT_NEW_EXECUTION_COMMANDS:-true}
+      LA_DRILL_REDIS_FAULT: ${LA_DRILL_REDIS_FAULT:-off}
       METRICS_ENABLED: ${METRICS_ENABLED:-true}
       OTEL_ENABLED: ${OTEL_ENABLED:-false}
       OTEL_SERVICE_NAME: ${OTEL_SERVICE_NAME:-learningagent-api}
@@ -49,14 +49,15 @@ services:
     command:
       [
         "uvicorn",
-        "app.main:app",
+        "app.entrypoints.api:app",
         "--host",
         "0.0.0.0",
         "--port",
         "3001",
       ]
 
-  worker:
+  agent_worker:
+    profiles: ["workers", "agent_worker"]
     build:
       context: ./backend
       dockerfile: Dockerfile
@@ -67,6 +68,32 @@ services:
       REDIS_URL: ${REDIS_URL:?set REDIS_URL from secret store}
       PERSISTENCE_STRICT: ${PERSISTENCE_STRICT:-true}
       MODEL_GATEWAY_MODE: ${MODEL_GATEWAY_MODE:-live}
+      MODEL_PROVIDER: ${MODEL_PROVIDER:-openai_compatible}
+      MODEL_BASE_URL: ${MODEL_BASE_URL:-}
+      MODEL_API_KEY: ${MODEL_API_KEY:?set MODEL_API_KEY from secret store}
+      MODEL_NAME: ${MODEL_NAME:-}
       SANDBOX_BACKEND: ${SANDBOX_BACKEND:-e2b}
-      SERVICE_NAME: worker
-    command: ["python", "-m", "app.workers.runner"]
+      SERVICE_NAME: agent_worker
+      LA_ADMIT_NEW_V2_THREAD: ${LA_ADMIT_NEW_V2_THREAD:-true}
+      LA_ADMIT_NEW_EXECUTION_COMMANDS: ${LA_ADMIT_NEW_EXECUTION_COMMANDS:-true}
+      OTEL_SERVICE_NAME: learningagent-agent-worker
+    command: ["python", "-m", "app.entrypoints.agent_worker"]
+
+  sandbox_worker:
+    profiles: ["workers", "sandbox_worker"]
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+      target: runtime
+    environment:
+      APP_ENV: staging
+      DATABASE_URL: ${DATABASE_URL:?set DATABASE_URL from secret store}
+      REDIS_URL: ${REDIS_URL:?set REDIS_URL from secret store}
+      PERSISTENCE_STRICT: ${PERSISTENCE_STRICT:-true}
+      SANDBOX_BACKEND: ${SANDBOX_BACKEND:-e2b}
+      E2B_API_KEY: ${E2B_API_KEY:?set E2B_API_KEY from secret store}
+      SERVICE_NAME: sandbox_worker
+      LA_ADMIT_NEW_V2_THREAD: ${LA_ADMIT_NEW_V2_THREAD:-true}
+      LA_ADMIT_NEW_EXECUTION_COMMANDS: ${LA_ADMIT_NEW_EXECUTION_COMMANDS:-true}
+      OTEL_SERVICE_NAME: learningagent-sandbox-worker
+    command: ["python", "-m", "app.entrypoints.sandbox_worker"]

@@ -1,7 +1,5 @@
-# 团队规则
+# 规则入口
 
-规则文件是角色执行任务时必须遵守的项目级约束；它们不替代 `.codex/hooks.json` 中的自动化检查。
-
-- `backend-quality.md`：后端代码、测试、迁移和接口契约要求。
-- `frontend-quality.md`：前端代码、类型、组件、可访问性和 E2E 要求。
-- `delivery-gates.md`：需求准入、发布门禁和交接要求。
+常驻只含根 AGENTS.md、.codex/TEAM.md、context-budget.md；按 TEAM 表加载其余规则相关章节。
+这里的 Markdown 是工作约定，不是 Codex 命令权限 .rules；没有隐式 alwaysApply/glob。
+Cursor 与 Codex 的平台调度规则独立维护；共享模板和现行基线的生命周期约束一致。

@@ -11,9 +11,10 @@ from sqlalchemy import engine_from_config, pool
 
 from app.adapters.db import models as _models  # noqa: F401 — register models
 from app.adapters.db.base import Base
+from app.modules.dependency_job.adapters import orm as _dependency_job_orm  # noqa: F401
 
 # Import models so Base.metadata is complete for autogenerate.
-_ = _models
+_ = (_models, _dependency_job_orm)
 
 config = context.config
 

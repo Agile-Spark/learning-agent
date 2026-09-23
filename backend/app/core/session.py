@@ -55,19 +55,33 @@ class SessionStoreUnavailableError(RuntimeError):
     """Raised when Redis is required but unavailable (no Memory fallback)."""
 
 
+def _guard_session_authority() -> None:
+    """F2b／S：演练或真实会话权威不可用时 fail-closed。"""
+    from app.core.redis_fault import is_session_fault_active, record_redis_fault
+
+    if is_session_fault_active():
+        record_redis_fault("S", reason="session_store_fail")
+        raise SessionStoreUnavailableError(
+            "session store unavailable (redis_fault_domain=S)"
+        )
+
+
 class UnavailableSessionStore:
     """Fail-closed store: every op raises (strict Redis path)."""
 
     def get(self, session_id: str) -> SessionRecord | None:
         _ = session_id
+        _guard_session_authority()
         raise SessionStoreUnavailableError("session store unavailable (redis required)")
 
     def put(self, session: SessionRecord) -> None:
         _ = session
+        _guard_session_authority()
         raise SessionStoreUnavailableError("session store unavailable (redis required)")
 
     def revoke(self, session_id: str) -> SessionRecord | None:
         _ = session_id
+        _guard_session_authority()
         raise SessionStoreUnavailableError("session store unavailable (redis required)")
 
 
@@ -79,6 +93,7 @@ class MemorySessionStore:
         self._sessions: dict[str, SessionRecord] = {}
 
     def get(self, session_id: str) -> SessionRecord | None:
+        _guard_session_authority()
         with self._lock:
             session = self._sessions.get(session_id)
             if session is None:
@@ -88,10 +103,12 @@ class MemorySessionStore:
             return session
 
     def put(self, session: SessionRecord) -> None:
+        _guard_session_authority()
         with self._lock:
             self._sessions[session.session_id] = session
 
     def revoke(self, session_id: str) -> SessionRecord | None:
+        _guard_session_authority()
         with self._lock:
             session = self._sessions.get(session_id)
             if session is None:
@@ -101,6 +118,7 @@ class MemorySessionStore:
             return session
 
     def revoke_for_user(self, user_id: str) -> int:
+        _guard_session_authority()
         with self._lock:
             count = 0
             for session in self._sessions.values():
@@ -140,9 +158,11 @@ class RedisSessionStore:
         return f"{self._user_index_prefix}{user_id}"
 
     def ping(self) -> None:
+        _guard_session_authority()
         self._client.ping()
 
     def get(self, session_id: str) -> SessionRecord | None:
+        _guard_session_authority()
         try:
             raw = self._client.get(self._key(session_id))
         except Exception as exc:
@@ -162,6 +182,7 @@ class RedisSessionStore:
         return session
 
     def put(self, session: SessionRecord) -> None:
+        _guard_session_authority()
         ttl = max(1, int(session.expires_at - time.time()))
         payload = json.dumps(session.to_dict())
         try:
@@ -176,16 +197,15 @@ class RedisSessionStore:
             ) from exc
 
     def revoke(self, session_id: str) -> SessionRecord | None:
+        _guard_session_authority()
         try:
-            session = self.get(session_id)
-            if session is None:
-                raw = self._client.get(self._key(session_id))
-                if raw is None or not isinstance(raw, str):
-                    return None
-                parsed: Any = json.loads(raw)
-                if not isinstance(parsed, dict):
-                    return None
-                session = SessionRecord.from_dict(parsed)
+            raw = self._client.get(self._key(session_id))
+            if raw is None or not isinstance(raw, str):
+                return None
+            parsed: Any = json.loads(raw)
+            if not isinstance(parsed, dict):
+                return None
+            session = SessionRecord.from_dict(parsed)
             session.revoked = True
             remaining = max(1, int(session.expires_at - time.time()))
             self._client.setex(
@@ -201,6 +221,7 @@ class RedisSessionStore:
 
     def revoke_for_user(self, user_id: str) -> int:
         """Revoke all tracked sessions for a user (镇岳 SHOULD / login fixation)."""
+        _guard_session_authority()
         try:
             index_key = self._user_index_key(user_id)
             raw_ids = self._client.smembers(index_key)
@@ -232,7 +253,16 @@ def get_session_store_backend() -> str:
 
 
 def check_redis(*, redis_url: str | None = None) -> str:
-    """Probe Redis. Returns ``ok`` | ``fail`` | ``skipped``."""
+    """Probe Redis **session** domain. Returns ``ok`` | ``fail`` | ``skipped``.
+
+    Drill ``LA_DRILL_REDIS_FAULT=session`` forces ``fail`` (F2b／S).
+    Notify-only drill does **not** fail this probe (F2a／N).
+    """
+    from app.core.redis_fault import is_session_fault_active
+
+    if is_session_fault_active():
+        # Ready probe: fail-closed without spamming metric on every scrape.
+        return "fail"
     if _store_backend == "redis" and isinstance(_store, RedisSessionStore):
         try:
             _store.ping()

@@ -21,7 +21,8 @@ export default defineConfig({
   },
   webServer: {
     command: 'yarn dev --port 3000',
-    url: 'http://localhost:3000/zh',
+    // Prefer a fast 200 path — `/zh` 307→`/` can hang readiness if home is slow.
+    url: 'http://127.0.0.1:3000/login',
     reuseExistingServer: true,
     timeout: 120_000,
   },

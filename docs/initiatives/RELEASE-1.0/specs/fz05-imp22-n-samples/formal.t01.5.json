@@ -1,0 +1,24 @@
+{
+  "sample_id": "formal.t01.5",
+  "scenario_id": "uat.t01_adaptive_explain",
+  "slot_kind": "formal",
+  "run_id": "imp22_formal.t01.5_f5914034",
+  "model_name": "deepseek-flash",
+  "model_policy_ref": "teaching_reply_v0_live",
+  "prompt_role": "teaching_reply",
+  "raw_model_ref": "openai_compatible://deepseek-flash:7eef3465-ac5d-4247-a9a8-0eb62ad7ad65",
+  "user_message": "用挑战语气问我：自己写一行赋值。",
+  "assistant_message": "来，自己写一行赋值。就一行：给一个值起个名字。写出来给我看看。",
+  "has_assistant_message": true,
+  "graph_extras": {},
+  "committed_decision": {
+    "intensity": "challenge",
+    "dial": 1.0,
+    "script_level": "L0",
+    "action": "ask_question"
+  },
+  "n_column": "pending_human",
+  "fz05_total_pass": false,
+  "note": "IMP-22 live transcript for human N review only; live success ≠ N pass ≠ FZ-05 total pass",
+  "batch_id": "imp22_8e46df"
+}

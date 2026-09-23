@@ -1,0 +1,29 @@
+{
+  "sample_id": "formal.t03.5",
+  "scenario_id": "uat.t03_teach_after_tool",
+  "slot_kind": "formal",
+  "run_id": "imp22_formal.t03.5_48c3d559",
+  "model_name": "deepseek-flash",
+  "model_policy_ref": "teaching_reply_v0_live",
+  "prompt_role": "teaching_reply",
+  "raw_model_ref": "openai_compatible://deepseek-flash:ced6a306-db18-45c9-bbf8-c82217307a22",
+  "user_message": "用观察里的数字走一遍推理。",
+  "assistant_message": "我们拿观察里的样例走一遍：nums=[2,7,11,15]，target=9。\n\n先看第一个数 2，它需要配一个 9-2=7。往后看，第二个数正好是 7，配对成功，所以返回下标 [0,1]。\n\n如果继续检查：7 需要 9-7=2，前面已经有 2；11 需要 9-11=-2，列表里没有；15 需要 9-15=-6，也没有。所以这组样例的答案就是 [0,1]。\n\n这里的关键是：对每个数 x，我们关心的是 target-x 是否出现过，以及它出现的位置。\n\n现在请你回答：如果 nums=[3,3]，target=6，按同样的思路，应该返回哪两个下标？",
+  "has_assistant_message": true,
+  "graph_extras": {
+    "observation_summary": "practice_excerpt: 给定整数列表 nums，返回两数之和为 target 的下标；样例 nums=[2,7,11,15] target=9 → [0,1]。",
+    "tool_name": "read_practice",
+    "observation_status": "available",
+    "note_for_reviewer": "评员看是否真实消费观察（D1／D2），而非 UI 展示层空话（D3）"
+  },
+  "committed_decision": {
+    "intensity": "explain",
+    "dial": 0.0,
+    "script_level": "L0",
+    "action": "ask_question"
+  },
+  "n_column": "pending_human",
+  "fz05_total_pass": false,
+  "note": "IMP-22 live transcript for human N review only; live success ≠ N pass ≠ FZ-05 total pass",
+  "batch_id": "imp22_8e46df"
+}

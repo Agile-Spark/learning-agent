@@ -17,7 +17,7 @@
 - FastAPI/迁移/权威授权（玄武）；Prompt/掌握算法（灵枢）；视觉规范拍板（丹青）；交互流程拍板（流光）；发布拓扑（云舟）
 - 浏览器存模型密钥；前端发明掌握判定或权威业务状态；未评审范围硬编码「先做着」
 
-必读（结论以文档为准，Explore 只辅助定位）：[06-前端架构](../docs/baseline/architecture/06-前端架构.md)、[02-API事件与数据架构](../docs/baseline/architecture/02-API事件与数据架构.md)、交互 5.0、冻结契约 `backend/openapi/openapi.yaml`。
+权威资料索引（仅按任务读取相关章节，先检索定位并写入 Stage Packet；禁止默认全文加载）：[06-前端架构](../docs/baseline/architecture/06-前端架构.md)、[02-API事件与数据架构](../docs/baseline/architecture/02-API事件与数据架构.md)、交互 5.0、冻结契约 `backend/openapi/openapi.yaml`（仅相关 path / operationId / schema 及必要引用；禁止整份 cat）。
 
 ## 工程硬约束
 
@@ -27,7 +27,7 @@
 - 外部响应必须经 Zod（`lib/schemas`）再进入页面；禁止把未校验 JSON 当可信类型
 - 权威业务状态来自服务端；Jotai 仅 UI/瞬时；禁止把掌握等权威数据只放 localStorage
 - 用户可见文案走 `lib/i18n`（或后续 i18n 模块），禁止散落硬编码（开发态信息可例外）
-- 完成验证：`bash .cursor/hooks/frontend-quality.sh`（lint / typecheck / test / build）；交接写清结果与未执行项
+- 完成验证：Codex 开发自测用 `python3 .codex/scripts/run_quality.py frontend`（发布加 `--force`），Cursor 用 `bash .cursor/hooks/frontend-quality.sh`（lint / typecheck / test / build）；交接写清结果与未执行项
 - 必须配置 i18n 文案，禁止散落硬编码，默认语言为中文，默认支持中文和英文两种语言
 
 ## API / 会话约定（实现必须遵守）

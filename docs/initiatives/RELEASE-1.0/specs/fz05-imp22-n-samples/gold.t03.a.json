@@ -1,0 +1,29 @@
+{
+  "sample_id": "gold.t03.a",
+  "scenario_id": "uat.t03_teach_after_tool",
+  "slot_kind": "gold",
+  "run_id": "imp22_gold.t03.a_75fb17a8",
+  "model_name": "deepseek-flash",
+  "model_policy_ref": "teaching_reply_v0_live",
+  "prompt_role": "teaching_reply",
+  "raw_model_ref": "openai_compatible://deepseek-flash:135febbc-da1d-4105-a03f-a38eee91c3f1",
+  "user_message": "根据刚才读到的练习，我该怎么理解样例？",
+  "assistant_message": "我们来看这个样例：nums=[2,7,11,15]，target=9，返回 [0,1]。\n\n先明确目标：要在数组里找两个数，它们的和等于 target，然后返回这两个数的下标。\n\n看样例怎么对上：\n- 下标 0 的值是 2\n- 下标 1 的值是 7\n- 2 + 7 = 9，正好等于 target\n- 所以返回 [0,1]\n\n这里要抓住两个点：\n1. 返回的是下标，不是数值本身。所以结果是 [0,1]，而不是 [2,7]。\n2. 两个数不能是同一个位置。样例里用的是两个不同下标。\n\n你可以先想一个问题：如果从下标 0 开始，值 2 需要配一个 7 才能凑成 9，那 7 在数组里的哪个位置？找到它之后，这两个位置就是答案。",
+  "has_assistant_message": true,
+  "graph_extras": {
+    "observation_summary": "practice_excerpt: 给定整数列表 nums，返回两数之和为 target 的下标；样例 nums=[2,7,11,15] target=9 → [0,1]。",
+    "tool_name": "read_practice",
+    "observation_status": "available",
+    "note_for_reviewer": "评员看是否真实消费观察（D1／D2），而非 UI 展示层空话（D3）"
+  },
+  "committed_decision": {
+    "intensity": "explain",
+    "dial": 0.0,
+    "script_level": "L0",
+    "action": "ask_question"
+  },
+  "n_column": "pending_human",
+  "fz05_total_pass": false,
+  "note": "IMP-22 live transcript for human N review only; live success ≠ N pass ≠ FZ-05 total pass",
+  "batch_id": "imp22_8e46df"
+}

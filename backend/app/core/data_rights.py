@@ -374,15 +374,27 @@ def reset_data_rights_store_for_tests(
     return _data_rights_store
 
 
-def assert_user_writes_allowed(user_id: str) -> None:
-    """Freeze learner write paths while deletion is in progress."""
+def assert_user_writes_allowed(
+    user_id: str,
+    *,
+    surface: str | None = None,
+) -> None:
+    """Freeze learner write paths while deletion is in progress.
+
+    Optional ``surface`` (journal／run／checkpoint／…) aligns details with
+    F6 Fake barrier for MAP-12／D-03 pairing; does not change gate logic.
+    """
     if get_data_rights_store().is_deletion_in_progress(user_id):
+        details: dict[str, Any] = {"code": "DELETION_IN_PROGRESS"}
+        if surface is not None:
+            details["surface"] = surface
         raise AppError(
             code="DELETION_IN_PROGRESS",
             message=(
                 "Account deletion is in progress; writes are frozen "
                 "(DELETION_IN_PROGRESS)"
+                + (f" (surface={surface})" if surface else "")
             ),
             status_code=409,
-            details={"code": "DELETION_IN_PROGRESS"},
+            details=details,
         )

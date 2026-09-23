@@ -1,15 +1,24 @@
-# LearningAgent · 本地默认 Compose（MVP-5.2 / H3-a）
+# LearningAgent · 本地默认 Compose（RELEASE-1.0 IMP-2 · 三进程入口）
 #
-# 默认：不起 postgres / redis。真依赖来自宿主 `.env` 的 DATABASE_URL / REDIS_URL。
-# H3-a 签字路径：宿主已有 PG/Redis +（优先）宿主 `uv run` API；本文件仅可选容器化 api。
+# 默认：仅 api。真依赖来自宿主 `.env` 的 DATABASE_URL / REDIS_URL。
+# Workers（profile）：
+#   docker compose --profile workers up -d          # api + agent_worker + sandbox_worker
+#   docker compose --profile agent_worker up -d     # 仅 agent（可叠加 api）
+#   docker compose --profile sandbox_worker up -d
 # 可选一键起库（≠ H3-a）：见 docker-compose.deps.yml
-# 类生产参考（非正式 prod）：见 docker-compose.staging.example.yml
-# 无 Compose web；沙箱默认 mock。
+# 类生产参考：见 docker-compose.staging.example.yml
 #
-# 容器化 api 连宿主库时：
-#   - Docker Desktop / 现代 Compose：extra_hosts 已加 host.docker.internal → host-gateway
-#   - `.env` 中请用 host.docker.internal，勿用 127.0.0.1（容器内 127.0.0.1 指向容器自身）
-#   - 宿主进程 API：继续用 127.0.0.1（见 .env.example）
+# L1 密钥矩阵：api 不注入 MODEL_API_KEY / E2B_API_KEY；
+#   MODEL_* → agent_worker；E2B_* → sandbox_worker。
+# 双开关默认开放开发环境；生产回滚关法见阶段②冻结附录 A。
+# 演练注入（仅 local/dev/test；prod 拒启／staging 忽略）：
+#   IMP-7b F2：LA_DRILL_REDIS_FAULT=off|notify|session（禁停整 Redis 冒充 F2a）
+#     → specs/云舟-RELEASE-1.0-切片6-演练注入钩子.md
+#   IMP-15／16／17／21 MAP：LA_DRILL_FAULT=off|accept_precommit|help_reply|ckpt_write
+#     |accept_postcommit_lost|journal_write|worker_crash
+#     |sse_disconnect|ckpt_incompat|stop_race
+#     |tool_unknown|late_tool_result（MAP-06；门禁同 F2）
+#     → specs/云舟-RELEASE-1.0-切片IMP15／IMP16／IMP17／IMP21-演练注入钩子.md（接线属玄武）
 
 services:
   api:
@@ -18,7 +27,6 @@ services:
       dockerfile: Dockerfile
       target: runtime
     container_name: learningagent-api
-    # 读根目录 `.env`；未设置时无占位（连不上则 ready 诚实失败，禁止假绿）
     environment:
       DATABASE_URL: ${DATABASE_URL:-postgresql+psycopg://learning:learning@host.docker.internal:5432/learning_agent}
       REDIS_URL: ${REDIS_URL:-redis://host.docker.internal:6379/0}
@@ -26,12 +34,15 @@ services:
       PERSISTENCE_STRICT: ${PERSISTENCE_STRICT:-true}
       MODEL_GATEWAY_MODE: ${MODEL_GATEWAY_MODE:-live}
       MODEL_PROVIDER: ${MODEL_PROVIDER:-openai_compatible}
+      # L1: do NOT pass MODEL_API_KEY / E2B_API_KEY into api (K-02 asserts).
       MODEL_BASE_URL: ${MODEL_BASE_URL:-}
-      MODEL_API_KEY: ${MODEL_API_KEY:-}
       MODEL_NAME: ${MODEL_NAME:-}
       SANDBOX_BACKEND: ${SANDBOX_BACKEND:-e2b}
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
-      SERVICE_NAME: ${SERVICE_NAME:-api}
+      SERVICE_NAME: api
+      LA_ADMIT_NEW_V2_THREAD: ${LA_ADMIT_NEW_V2_THREAD:-true}
+      LA_ADMIT_NEW_EXECUTION_COMMANDS: ${LA_ADMIT_NEW_EXECUTION_COMMANDS:-true}
+      LA_DRILL_REDIS_FAULT: ${LA_DRILL_REDIS_FAULT:-off}
       METRICS_ENABLED: ${METRICS_ENABLED:-true}
       OTEL_ENABLED: ${OTEL_ENABLED:-false}
       OTEL_SERVICE_NAME: ${OTEL_SERVICE_NAME:-learningagent-api}
@@ -55,28 +66,62 @@ services:
     command:
       [
         "uvicorn",
-        "app.main:app",
+        "app.entrypoints.api:app",
         "--host",
         "0.0.0.0",
         "--port",
         "3001",
       ]
 
-  worker:
-    profiles: ["worker"]
+  agent_worker:
+    profiles: ["workers", "agent_worker"]
     build:
       context: ./backend
       dockerfile: Dockerfile
       target: runtime
-    container_name: learningagent-worker
+    container_name: learningagent-agent-worker
     environment:
       DATABASE_URL: ${DATABASE_URL:-postgresql+psycopg://learning:learning@host.docker.internal:5432/learning_agent}
       REDIS_URL: ${REDIS_URL:-redis://host.docker.internal:6379/0}
       APP_ENV: ${APP_ENV:-local}
       PERSISTENCE_STRICT: ${PERSISTENCE_STRICT:-true}
       MODEL_GATEWAY_MODE: ${MODEL_GATEWAY_MODE:-live}
+      MODEL_PROVIDER: ${MODEL_PROVIDER:-openai_compatible}
+      MODEL_BASE_URL: ${MODEL_BASE_URL:-}
+      MODEL_API_KEY: ${MODEL_API_KEY:-}
+      MODEL_NAME: ${MODEL_NAME:-}
       SANDBOX_BACKEND: ${SANDBOX_BACKEND:-e2b}
-      SERVICE_NAME: ${SERVICE_NAME:-worker}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      SERVICE_NAME: agent_worker
+      LA_ADMIT_NEW_V2_THREAD: ${LA_ADMIT_NEW_V2_THREAD:-true}
+      LA_ADMIT_NEW_EXECUTION_COMMANDS: ${LA_ADMIT_NEW_EXECUTION_COMMANDS:-true}
+      LA_DRILL_REDIS_FAULT: ${LA_DRILL_REDIS_FAULT:-off}
+      OTEL_SERVICE_NAME: learningagent-agent-worker
     extra_hosts:
       - "host.docker.internal:host-gateway"
-    command: ["python", "-m", "app.workers.runner"]
+    command: ["python", "-m", "app.entrypoints.agent_worker"]
+
+  sandbox_worker:
+    profiles: ["workers", "sandbox_worker"]
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+      target: runtime
+    container_name: learningagent-sandbox-worker
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-postgresql+psycopg://learning:learning@host.docker.internal:5432/learning_agent}
+      REDIS_URL: ${REDIS_URL:-redis://host.docker.internal:6379/0}
+      APP_ENV: ${APP_ENV:-local}
+      PERSISTENCE_STRICT: ${PERSISTENCE_STRICT:-true}
+      SANDBOX_BACKEND: ${SANDBOX_BACKEND:-e2b}
+      E2B_API_KEY: ${E2B_API_KEY:-}
+      E2B_API_BASE_URL: ${E2B_API_BASE_URL:-https://api.e2b.app}
+      E2B_TEMPLATE_ID: ${E2B_TEMPLATE_ID:-base}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      SERVICE_NAME: sandbox_worker
+      LA_ADMIT_NEW_V2_THREAD: ${LA_ADMIT_NEW_V2_THREAD:-true}
+      LA_ADMIT_NEW_EXECUTION_COMMANDS: ${LA_ADMIT_NEW_EXECUTION_COMMANDS:-true}
+      OTEL_SERVICE_NAME: learningagent-sandbox-worker
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    command: ["python", "-m", "app.entrypoints.sandbox_worker"]

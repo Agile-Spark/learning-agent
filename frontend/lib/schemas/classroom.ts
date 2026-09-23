@@ -158,18 +158,24 @@ export const classroomHelpResponseSchema = z.object({
 
 export type ClassroomHelpResponse = z.infer<typeof classroomHelpResponseSchema>;
 
-/** SSE durable / hint envelope (OpenAPI example + classroom_sse). */
+/** SSE durable / hint envelope (v1 + v2 journal). */
 export const classroomSseEnvelopeSchema = z.object({
   event_id: z.string(),
   thread_id: z.string(),
   occurred_at: z.string().optional(),
   type: z.string(),
+  seq: z.number().int().nonnegative().optional(),
+  schema_version: z.number().int().optional(),
+  run_id: z.string().nullable().optional(),
   data: z.record(z.string(), z.unknown()).optional().default({}),
 });
 
 export type ClassroomSseEnvelope = z.infer<typeof classroomSseEnvelopeSchema>;
 
-export type ClassroomChatRole = 'assistant' | 'user' | 'system';
+export type ClassroomChatRole = 'assistant' | 'user' | 'system' | 'notice';
+
+export type ClassroomNoticeKind =
+  't05_a' | 't05_b' | 'limited_help' | 'generic';
 
 export type ClassroomChatMessage = {
   id: string;
@@ -182,19 +188,42 @@ export type ClassroomChatMessage = {
   turnError?: boolean;
   /** Pending text for retry after B1 failure. */
   retryText?: string;
+  /** Conversation-primary T05 / limited notice (not toast-only). */
+  noticeKind?: ClassroomNoticeKind;
 };
 
-/** Map history events → chat bubbles (user / assistant only). */
+/** Map history events → chat bubbles (user / assistant / notice). */
 export function historyEventsToMessages(
   events: ClassroomHistoryEvent[]
 ): ClassroomChatMessage[] {
   const messages: ClassroomChatMessage[] = [];
   for (const event of events) {
-    if (event.type !== 'user_message' && event.type !== 'assistant_message') {
+    if (
+      event.type !== 'user_message' &&
+      event.type !== 'assistant_message' &&
+      event.type !== 'notice' &&
+      event.type !== 'message.committed'
+    ) {
       continue;
     }
     const text = event.data.text;
     if (typeof text !== 'string' || !text.trim()) {
+      continue;
+    }
+    if (event.type === 'notice' || event.data.part_kind === 'notice') {
+      const kindRaw =
+        typeof event.data.notice_kind === 'string'
+          ? event.data.notice_kind
+          : typeof event.data.outcome_class === 'string'
+            ? event.data.outcome_class
+            : 'generic';
+      messages.push({
+        id: event.event_id,
+        role: 'notice',
+        text,
+        occurredAt: event.occurred_at,
+        noticeKind: mapNoticeKind(kindRaw),
+      });
       continue;
     }
     let contextMeta: ContextMeta | null | undefined;
@@ -214,6 +243,28 @@ export function historyEventsToMessages(
     });
   }
   return messages;
+}
+
+function mapNoticeKind(raw: string): ClassroomNoticeKind {
+  if (
+    raw === 't05_a' ||
+    raw === 't05_a_failed' ||
+    raw === 'authority_unavailable'
+  ) {
+    return 't05_a';
+  }
+  if (
+    raw === 't05_b' ||
+    raw === 't05_b_degraded' ||
+    raw === 'degraded' ||
+    raw === 'succeeded_degraded'
+  ) {
+    return 't05_b';
+  }
+  if (raw === 'limited_help' || raw === 'limited') {
+    return 'limited_help';
+  }
+  return 'generic';
 }
 
 /** Display label for「学到哪」— prefer title over bare node id. */

@@ -10,6 +10,12 @@ describe('resolveApiUrl (node / SSR)', () => {
       'http://127.0.0.1:3001/api/v1/me'
     );
   });
+
+  it('将 /api/backend-v2 映射到 FastAPI /api/v2', () => {
+    expect(resolveApiUrl('/api/backend-v2/classroom/threads/t1/snapshot')).toBe(
+      'http://127.0.0.1:3001/api/v2/classroom/threads/t1/snapshot'
+    );
+  });
 });
 
 describe('queryKeys', () => {

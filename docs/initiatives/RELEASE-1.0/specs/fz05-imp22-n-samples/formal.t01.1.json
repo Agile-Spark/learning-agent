@@ -1,0 +1,24 @@
+{
+  "sample_id": "formal.t01.1",
+  "scenario_id": "uat.t01_adaptive_explain",
+  "slot_kind": "formal",
+  "run_id": "imp22_formal.t01.1_3b5d0f38",
+  "model_name": "deepseek-flash",
+  "model_policy_ref": "teaching_reply_v0_live",
+  "prompt_role": "teaching_reply",
+  "raw_model_ref": "openai_compatible://deepseek-flash:f31c14e3-d9ae-480c-be6b-654a79ead12e",
+  "user_message": "我把 x 写成了 3，再 print 为什么还是旧值？",
+  "assistant_message": "你问的是：把 x 写成 3，再 print 为什么还是旧值。按本节 L0 的说法，变量是给值起名字的标签。所以关键不是“写成了 3”，而是你有没有用赋值把名字 x 重新绑到 3 这个值上。如果你只是写了 3，但没有写 x = 3，那么 x 这个标签仍然指着旧值，print(x) 当然还是旧值。你可以检查一下：你写的是单独的 3，还是 x = 3？",
+  "has_assistant_message": true,
+  "graph_extras": {},
+  "committed_decision": {
+    "intensity": "explain",
+    "dial": 0.0,
+    "script_level": "L0",
+    "action": "ask_question"
+  },
+  "n_column": "pending_human",
+  "fz05_total_pass": false,
+  "note": "IMP-22 live transcript for human N review only; live success ≠ N pass ≠ FZ-05 total pass",
+  "batch_id": "imp22_8e46df"
+}

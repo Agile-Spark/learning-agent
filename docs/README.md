@@ -14,7 +14,7 @@
 | [`initiatives/`](initiatives/) | 待评审 / 进行中的需求版本 | 收口后迁入 releases 并清理 |
 | [`releases/`](releases/) | 已完成版本冻结快照 + commit 指针 | **只增不改** |
 
-版本命名：**MVP-x.y**。模板见 [`initiatives/_template/`](initiatives/_template/)。
+版本命名：**MVP-x.y**（惯例）。模板见 [`initiatives/_template/`](initiatives/_template/)。本轮进行中例外：用户指定 [`initiatives/RELEASE-1.0/`](initiatives/RELEASE-1.0/)。
 
 ## 快速入口
 
@@ -36,16 +36,24 @@
 
 ### initiatives
 
+- **进行中（`in_progress`）**：[RELEASE-1.0](initiatives/RELEASE-1.0/) · [STATUS](initiatives/RELEASE-1.0/STATUS.md)（正式产品完善 · A+B · Classroom 打透 · 阶段 ① 技术设计）
+- 归档占位：[MVP-5.6](initiatives/MVP-5.6/README.md) → 已迁 [RELEASE-1.0](initiatives/RELEASE-1.0/)
 - 已收口指针：[MVP-5.5](initiatives/MVP-5.5/README.md) → [release](releases/MVP-5.5/README.md)
 - 已收口指针：[MVP-5.4](initiatives/MVP-5.4/README.md) → [release](releases/MVP-5.4/README.md)
 - 已收口指针：[MVP-5.3](initiatives/MVP-5.3/README.md) → [release](releases/MVP-5.3/README.md)
-- 新开请复制 `_template/` → `initiatives/MVP-x.y/`（同时进行中建议 ≤ 2）
+- 新开请复制 `_template/` → `initiatives/MVP-x.y/`（或用户指定版本名；同时进行中建议 ≤ 2）
 
 ## 规则（防再乱）
 
-团队强制约束见 **`.cursor/rules/docs-requirements-lifecycle.mdc`**（`alwaysApply`）与 `.cursor/TEAM.md`。
+Codex 团队强制约束见 **`.codex/rules/docs-requirements-lifecycle.md`** 与 `.codex/TEAM.md`；Cursor 入口为 `.cursor/rules/docs-requirements-lifecycle.mdc` 与 `.cursor/TEAM.md`。
 
 1. 过程件（单次规格 / 联评全文 / 勾选历史）**不进** `baseline/`。
 2. `releases/` 冻结；勘误只加 `ERRATA.md`。
 3. 同时进行中的 initiative 建议 ≤2。
 4. 收口必写 `DELIVERY.md` + commit 指针 + 回写 `OPEN-ITEMS.md`。
+5. 先选档：轻量只读、明确修复既有行为、文档配置维护只需简短范围、所有权和验证，不强制 initiative/完整 PRD/packet；普通新功能保留需求双确认，产物按影响 N/A；高风险跨模块、安全或迁移走完整流程。新增行为或风险升级时升级。
+6. 正式 initiative 使用 STATUS / IMPACT / OPEN-QUESTIONS / HANDOFF；每阶段在 STATUS 指定唯一 writer（默认主调度，可委派北辰），先交接再换 owner，其他角色只交差分，并行所有权不重叠。HANDOFF 模板 ≤30 行，填写后 ≤40 行且 ≤2400 字符；IMPACT ≤80 行且 ≤6000 字符。
+7. 正式交接/长文使用独立 `packets/<task>.json`；高频代码只用路径和必要片段，小任务可无 manifest。包层 `stage/task/revision/instructions/files`，文件项 `path/start/end`（1-based 闭区间）；`source=approved`（默认）用整文件字节 `sha256`，`source=working` 用选中行 UTF-8 内容 `fragment_sha256`，两种指纹互斥，算法见 context-budget。revision 为批准修订，指纹实算。运行 `.codex/scripts/check_context.py --packet <路径>`；`--emit` 仅输出验证片段。
+8. 获批 initiative 设计/契约增量在明确批准范围内优先，未涉及部分用 baseline；验收并实际生效后才回写。取消/延期保留审批和处置记录，不冒充已完成 release。
+9. STATUS 持久化子阶段、审批原话/证据、获批 revision/范围与唯一下一动作。正常代码、片段或指纹更新不重建代理、不重新审批；实际批准范围、阶段、任务边界变化或上下文超预算才交接重建。
+10. open 总数不限，完整问题落盘，当前对话聚焦 ≤5；按任务依赖判断 blocker，不因数量阻塞独立任务。已决保留 ID、结论、依据，归档仍保留索引。

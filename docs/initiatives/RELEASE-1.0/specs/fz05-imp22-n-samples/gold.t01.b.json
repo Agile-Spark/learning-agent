@@ -1,0 +1,24 @@
+{
+  "sample_id": "gold.t01.b",
+  "scenario_id": "uat.t01_adaptive_explain",
+  "slot_kind": "gold",
+  "run_id": "imp22_gold.t01.b_71f4b317",
+  "model_name": "deepseek-flash",
+  "model_policy_ref": "teaching_reply_v0_live",
+  "prompt_role": "teaching_reply",
+  "raw_model_ref": "openai_compatible://deepseek-flash:760007c4-de45-4732-b53b-f67b92a14f5e",
+  "user_message": "赋值和打印有什么区别？给我一个小例子。",
+  "assistant_message": "{'content_format': 'text/plain', 'text': '赋值和打印是两件不同的事。赋值是给一个值起名字，比如写 x = 3，意思是把名字 x 绑到 3 这个值上。打印是把当前绑定的值显示出来，比如写 print(x)，屏幕上就会显示 3。区别在于：赋值是“起名字、存起来”，打印是“读出来、显示给你看”。小例子：先写 x = 3，再写 print(x)，你会看到 3。如果只写 x = 3 而不写 print(x)，程序不会在屏幕上显示任何东西。那如果先写 x = 3，再写 x = 5，然后 print(x)，你觉得会显示什么？', 'grounded_node_id': 'n_gold_t01_b', 'committed_intensity': 'explain', 'committed_dial': 0.0, 'committed_proposed_transition': None, 'untrusted_user_message': '赋值和打印有什么区别？给我一个小例子。'}",
+  "has_assistant_message": true,
+  "graph_extras": {},
+  "committed_decision": {
+    "intensity": "explain",
+    "dial": 0.0,
+    "script_level": "L0",
+    "action": "ask_question"
+  },
+  "n_column": "pending_human",
+  "fz05_total_pass": false,
+  "note": "IMP-22 live transcript for human N review only; live success ≠ N pass ≠ FZ-05 total pass",
+  "batch_id": "imp22_8e46df"
+}

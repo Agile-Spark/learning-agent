@@ -26,10 +26,12 @@ paths:
       tags:
       - health
       summary: Health Ready
-      description: "Honest dependency readiness (MVP-5.1 / 云舟).\n\n- ``database``\
-        \ / ``redis``: ``ok`` | ``fail`` when configured or strict;\n  ``skipped``\
-        \ only when URL unset and ``PERSISTENCE_STRICT=false`` (CI/test).\n- Required\
-        \ check ``fail`` → HTTP 503, ``status: not_ready``."
+      description: "Honest dependency readiness (MVP-5.1 / 云舟 M6 双轨).\n\n- ``database``\
+        \ / ``redis`` (= session 域): ``ok`` | ``fail`` when configured or\n  strict;\
+        \ ``skipped`` only when URL unset and ``PERSISTENCE_STRICT=false``.\n- ``redis_session``:\
+        \ same as session-domain probe (alias for scrape clarity).\n- ``redis_notify``:\
+        \ N 域；``fail`` **alone** does **not** force not-ready (F2a).\n- Required check\
+        \ ``fail`` → HTTP 503, ``status: not_ready`` (S／DB)."
       operationId: health_ready_api_v1_health_ready_get
       responses:
         '200':
@@ -5032,8 +5034,1444 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+  /api/v2/classroom/threads:
+    post:
+      tags:
+      - classroom-v2
+      summary: Create or get classroom v2 thread
+      operationId: post_thread_api_v2_classroom_threads_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateThreadRequest'
+        required: true
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ThreadResponse'
+        '401':
+          description: Unauthenticated (`UNAUTHENTICATED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden (`FORBIDDEN`) or CSRF validation failed (`CSRF_FAILED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Not found or not visible to subject (`NOT_FOUND`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Idempotency conflict or RUN_IN_FLIGHT / STALE_FENCING.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: State transition denied (`STATE_TRANSITION_DENIED`) or learner
+            role missing (`ROLE_REQUIRED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Rate limited (`RATE_LIMITED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '502':
+          description: Upstream model failure (`UPSTREAM_MODEL_ERROR`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: Model gateway not configured (`MODEL_CONFIG_MISSING`) or dependency
+            unavailable (`REDIS_UNAVAILABLE` / `SANDBOX_UNAVAILABLE`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '504':
+          description: Upstream timeout (`UPSTREAM_TIMEOUT`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '501':
+          description: Contract stub not implemented (`NOT_IMPLEMENTED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '400':
+          description: Validation failed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v2/classroom/threads/{thread_id}:
+    get:
+      tags:
+      - classroom-v2
+      summary: Get classroom v2 thread metadata
+      operationId: get_thread_api_v2_classroom_threads__thread_id__get
+      parameters:
+      - name: thread_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Thread Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ThreadResponse'
+        '401':
+          description: Unauthenticated (`UNAUTHENTICATED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden (`FORBIDDEN`) or CSRF validation failed (`CSRF_FAILED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Not found or not visible to subject (`NOT_FOUND`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Idempotency conflict or RUN_IN_FLIGHT / STALE_FENCING.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: State transition denied (`STATE_TRANSITION_DENIED`) or learner
+            role missing (`ROLE_REQUIRED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Rate limited (`RATE_LIMITED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '502':
+          description: Upstream model failure (`UPSTREAM_MODEL_ERROR`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: Model gateway not configured (`MODEL_CONFIG_MISSING`) or dependency
+            unavailable (`REDIS_UNAVAILABLE` / `SANDBOX_UNAVAILABLE`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '504':
+          description: Upstream timeout (`UPSTREAM_TIMEOUT`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '501':
+          description: Contract stub not implemented (`NOT_IMPLEMENTED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '400':
+          description: Validation failed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v2/classroom/threads/{thread_id}/snapshot:
+    get:
+      tags:
+      - classroom-v2
+      summary: Consistent thread snapshot (last_seq / active_run / can_send)
+      description: Re-entry hydrate for Session Store. Take last_seq then subscribe
+        GET .../events?after_seq= or poll GET .../journal?after_seq=. SSE disconnect
+        does not cancel the run (IMP-5d).
+      operationId: get_snapshot_api_v2_classroom_threads__thread_id__snapshot_get
+      parameters:
+      - name: thread_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Thread Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ThreadSnapshot'
+        '401':
+          description: Unauthenticated (`UNAUTHENTICATED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden (`FORBIDDEN`) or CSRF validation failed (`CSRF_FAILED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Not found or not visible to subject (`NOT_FOUND`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Idempotency conflict or RUN_IN_FLIGHT / STALE_FENCING.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: State transition denied (`STATE_TRANSITION_DENIED`) or learner
+            role missing (`ROLE_REQUIRED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Rate limited (`RATE_LIMITED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '502':
+          description: Upstream model failure (`UPSTREAM_MODEL_ERROR`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: Model gateway not configured (`MODEL_CONFIG_MISSING`) or dependency
+            unavailable (`REDIS_UNAVAILABLE` / `SANDBOX_UNAVAILABLE`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '504':
+          description: Upstream timeout (`UPSTREAM_TIMEOUT`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '501':
+          description: Contract stub not implemented (`NOT_IMPLEMENTED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '400':
+          description: Validation failed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v2/classroom/threads/{thread_id}/journal:
+    get:
+      tags:
+      - classroom-v2
+      summary: Poll committed journal after seq cursor
+      description: REST incremental companion to SSE. Same committed journal as events
+        stream. Heartbeat is SSE-only and does not advance seq.
+      operationId: get_journal_api_v2_classroom_threads__thread_id__journal_get
+      parameters:
+      - name: thread_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Thread Id
+      - name: after_seq
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 0
+          default: 0
+          title: After Seq
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 500
+          minimum: 1
+          default: 100
+          title: Limit
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JournalPage'
+        '401':
+          description: Unauthenticated (`UNAUTHENTICATED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden (`FORBIDDEN`) or CSRF validation failed (`CSRF_FAILED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Not found or not visible to subject (`NOT_FOUND`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Idempotency conflict or RUN_IN_FLIGHT / STALE_FENCING.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: State transition denied (`STATE_TRANSITION_DENIED`) or learner
+            role missing (`ROLE_REQUIRED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Rate limited (`RATE_LIMITED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '502':
+          description: Upstream model failure (`UPSTREAM_MODEL_ERROR`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: Model gateway not configured (`MODEL_CONFIG_MISSING`) or dependency
+            unavailable (`REDIS_UNAVAILABLE` / `SANDBOX_UNAVAILABLE`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '504':
+          description: Upstream timeout (`UPSTREAM_TIMEOUT`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '501':
+          description: Contract stub not implemented (`NOT_IMPLEMENTED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '400':
+          description: Validation failed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v2/classroom/threads/{thread_id}/messages:
+    get:
+      tags:
+      - classroom-v2
+      summary: Paginated history messages (before_seq; no model invoke)
+      description: Projects message-class events from committed journal／authority.
+        Query before_seq for older pages (seq < before_seq). Does not start a model
+        or accept a new run (IMP-18c).
+      operationId: get_messages_api_v2_classroom_threads__thread_id__messages_get
+      parameters:
+      - name: thread_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Thread Id
+      - name: before_seq
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: integer
+            minimum: 1
+          - type: 'null'
+          title: Before Seq
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 500
+          minimum: 1
+          default: 50
+          title: Limit
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessagesPage'
+        '401':
+          description: Unauthenticated (`UNAUTHENTICATED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden (`FORBIDDEN`) or CSRF validation failed (`CSRF_FAILED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Not found or not visible to subject (`NOT_FOUND`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Idempotency conflict or RUN_IN_FLIGHT / STALE_FENCING.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: State transition denied (`STATE_TRANSITION_DENIED`) or learner
+            role missing (`ROLE_REQUIRED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Rate limited (`RATE_LIMITED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '502':
+          description: Upstream model failure (`UPSTREAM_MODEL_ERROR`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: Model gateway not configured (`MODEL_CONFIG_MISSING`) or dependency
+            unavailable (`REDIS_UNAVAILABLE` / `SANDBOX_UNAVAILABLE`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '504':
+          description: Upstream timeout (`UPSTREAM_TIMEOUT`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '501':
+          description: Contract stub not implemented (`NOT_IMPLEMENTED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '400':
+          description: Validation failed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v2/classroom/threads/{thread_id}/events:
+    get:
+      tags:
+      - classroom-v2
+      summary: Public SSE journal stream (after_seq / Last-Event-ID)
+      description: 'Single public event stream. On connect: snapshot_hint, then replay
+        after cursor, then live poll + heartbeat. Disconnect ≠ cancel.'
+      operationId: get_events_api_v2_classroom_threads__thread_id__events_get
+      parameters:
+      - name: thread_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Thread Id
+      - name: after_seq
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: integer
+            minimum: 0
+          - type: 'null'
+          title: After Seq
+      - name: Last-Event-ID
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Last-Event-Id
+      - name: Last-Event-ID
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Last-Event-Id
+      responses:
+        '200':
+          description: text/event-stream of committed journal events
+          content:
+            application/json:
+              schema: {}
+            text/event-stream: {}
+        '401':
+          description: Unauthenticated (`UNAUTHENTICATED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden (`FORBIDDEN`) or CSRF validation failed (`CSRF_FAILED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Not found or not visible to subject (`NOT_FOUND`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Idempotency conflict or RUN_IN_FLIGHT / STALE_FENCING.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: State transition denied (`STATE_TRANSITION_DENIED`) or learner
+            role missing (`ROLE_REQUIRED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Rate limited (`RATE_LIMITED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '502':
+          description: Upstream model failure (`UPSTREAM_MODEL_ERROR`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: Model gateway not configured (`MODEL_CONFIG_MISSING`) or dependency
+            unavailable (`REDIS_UNAVAILABLE` / `SANDBOX_UNAVAILABLE`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '504':
+          description: Upstream timeout (`UPSTREAM_TIMEOUT`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '501':
+          description: Contract stub not implemented (`NOT_IMPLEMENTED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '400':
+          description: Validation failed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v2/classroom/threads/{thread_id}/runs:
+    post:
+      tags:
+      - classroom-v2
+      summary: Accept classroom run (idempotent; writes task_semantics)
+      description: Server resolves task_semantics from intent + authenticated context_refs.
+        Clients must not self-report task_semantics. Requires Idempotency-Key + CSRF.
+      operationId: post_run_api_v2_classroom_threads__thread_id__runs_post
+      parameters:
+      - name: thread_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Thread Id
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          description: UUID idempotency key required for write operations.
+          title: Idempotency-Key
+        description: UUID idempotency key required for write operations.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AcceptRunRequest'
+      responses:
+        '202':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AcceptRunResponse'
+        '401':
+          description: Unauthenticated (`UNAUTHENTICATED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden (`FORBIDDEN`) or CSRF validation failed (`CSRF_FAILED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Not found or not visible to subject (`NOT_FOUND`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Idempotency conflict or RUN_IN_FLIGHT / STALE_FENCING.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: State transition denied (`STATE_TRANSITION_DENIED`) or learner
+            role missing (`ROLE_REQUIRED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Rate limited (`RATE_LIMITED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '502':
+          description: Upstream model failure (`UPSTREAM_MODEL_ERROR`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: Model gateway not configured (`MODEL_CONFIG_MISSING`) or dependency
+            unavailable (`REDIS_UNAVAILABLE` / `SANDBOX_UNAVAILABLE`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '504':
+          description: Upstream timeout (`UPSTREAM_TIMEOUT`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '501':
+          description: Contract stub not implemented (`NOT_IMPLEMENTED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '400':
+          description: Validation failed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v2/classroom/runs/{run_id}:
+    get:
+      tags:
+      - classroom-v2
+      summary: Get run status / outcome projection
+      operationId: get_run_api_v2_classroom_runs__run_id__get
+      parameters:
+      - name: run_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Run Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RunResponse'
+        '401':
+          description: Unauthenticated (`UNAUTHENTICATED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden (`FORBIDDEN`) or CSRF validation failed (`CSRF_FAILED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Not found or not visible to subject (`NOT_FOUND`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Idempotency conflict or RUN_IN_FLIGHT / STALE_FENCING.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: State transition denied (`STATE_TRANSITION_DENIED`) or learner
+            role missing (`ROLE_REQUIRED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Rate limited (`RATE_LIMITED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '502':
+          description: Upstream model failure (`UPSTREAM_MODEL_ERROR`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: Model gateway not configured (`MODEL_CONFIG_MISSING`) or dependency
+            unavailable (`REDIS_UNAVAILABLE` / `SANDBOX_UNAVAILABLE`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '504':
+          description: Upstream timeout (`UPSTREAM_TIMEOUT`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '501':
+          description: Contract stub not implemented (`NOT_IMPLEMENTED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '400':
+          description: Validation failed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v2/classroom/runs/{run_id}/cancel:
+    post:
+      tags:
+      - classroom-v2
+      summary: Request run cancel (cancel_requested ≠ stopped)
+      description: Persists cancel intent. Queued runs may go straight to cancelled.
+        In-flight runs become cancel_requested until worker fencing CAS lands cancelled.
+        Requires Idempotency-Key + CSRF. UI must not treat cancel_requested as already
+        stopped (IX-C2).
+      operationId: post_cancel_api_v2_classroom_runs__run_id__cancel_post
+      parameters:
+      - name: run_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Run Id
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          description: UUID idempotency key required for write operations.
+          title: Idempotency-Key
+        description: UUID idempotency key required for write operations.
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CancelRunResult'
+        '401':
+          description: Unauthenticated (`UNAUTHENTICATED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden (`FORBIDDEN`) or CSRF validation failed (`CSRF_FAILED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Not found or not visible to subject (`NOT_FOUND`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Idempotency conflict or RUN_IN_FLIGHT / STALE_FENCING.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: State transition denied (`STATE_TRANSITION_DENIED`) or learner
+            role missing (`ROLE_REQUIRED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Rate limited (`RATE_LIMITED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '502':
+          description: Upstream model failure (`UPSTREAM_MODEL_ERROR`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: Model gateway not configured (`MODEL_CONFIG_MISSING`) or dependency
+            unavailable (`REDIS_UNAVAILABLE` / `SANDBOX_UNAVAILABLE`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '504':
+          description: Upstream timeout (`UPSTREAM_TIMEOUT`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '501':
+          description: Contract stub not implemented (`NOT_IMPLEMENTED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '400':
+          description: Validation failed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v2/dependency-jobs/resources:
+    post:
+      tags:
+      - dependency-jobs-v2
+      summary: Ensure Resource
+      operationId: ensure_resource_api_v2_dependency_jobs_resources_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EnsureResourceRequest'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResourceResponse'
+        '401':
+          description: Unauthenticated (`UNAUTHENTICATED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden (`FORBIDDEN`) or CSRF validation failed (`CSRF_FAILED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Not found or not visible to subject (`NOT_FOUND`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Idempotency / RESOURCE_IN_FLIGHT / RESOURCE_VERSION_CONFLICT.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: State transition denied (`STATE_TRANSITION_DENIED`) or learner
+            role missing (`ROLE_REQUIRED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Rate limited (`RATE_LIMITED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '502':
+          description: Upstream model failure (`UPSTREAM_MODEL_ERROR`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: Model gateway not configured (`MODEL_CONFIG_MISSING`) or dependency
+            unavailable (`REDIS_UNAVAILABLE` / `SANDBOX_UNAVAILABLE`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '504':
+          description: Upstream timeout (`UPSTREAM_TIMEOUT`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '501':
+          description: Contract stub not implemented (`NOT_IMPLEMENTED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '400':
+          description: Validation failed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v2/dependency-jobs/resources/{resource_id}:
+    get:
+      tags:
+      - dependency-jobs-v2
+      summary: Get Resource
+      operationId: get_resource_api_v2_dependency_jobs_resources__resource_id__get
+      parameters:
+      - name: resource_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Resource Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResourceResponse'
+        '401':
+          description: Unauthenticated (`UNAUTHENTICATED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden (`FORBIDDEN`) or CSRF validation failed (`CSRF_FAILED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Not found or not visible to subject (`NOT_FOUND`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Idempotency / RESOURCE_IN_FLIGHT / RESOURCE_VERSION_CONFLICT.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: State transition denied (`STATE_TRANSITION_DENIED`) or learner
+            role missing (`ROLE_REQUIRED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Rate limited (`RATE_LIMITED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '502':
+          description: Upstream model failure (`UPSTREAM_MODEL_ERROR`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: Model gateway not configured (`MODEL_CONFIG_MISSING`) or dependency
+            unavailable (`REDIS_UNAVAILABLE` / `SANDBOX_UNAVAILABLE`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '504':
+          description: Upstream timeout (`UPSTREAM_TIMEOUT`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '501':
+          description: Contract stub not implemented (`NOT_IMPLEMENTED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '400':
+          description: Validation failed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v2/dependency-jobs:
+    post:
+      tags:
+      - dependency-jobs-v2
+      summary: Accept Job
+      operationId: accept_job_api_v2_dependency_jobs_post
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          description: UUID idempotency key required for write operations.
+          title: Idempotency-Key
+        description: UUID idempotency key required for write operations.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AcceptJobRequest'
+      responses:
+        '202':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AcceptJobResponse'
+        '401':
+          description: Unauthenticated (`UNAUTHENTICATED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden (`FORBIDDEN`) or CSRF validation failed (`CSRF_FAILED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Not found or not visible to subject (`NOT_FOUND`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Idempotency / RESOURCE_IN_FLIGHT / RESOURCE_VERSION_CONFLICT.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: State transition denied (`STATE_TRANSITION_DENIED`) or learner
+            role missing (`ROLE_REQUIRED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Rate limited (`RATE_LIMITED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '502':
+          description: Upstream model failure (`UPSTREAM_MODEL_ERROR`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: Model gateway not configured (`MODEL_CONFIG_MISSING`) or dependency
+            unavailable (`REDIS_UNAVAILABLE` / `SANDBOX_UNAVAILABLE`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '504':
+          description: Upstream timeout (`UPSTREAM_TIMEOUT`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '501':
+          description: Contract stub not implemented (`NOT_IMPLEMENTED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '400':
+          description: Validation failed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v2/dependency-jobs/{job_id}:
+    get:
+      tags:
+      - dependency-jobs-v2
+      summary: Get Job
+      operationId: get_job_api_v2_dependency_jobs__job_id__get
+      parameters:
+      - name: job_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Job Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JobResponse'
+        '401':
+          description: Unauthenticated (`UNAUTHENTICATED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden (`FORBIDDEN`) or CSRF validation failed (`CSRF_FAILED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Not found or not visible to subject (`NOT_FOUND`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Idempotency / RESOURCE_IN_FLIGHT / RESOURCE_VERSION_CONFLICT.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: State transition denied (`STATE_TRANSITION_DENIED`) or learner
+            role missing (`ROLE_REQUIRED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Rate limited (`RATE_LIMITED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '502':
+          description: Upstream model failure (`UPSTREAM_MODEL_ERROR`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: Model gateway not configured (`MODEL_CONFIG_MISSING`) or dependency
+            unavailable (`REDIS_UNAVAILABLE` / `SANDBOX_UNAVAILABLE`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '504':
+          description: Upstream timeout (`UPSTREAM_TIMEOUT`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '501':
+          description: Contract stub not implemented (`NOT_IMPLEMENTED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '400':
+          description: Validation failed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
 components:
   schemas:
+    AcceptJobRequest:
+      properties:
+        task_type:
+          type: string
+          enum:
+          - curriculum_model
+          - profile_model
+          - diagnosis_model
+          title: Task Type
+          default: curriculum_model
+        resource_id:
+          type: string
+          title: Resource Id
+        input_snapshot_ref:
+          type: string
+          title: Input Snapshot Ref
+        expected_resource_version:
+          type: integer
+          title: Expected Resource Version
+        concurrency_policy:
+          type: string
+          const: conflict_reject
+          title: Concurrency Policy
+          default: conflict_reject
+        timeout_seconds:
+          type: integer
+          title: Timeout Seconds
+          default: 120
+        payload_ref:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Payload Ref
+        input:
+          additionalProperties: true
+          type: object
+          title: Input
+      type: object
+      required:
+      - resource_id
+      - input_snapshot_ref
+      - expected_resource_version
+      title: AcceptJobRequest
+    AcceptJobResponse:
+      properties:
+        job_id:
+          type: string
+          title: Job Id
+        task_type:
+          type: string
+          title: Task Type
+        resource_id:
+          type: string
+          title: Resource Id
+        status:
+          type: string
+          title: Status
+        expected_resource_version:
+          type: integer
+          title: Expected Resource Version
+        attempt:
+          type: integer
+          title: Attempt
+        replayed:
+          type: boolean
+          title: Replayed
+      type: object
+      required:
+      - job_id
+      - task_type
+      - resource_id
+      - status
+      - expected_resource_version
+      - attempt
+      - replayed
+      title: AcceptJobResponse
+    AcceptRunRequest:
+      properties:
+        intent:
+          type: string
+          enum:
+          - user_turn
+          - request_help
+          title: Intent
+        input:
+          additionalProperties: true
+          type: object
+          title: Input
+        context_refs:
+          items:
+            $ref: '#/components/schemas/ContextRef'
+          type: array
+          title: Context Refs
+        expected_resource_version:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Expected Resource Version
+      type: object
+      required:
+      - intent
+      title: AcceptRunRequest
+    AcceptRunResponse:
+      properties:
+        run_id:
+          type: string
+          title: Run Id
+        thread_id:
+          type: string
+          title: Thread Id
+        status:
+          type: string
+          title: Status
+        task_semantics:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Task Semantics
+        attempt_no:
+          type: integer
+          title: Attempt No
+        replayed:
+          type: boolean
+          title: Replayed
+      type: object
+      required:
+      - run_id
+      - thread_id
+      - status
+      - task_semantics
+      - attempt_no
+      - replayed
+      title: AcceptRunResponse
+    ActiveRunSnapshot:
+      properties:
+        run_id:
+          type: string
+          title: Run Id
+        status:
+          type: string
+          enum:
+          - queued
+          - running
+          - waiting
+          - cancel_requested
+          - succeeded
+          - failed
+          - cancelled
+          - recovering
+          title: Status
+        outcome:
+          anyOf:
+          - type: string
+            enum:
+            - completed
+            - limited
+            - failed
+            - cancelled
+          - type: 'null'
+          title: Outcome
+        original_task_completed:
+          anyOf:
+          - type: boolean
+          - type: 'null'
+          title: Original Task Completed
+        task_semantics:
+          anyOf:
+          - type: string
+            enum:
+            - explain_execution
+            - general_tutor
+            - explicit_help
+          - type: 'null'
+          title: Task Semantics
+        attempt_no:
+          type: integer
+          title: Attempt No
+          default: 0
+        cancel_requested:
+          type: boolean
+          title: Cancel Requested
+          default: false
+      type: object
+      required:
+      - run_id
+      - status
+      title: ActiveRunSnapshot
+      description: 快照内 active Run 最小投影（织梦 Session Store）。
     AnswerResult:
       properties:
         verdict:
@@ -5163,6 +6601,40 @@ components:
       - catalog
       title: BadgesResponse
       description: GET /me/badges — earned awards + unlockable catalog (交互 5.0).
+    CancelRunResult:
+      properties:
+        run_id:
+          type: string
+          title: Run Id
+        thread_id:
+          type: string
+          title: Thread Id
+        status:
+          type: string
+          enum:
+          - queued
+          - running
+          - waiting
+          - cancel_requested
+          - succeeded
+          - failed
+          - cancelled
+          - recovering
+          title: Status
+        cancel_requested:
+          type: boolean
+          title: Cancel Requested
+        replayed:
+          type: boolean
+          title: Replayed
+          default: false
+      type: object
+      required:
+      - run_id
+      - thread_id
+      - status
+      - cancel_requested
+      title: CancelRunResult
     CapabilitySummary:
       properties:
         schema_version:
@@ -5460,6 +6932,21 @@ components:
       - message
       title: ClassroomTurnRequest
       description: POST /classroom/threads/{thread_id}/turns body.
+    ContextRef:
+      properties:
+        ref:
+          type: string
+          title: Ref
+        ref_type:
+          type: string
+          title: Ref Type
+          description: 如 practice_snapshot | curriculum_version
+      type: object
+      required:
+      - ref
+      - ref_type
+      title: ContextRef
+      description: 已鉴权资源引用（客户端只报引用；语义由服务端解析）。
     CourseContentStatusLiteral:
       type: string
       enum:
@@ -5627,6 +7114,28 @@ components:
       - published
       title: CourseVersionStatusLiteral
       description: course_version.status (architecture 02 §5.2).
+    CreateThreadRequest:
+      properties:
+        goal_id:
+          type: string
+          title: Goal Id
+        curriculum_version:
+          type: string
+          title: Curriculum Version
+        business_version:
+          type: integer
+          title: Business Version
+          default: 0
+        thread_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Thread Id
+      type: object
+      required:
+      - goal_id
+      - curriculum_version
+      title: CreateThreadRequest
     DataRequestKind:
       type: string
       enum:
@@ -6083,6 +7592,24 @@ components:
       - scene
       - code
       title: EmailCodeVerifyRequest
+    EnsureResourceRequest:
+      properties:
+        resource_id:
+          type: string
+          title: Resource Id
+        plan_version:
+          type: integer
+          title: Plan Version
+          default: 1
+        content_ref:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Content Ref
+      type: object
+      required:
+      - resource_id
+      title: EnsureResourceRequest
     ErrorBody:
       properties:
         code:
@@ -6291,6 +7818,113 @@ components:
       - archived
       title: GoalStatus
       description: Learning goal state machine (architecture 02 §5.3).
+    JobResponse:
+      properties:
+        job_id:
+          type: string
+          title: Job Id
+        task_type:
+          type: string
+          title: Task Type
+        resource_id:
+          type: string
+          title: Resource Id
+        status:
+          type: string
+          title: Status
+        apply_status:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Apply Status
+        failure_code:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Failure Code
+        expected_resource_version:
+          type: integer
+          title: Expected Resource Version
+        input_snapshot_ref:
+          type: string
+          title: Input Snapshot Ref
+        concurrency_policy:
+          type: string
+          title: Concurrency Policy
+        attempt:
+          type: integer
+          title: Attempt
+      type: object
+      required:
+      - job_id
+      - task_type
+      - resource_id
+      - status
+      - apply_status
+      - failure_code
+      - expected_resource_version
+      - input_snapshot_ref
+      - concurrency_policy
+      - attempt
+      title: JobResponse
+    JournalEventView:
+      properties:
+        event_id:
+          type: string
+          title: Event Id
+        thread_id:
+          type: string
+          title: Thread Id
+        seq:
+          type: integer
+          title: Seq
+        type:
+          type: string
+          title: Type
+        schema_version:
+          type: integer
+          title: Schema Version
+          default: 1
+        run_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Run Id
+        data:
+          additionalProperties: true
+          type: object
+          title: Data
+      type: object
+      required:
+      - event_id
+      - thread_id
+      - seq
+      - type
+      title: JournalEventView
+      description: 公共 journal 事件（classroom.events.v1 形状精简）。
+    JournalPage:
+      properties:
+        thread_id:
+          type: string
+          title: Thread Id
+        last_seq:
+          type: integer
+          title: Last Seq
+        after_seq:
+          type: integer
+          title: After Seq
+        events:
+          items:
+            $ref: '#/components/schemas/JournalEventView'
+          type: array
+          title: Events
+      type: object
+      required:
+      - thread_id
+      - last_seq
+      - after_seq
+      - events
+      title: JournalPage
     LearningProgressPayload:
       properties:
         current_node_id:
@@ -6519,6 +8153,81 @@ components:
       - workspace_id
       title: MeResponse
       description: GET /me — authenticated user basics.
+    MessageView:
+      properties:
+        seq:
+          type: integer
+          title: Seq
+        event_id:
+          type: string
+          title: Event Id
+        type:
+          type: string
+          title: Type
+        role:
+          anyOf:
+          - type: string
+            enum:
+            - user
+            - assistant
+            - system
+            - notice
+          - type: 'null'
+          title: Role
+        run_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Run Id
+        content:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Content
+        parts:
+          items:
+            additionalProperties: true
+            type: object
+          type: array
+          title: Parts
+        data:
+          additionalProperties: true
+          type: object
+          title: Data
+      type: object
+      required:
+      - seq
+      - event_id
+      - type
+      title: MessageView
+      description: 历史消息投影项（自 journal／权威；不启模型）。
+    MessagesPage:
+      properties:
+        thread_id:
+          type: string
+          title: Thread Id
+        last_seq:
+          type: integer
+          title: Last Seq
+        before_seq:
+          type: integer
+          title: Before Seq
+        has_more:
+          type: boolean
+          title: Has More
+          default: false
+        messages:
+          items:
+            $ref: '#/components/schemas/MessageView'
+          type: array
+          title: Messages
+      type: object
+      required:
+      - thread_id
+      - last_seq
+      - before_seq
+      title: MessagesPage
+      description: GET .../messages?before_seq= 分页（契约冻结 §4.1）。
     MisconceptionCandidate:
       properties:
         id:
@@ -7769,6 +9478,31 @@ components:
       required:
       - valid
       title: ResetPreviewResponse
+    ResourceResponse:
+      properties:
+        resource_id:
+          type: string
+          title: Resource Id
+        plan_version:
+          type: integer
+          title: Plan Version
+        content_ref:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Content Ref
+        active_job_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Active Job Id
+      type: object
+      required:
+      - resource_id
+      - plan_version
+      - content_ref
+      - active_job_id
+      title: ResourceResponse
     RuleVerdictPayload:
       properties:
         passed:
@@ -7794,6 +9528,49 @@ components:
       - passed
       title: RuleVerdictPayload
       description: Deterministic can_do RuleVerdict (not model-overridable).
+    RunResponse:
+      properties:
+        run_id:
+          type: string
+          title: Run Id
+        thread_id:
+          type: string
+          title: Thread Id
+        status:
+          type: string
+          title: Status
+        outcome:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Outcome
+        original_task_completed:
+          anyOf:
+          - type: boolean
+          - type: 'null'
+          title: Original Task Completed
+        task_semantics:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Task Semantics
+        attempt_no:
+          type: integer
+          title: Attempt No
+        cancel_requested:
+          type: boolean
+          title: Cancel Requested
+      type: object
+      required:
+      - run_id
+      - thread_id
+      - status
+      - outcome
+      - original_task_completed
+      - task_semantics
+      - attempt_no
+      - cancel_requested
+      title: RunResponse
     SentResponse:
       properties:
         sent:
@@ -7906,6 +9683,110 @@ components:
       - passed
       title: StageAcceptanceInfo
       description: Acceptance outcome attached to submit response.
+    ThreadResponse:
+      properties:
+        thread_id:
+          type: string
+          title: Thread Id
+        goal_id:
+          type: string
+          title: Goal Id
+        curriculum_version:
+          type: string
+          title: Curriculum Version
+        business_version:
+          type: integer
+          title: Business Version
+        active_run_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Active Run Id
+        event_head:
+          type: integer
+          title: Event Head
+      type: object
+      required:
+      - thread_id
+      - goal_id
+      - curriculum_version
+      - business_version
+      - active_run_id
+      - event_head
+      title: ThreadResponse
+    ThreadSnapshot:
+      properties:
+        thread_id:
+          type: string
+          title: Thread Id
+        goal_id:
+          type: string
+          title: Goal Id
+        curriculum_version:
+          type: string
+          title: Curriculum Version
+        business_version:
+          type: integer
+          title: Business Version
+        last_seq:
+          type: integer
+          title: Last Seq
+        can_send:
+          type: boolean
+          title: Can Send
+        can_send_block_reason:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Can Send Block Reason
+        active_run:
+          anyOf:
+          - $ref: '#/components/schemas/ActiveRunSnapshot'
+          - type: 'null'
+        messages:
+          items:
+            additionalProperties: true
+            type: object
+          type: array
+          title: Messages
+        notices:
+          items:
+            additionalProperties: true
+            type: object
+          type: array
+          title: Notices
+        draft:
+          anyOf:
+          - additionalProperties: true
+            type: object
+          - type: 'null'
+          title: Draft
+        waiting:
+          anyOf:
+          - additionalProperties: true
+            type: object
+          - type: 'null'
+          title: Waiting
+        recent_events:
+          items:
+            $ref: '#/components/schemas/JournalEventView'
+          type: array
+          title: Recent Events
+      type: object
+      required:
+      - thread_id
+      - goal_id
+      - curriculum_version
+      - business_version
+      - last_seq
+      - can_send
+      title: ThreadSnapshot
+      description: 'GET .../snapshot 一致性快照（最小字段）。
+
+
+        重进：取 ``last_seq`` → ``GET .../journal?after_seq=`` 或 SSE ``after_seq``。
+
+        SSE 断开 ≠ 取消；``can_send`` 仅服务端权威（M8）。'
     ErrorCode:
       type: string
       description: Machine-readable error codes (architecture 02 §4 + T1.1/T1.2).
@@ -7930,6 +9811,7 @@ components:
       - MODEL_BUDGET_EXCEEDED
       - UPSTREAM_MODEL_ERROR
       - SANDBOX_UNAVAILABLE
+      - ADMIT_REJECTED
       - PLAN_INCOMPLETE
       - PLAN_NOT_CONFIRMABLE
       - PLAN_GENERATION_FAILED
@@ -7973,6 +9855,12 @@ tags:
 - name: classroom
   description: Socratic classroom threads and SSE. Voice is out of P0; explicit help
     follows hard Dial→讲解 rule.
+- name: classroom-v2
+  description: RELEASE-1.0 Classroom v2 command surface (`/api/v2/classroom`). Idempotent
+    run accept writes server-resolved task_semantics.
+- name: dependency-jobs-v2
+  description: RELEASE-1.0 OPS-C1 dependency model jobs (`/api/v2/dependency-jobs`).
+    Application CAS; model success ≠ applied.
 - name: practices
   description: Practice sessions, code snapshots, and sandbox runs (T6.2 mock / T6.1
     Job+E2B). POST .../runs returns 202.

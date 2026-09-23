@@ -1,5 +1,5 @@
-# Multi-stage backend image: same artifact for api (default) and worker.
-# Assumes package layout under /app with entry `app.main:app` (玄武 T0.1).
+# Multi-stage backend image: same artifact for api / agent_worker / sandbox_worker.
+# Default entry: app.entrypoints.api:app (RELEASE-1.0 IMP-2 L1).
 # Build context: ./backend
 
 ARG PYTHON_VERSION=3.12
@@ -60,6 +60,7 @@ USER appuser
 
 EXPOSE 3001
 
-# Default: API process. Override in compose for worker:
-#   command: ["python", "-m", "app.workers.runner"]
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "3001"]
+# Default: API process. Compose overrides for workers:
+#   python -m app.entrypoints.agent_worker
+#   python -m app.entrypoints.sandbox_worker
+CMD ["uvicorn", "app.entrypoints.api:app", "--host", "0.0.0.0", "--port", "3001"]
