@@ -45,7 +45,7 @@
 
 ## 规则（防再乱）
 
-Codex 团队强制约束见 **`.codex/rules/docs-requirements-lifecycle.md`** 与 `.codex/TEAM.md`；Cursor 入口为 `.cursor/rules/docs-requirements-lifecycle.mdc` 与 `.cursor/TEAM.md`。
+团队统一使用 Codex，强制约束见 **`.codex/rules/docs-requirements-lifecycle.md`** 与 `.codex/TEAM.md`。历史发布快照和验证记录中的 `.cursor/` 命令仅作为当时的执行证据保留；当前检查入口为 `python3 .codex/scripts/run_quality.py backend|frontend|team`（选择一个范围，合并/发布加 `--force`）。
 
 1. 过程件（单次规格 / 联评全文 / 勾选历史）**不进** `baseline/`。
 2. `releases/` 冻结；勘误只加 `ERRATA.md`。

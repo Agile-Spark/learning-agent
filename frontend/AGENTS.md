@@ -1,7 +1,7 @@
 # Frontend Agent 指南
 
 本文件只约定 **`frontend/` 的领域边界与工程约束**。  
-不替代 Cursor 内置能力：**Explore**（搜代码）、**Bash**（跑命令）、**Browser**（浏览器联调）——需要时直接委派，勿在本文件复述其用法。
+代码检索、命令执行和浏览器联调使用当前会话可用工具；角色调度遵守 `.codex/TEAM.md`。
 
 默认实现角色：**织梦**。改行为前读产品/交互/UI 与 API 契约；需求或设计决策变化须暂停并回写文档。启动与脚本以 `package.json` 为准。
 
@@ -27,7 +27,7 @@
 - 外部响应必须经 Zod（`lib/schemas`）再进入页面；禁止把未校验 JSON 当可信类型
 - 权威业务状态来自服务端；Jotai 仅 UI/瞬时；禁止把掌握等权威数据只放 localStorage
 - 用户可见文案走 `lib/i18n`（或后续 i18n 模块），禁止散落硬编码（开发态信息可例外）
-- 完成验证：Codex 开发自测用 `python3 .codex/scripts/run_quality.py frontend`（发布加 `--force`），Cursor 用 `bash .cursor/hooks/frontend-quality.sh`（lint / typecheck / test / build）；交接写清结果与未执行项
+- 完成验证：从仓库根目录运行 `python3 .codex/scripts/run_quality.py frontend`（合并/发布加 `--force`）；交接写清结果与未执行项
 - 必须配置 i18n 文案，禁止散落硬编码，默认语言为中文，默认支持中文和英文两种语言
 
 ## API / 会话约定（实现必须遵守）

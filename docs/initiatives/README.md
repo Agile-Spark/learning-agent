@@ -1,6 +1,6 @@
 # initiatives · 待评审 / 进行中
 
-复制 [`_template/`](_template/) 为 `MVP-x.y/`（或用户指定版本名），维护 `STATUS.md`，并**先写** `IMPACT.md` + `OPEN-QUESTIONS.md`（交接用 `HANDOFF.md`）。上下文预算见 `.cursor/rules/context-budget.mdc`。
+正式迭代复制 [`_template/`](_template/) 为 `MVP-x.y/`（或用户指定版本名），维护 `STATUS.md`，并**先写** `IMPACT.md` + `OPEN-QUESTIONS.md`（交接用 `HANDOFF.md`）。轻量维护按 `.codex/TEAM.md` 执行，无需新建 initiative。上下文预算见 `.codex/rules/context-budget.md`。
 
 收口后迁入 `releases/<ver>/`，并清理本目录下对应文件夹（可留 stub）。
 

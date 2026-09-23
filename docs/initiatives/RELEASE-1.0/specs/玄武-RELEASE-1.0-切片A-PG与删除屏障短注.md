@@ -41,5 +41,6 @@ LA_TEST_DATABASE_URL=postgresql+psycopg://…@…/learning_agent_test \
   uv run pytest tests/test_dependency_job_imp9_pg.py \
                 tests/test_classroom_v2_imp8_deletion_barrier.py -q
 
-bash .cursor/hooks/backend-quality.sh
+# 从仓库根目录运行
+python3 .codex/scripts/run_quality.py backend
 ```

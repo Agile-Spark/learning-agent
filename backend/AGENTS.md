@@ -15,7 +15,7 @@
 - 跨模块改数据经对方 application service 或领域事件，禁止直接 update 外表
 - 事务内禁止调用 LLM / 沙箱 / 对象存储；跨边界用 Job/Outbox
 - 变更路由或模型后导出契约：`uv run python scripts/export_openapi.py`
-- 完成验证：Codex 开发自测用 `python3 .codex/scripts/run_quality.py backend`（发布加 `--force`），Cursor 用 `bash .cursor/hooks/backend-quality.sh`（或等价 `uv run` ruff/mypy/pytest）；交接写清验证结果与未执行项
+- 完成验证：从仓库根目录运行 `python3 .codex/scripts/run_quality.py backend`（合并/发布加 `--force`）；交接写清验证结果与未执行项
 
 ## API / 安全约定（实现必须遵守）
 

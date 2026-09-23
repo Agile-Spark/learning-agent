@@ -1,6 +1,6 @@
 # LearningAgent Codex 研发团队
 
-本目录维护 Codex 十角色团队、上下文预算、需求生命周期与质量门禁。Codex 只加载本目录规则；Cursor 使用自己的配置，共享文档模板按 docs/README.md 管理。
+本目录是项目唯一的研发团队配置入口，维护 Codex 十角色团队、上下文预算、需求生命周期与质量门禁。文档模板按 docs/README.md 管理。
 
 ## 启用与使用
 
@@ -38,18 +38,18 @@
 
 修复遇到新增行为或高风险就升级；档位不能用于绕过风险评审。问题完整入账，对话只聚焦最多5项，按依赖阻塞任务而非按问题数量停工。
 
-## 配置映射与加载
+## 配置与加载
 
-| Cursor | Codex |
+| 配置 | 用途 |
 | --- | --- |
-| agents/*.md | agents/*.toml，name / description / developer_instructions |
-| rules/*.mdc 的 alwaysApply / globs | 常驻仅根 AGENTS + TEAM + context-budget；其余按角色/阶段读取章节 |
-| commands/beichen.md | skills/beichen/SKILL.md，通过“北辰，开始需求收集”触发 |
-| skills/frontend-ui | skills/frontend-ui/SKILL.md，由 TEAM 和前端任务按需读取 |
-| sessionStart | SessionStart，记录会话检查基线并提示入口，不重复注入 TEAM |
-| stop 的 followup_message | Stop 只检查会话内变化范围；新失败用 decision=block / reason |
+| agents/*.toml | 角色名称、描述和专属指令 |
+| TEAM.md + rules/ | 常驻仅根 AGENTS + TEAM + context-budget；其余按角色/阶段读取章节 |
+| skills/beichen/SKILL.md | 通过“北辰，开始需求收集”触发 |
+| skills/frontend-ui/SKILL.md | 由 TEAM 和前端任务按需读取 |
+| hooks.json · SessionStart | 记录会话检查基线并提示入口，不重复注入 TEAM |
+| hooks.json · Stop | 只检查会话内变化范围；新失败用 decision=block / reason |
 
-技能正文在 `.codex/skills/`。TEAM 提供自然语言入口；官方自动发现目录为 `.agents/skills/` 或已安装的用户技能。安装副本需另行同步，修改本项目源文件不会自动更新用户目录。Cursor 的 `/beichen` 不是 Codex 原生命令。
+技能正文在 `.codex/skills/`。TEAM 提供自然语言入口；官方自动发现目录为 `.agents/skills/` 或已安装的用户技能。安装副本需另行同步，修改本项目源文件不会自动更新用户目录。
 
 ## 上下文与迭代
 

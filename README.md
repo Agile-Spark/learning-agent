@@ -126,11 +126,11 @@ cd backend && uv sync && uv run pytest
 从仓库根目录：
 
 ```bash
-bash .cursor/hooks/backend-quality.sh    # uv + uv.lock
-bash .cursor/hooks/frontend-quality.sh   # Yarn 4 + yarn.lock
+python3 .codex/scripts/run_quality.py backend    # uv + uv.lock
+python3 .codex/scripts/run_quality.py frontend   # Yarn 4 + yarn.lock
 ```
 
-本地 Hook **不能替代** CI。CI backend job 强制 `MODEL_GATEWAY_MODE=fake` + `PERSISTENCE_STRICT=false`。
+合并/发布检查加 `--force`，强制实际执行。本地 Hook **不能替代** CI。CI backend job 强制 `MODEL_GATEWAY_MODE=fake` + `PERSISTENCE_STRICT=false`。
 
 ## 回滚（本地）
 
