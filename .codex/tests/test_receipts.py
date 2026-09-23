@@ -3,10 +3,11 @@ import os
 import shutil
 import subprocess
 import sys
-import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
+
+from _workspace_temp import workspace_temporary_directory
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -16,7 +17,7 @@ import hook_state
 
 class ReceiptTests(unittest.TestCase):
     def setUp(self):
-        self.temporary = tempfile.TemporaryDirectory()
+        self.temporary = workspace_temporary_directory()
         self.addCleanup(self.temporary.cleanup)
         self.root = Path(self.temporary.name)
         subprocess.run(["git", "init", "-q", str(self.root)], check=True, capture_output=True)
