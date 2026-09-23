@@ -6,10 +6,11 @@ import os
 import shutil
 import subprocess
 import sys
-import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
+
+from _workspace_temp import workspace_temporary_directory
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -23,7 +24,7 @@ SPEC.loader.exec_module(STOP)
 
 class HookProtocolTests(unittest.TestCase):
     def setUp(self):
-        self.temporary = tempfile.TemporaryDirectory()
+        self.temporary = workspace_temporary_directory()
         self.addCleanup(self.temporary.cleanup)
         self.root = Path(self.temporary.name)
         self.git("init", "-q")
@@ -224,7 +225,7 @@ class HookProtocolTests(unittest.TestCase):
 
 class QualityScriptTests(unittest.TestCase):
     def setUp(self):
-        self.temporary = tempfile.TemporaryDirectory()
+        self.temporary = workspace_temporary_directory()
         self.addCleanup(self.temporary.cleanup)
         self.root = Path(self.temporary.name)
         shutil.copytree(ROOT / ".codex/hooks", self.root / ".codex/hooks")
