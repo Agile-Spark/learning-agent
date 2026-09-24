@@ -8,22 +8,22 @@ import pytest
 IDOR_CASES = [
     pytest.param(
         "IDOR-01",
-        "GET /api/v1/goals/{goal_id} 跨用户 goal → 404 NOT_FOUND（不泄露存在性）",
+        "GET /api/v2/goals/{goal_id} 跨用户 goal → 404 NOT_FOUND（不泄露存在性）",
         id="IDOR-01-goal",
     ),
     pytest.param(
         "IDOR-02",
-        "GET /api/v1/classroom/threads/{thread_id} 跨用户 thread → 404",
+        "GET /api/v2/classroom/threads/{thread_id} 跨用户 thread → 404",
         id="IDOR-02-thread",
     ),
     pytest.param(
         "IDOR-03",
-        "GET /api/v1/classroom/threads/{thread_id}/events SSE 跨用户订阅拒绝",
+        "GET /api/v2/classroom/threads/{thread_id}/events SSE 跨用户订阅拒绝",
         id="IDOR-03-sse",
     ),
     pytest.param(
         "IDOR-04",
-        "GET /api/v1/me/data-requests/{id}/download 跨用户导出 object key → 拒绝",
+        "GET /api/v2/me/data-rights/requests/{id}/download 跨用户导出 object key → 拒绝",
         id="IDOR-04-export",
     ),
 ]

@@ -100,6 +100,17 @@ export const classroomV2ThreadMetaSchema = z.object({
 
 export type ClassroomV2ThreadMeta = z.infer<typeof classroomV2ThreadMetaSchema>;
 
+export const classroomV2CreateThreadRequestSchema = z.object({
+  goal_id: z.string().min(1),
+  curriculum_version: z.string().min(1),
+  business_version: z.number().int().optional(),
+  thread_id: z.string().min(1).optional(),
+});
+
+export type ClassroomV2CreateThreadRequest = z.infer<
+  typeof classroomV2CreateThreadRequestSchema
+>;
+
 export const classroomV2AcceptRunRequestSchema = z.object({
   intent: z.enum(['user_turn', 'request_help']),
   input: z.record(z.string(), z.unknown()).optional().default({}),

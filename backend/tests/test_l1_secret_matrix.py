@@ -76,6 +76,17 @@ def test_test_env_skips_matrix() -> None:
     assert_process_secret_matrix(s)
 
 
+def test_settings_skip_flag_honors_dotenv() -> None:
+    """``.env`` LA_SKIP_SECRET_MATRIX=1 maps to Settings; must skip without os.environ."""
+    s = _settings(
+        service_name="api",
+        model_api_key="sk-live-not-a-placeholder",
+        e2b_api_key="e2b_live_not_placeholder",
+        la_skip_secret_matrix=True,
+    )
+    assert_process_secret_matrix(s)
+
+
 def test_admit_gate_defaults_open() -> None:
     s = _settings()
     assert s.la_admit_new_v2_thread is True

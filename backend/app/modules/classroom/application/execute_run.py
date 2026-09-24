@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import uuid
+from datetime import UTC, datetime
 from typing import Any
 
 from app.core.errors import AppError
@@ -31,10 +32,14 @@ def _require_fencing(
     *,
     claim: LeaseClaim,
 ) -> tuple[RunRecord, AttemptRecord]:
-    run = uow.get_run(claim.run_id)
+    job = uow.lock_job(claim.run_id)
+    uow.lock_thread(claim.thread_id)
+    run = uow.lock_run(claim.run_id)
     attempt = uow.get_attempt(run_id=claim.run_id, attempt_no=claim.attempt_no)
     if run is None or attempt is None:
         raise AppError(code="NOT_FOUND", message="run/attempt not found", status_code=404)
+    if run.status in _TERMINAL:
+        raise AppError(code="CONFLICT_REJECT", message="run already terminal", status_code=409)
     if attempt.worker_id != claim.worker_id:
         raise AppError(
             code="STALE_FENCING",
@@ -42,6 +47,16 @@ def _require_fencing(
             status_code=409,
             details={"worker_id": claim.worker_id},
         )
+    if (
+        job is None
+        or job.status != "running"
+        or job.worker_id != claim.worker_id
+        or job.attempt_no != claim.attempt_no
+        or job.fencing_token != claim.fencing_token
+        or job.lease_until is None
+        or job.lease_until <= datetime.now(UTC)
+    ):
+        raise AppError(code="STALE_FENCING", message="job lease is stale", status_code=409)
     try:
         assert_fencing_valid(
             presented=claim.fencing_token,
@@ -112,6 +127,7 @@ def mark_run_started(
     uow.save_run(run)
     uow.save_attempt(attempt)
     uow.append_journal(event)
+    uow.append_outbox(event_id=event.event_id, run_id=claim.run_id, event_type=event.event_type)
     uow.commit()
     return event
 
@@ -230,6 +246,12 @@ def finalize_run_from_graph(
 
     uow.save_run(run)
     uow.save_attempt(attempt)
+    job = uow.lock_job(claim.run_id)
+    if job is not None:
+        job.status = "done"
+        job.lease_until = None
+        uow.save_job(job)
     uow.append_journal(event)
+    uow.append_outbox(event_id=event.event_id, run_id=claim.run_id, event_type=event.event_type)
     uow.commit()
     return event

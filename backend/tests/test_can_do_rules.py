@@ -25,9 +25,11 @@ from app.core.classroom import (
 from app.core.config import get_settings
 from app.core.evidence import get_evidence_store, reset_evidence_store_for_tests
 from app.core.goals import reset_goal_store_for_tests
+from app.core.jobs import reset_job_store_for_tests
 from app.core.practice import get_practice_store, reset_practice_store_for_tests
 from app.core.profiles import reset_profile_store_for_tests
 from app.core.rate_limit import reset_login_rate_limiter_for_tests
+from app.core.sandbox_quota import reset_sandbox_quota_gate_for_tests
 from app.core.session import MemorySessionStore, reset_session_store_for_tests
 from app.core.users import reset_user_store_for_tests
 from app.domain.assessment.engine import (
@@ -54,6 +56,8 @@ def client() -> Iterator[TestClient]:
     os.environ["PERSISTENCE_STRICT"] = "false"
     os.environ.pop("REDIS_URL", None)
     os.environ.pop("DATABASE_URL", None)
+    os.environ["SANDBOX_NEW_JOBS_ENABLED"] = "true"
+    os.environ["SANDBOX_INLINE_WORKER"] = "true"
     get_settings.cache_clear()
     reset_session_store_for_tests(MemorySessionStore())
     reset_user_store_for_tests()
@@ -62,6 +66,8 @@ def client() -> Iterator[TestClient]:
     reset_classroom_stores_for_tests()
     reset_evidence_store_for_tests()
     reset_practice_store_for_tests()
+    reset_job_store_for_tests()
+    reset_sandbox_quota_gate_for_tests()
     reset_classroom_service_for_tests(ClassroomService())
     reset_practice_service_for_tests(
         PracticeService(sandbox=IsolatedFixtureSandbox())
@@ -70,6 +76,8 @@ def client() -> Iterator[TestClient]:
     app = create_app()
     with TestClient(app) as test_client:
         yield test_client
+    os.environ.pop("SANDBOX_NEW_JOBS_ENABLED", None)
+    os.environ.pop("SANDBOX_INLINE_WORKER", None)
     get_settings.cache_clear()
     reset_session_store_for_tests(MemorySessionStore())
     reset_user_store_for_tests()
@@ -78,6 +86,8 @@ def client() -> Iterator[TestClient]:
     reset_classroom_stores_for_tests()
     reset_evidence_store_for_tests()
     reset_practice_store_for_tests()
+    reset_job_store_for_tests()
+    reset_sandbox_quota_gate_for_tests()
     reset_classroom_service_for_tests()
     reset_practice_service_for_tests()
     reset_login_rate_limiter_for_tests()
@@ -181,7 +191,7 @@ def test_practice_pass_writes_can_do_evidence_candidate(client: TestClient) -> N
     mastery_before = get_mastery_store().write_count
 
     created = client.post(
-        "/api/v1/practices",
+        "/api/v2/practices",
         headers={CSRF_HEADER: csrf, "Idempotency-Key": _idem_key()},
         json={
             "title": "can_do smoke",
@@ -193,7 +203,7 @@ def test_practice_pass_writes_can_do_evidence_candidate(client: TestClient) -> N
     practice_id = created.json()["id"]
 
     run = client.post(
-        f"/api/v1/practices/{practice_id}/runs",
+        f"/api/v2/practices/{practice_id}/runs",
         headers={CSRF_HEADER: csrf, "Idempotency-Key": _idem_key()},
         json={
             "rule_eval": {
@@ -232,7 +242,7 @@ def test_practice_fail_no_can_do_evidence_no_mastery(client: TestClient) -> None
     evidence_before = len(get_evidence_store().list_can_do_candidates())
 
     created = client.post(
-        "/api/v1/practices",
+        "/api/v2/practices",
         headers={CSRF_HEADER: csrf, "Idempotency-Key": _idem_key()},
         json={"title": "fail case"},
     )
@@ -240,7 +250,7 @@ def test_practice_fail_no_can_do_evidence_no_mastery(client: TestClient) -> None
     practice_id = created.json()["id"]
 
     run = client.post(
-        f"/api/v1/practices/{practice_id}/runs",
+        f"/api/v2/practices/{practice_id}/runs",
         headers={CSRF_HEADER: csrf, "Idempotency-Key": _idem_key()},
         json={
             "rule_eval": {
@@ -273,13 +283,13 @@ def test_practice_fail_no_can_do_evidence_no_mastery(client: TestClient) -> None
 def test_practice_get_run_roundtrip(client: TestClient) -> None:
     csrf = _login(client)
     created = client.post(
-        "/api/v1/practices",
+        "/api/v2/practices",
         headers={CSRF_HEADER: csrf, "Idempotency-Key": _idem_key()},
         json={"title": "roundtrip"},
     )
     practice_id = created.json()["id"]
     run = client.post(
-        f"/api/v1/practices/{practice_id}/runs",
+        f"/api/v2/practices/{practice_id}/runs",
         headers={CSRF_HEADER: csrf, "Idempotency-Key": _idem_key()},
         json={
             "rule_eval": {
@@ -293,7 +303,7 @@ def test_practice_get_run_roundtrip(client: TestClient) -> None:
     )
     run_id = run.json()["id"]
     assert run.status_code == 202
-    got = client.get(f"/api/v1/practices/{practice_id}/runs/{run_id}")
+    got = client.get(f"/api/v2/practices/{practice_id}/runs/{run_id}")
     assert got.status_code == 200
     assert got.json()["id"] == run_id
     assert got.json()["verdict"]["passed"] is True

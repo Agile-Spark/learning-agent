@@ -61,7 +61,6 @@ class Settings(BaseSettings):
 
     app_name: str = "LearningAgent API"
     app_env: str = "development"
-    api_prefix: str = "/api/v1"
     # Local / compose default listen port (host and container).
     api_port: int = 3001
     database_url: str | None = None
@@ -99,6 +98,12 @@ class Settings(BaseSettings):
     # None → local/development → live; APP_ENV=test → fake. Never silent Fake under live.
     model_gateway_mode: str | None = None
     model_provider: str = "openai_compatible"
+    model_strict_json_schema: bool = False
+    model_json_object: bool = True
+    model_tool_call: bool = False
+    model_content_parts: bool = False
+    model_streaming_structured: bool = False
+    model_max_schema_bytes: int = Field(default=64_000, ge=1_024, le=1_000_000)
     model_base_url: str | None = None
     model_api_key: str | None = None
     model_name: str | None = None
@@ -143,6 +148,9 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
     # api | agent_worker | sandbox_worker (legacy "worker" deprecated)
     service_name: str = "api"
+    # Local DX: honor ``LA_SKIP_SECRET_MATRIX=1`` from ``.env`` (Settings) as well
+    # as process env. Prefer unset MODEL_*/E2B_* for api; skip is emergency only.
+    la_skip_secret_matrix: bool = False
     metrics_enabled: bool = True
     # OTEL: off by default for local noise; enable via OTEL_ENABLED=true.
     otel_enabled: bool = False
@@ -160,7 +168,7 @@ class Settings(BaseSettings):
     e2b_api_key: str | None = None
     e2b_api_base_url: str = "https://api.e2b.app"
     e2b_template_id: str = "base"
-    sandbox_new_jobs_enabled: bool = True
+    sandbox_new_jobs_enabled: bool = False
     sandbox_timeout_seconds: int = Field(default=30, ge=5, le=120)
     sandbox_output_max_chars: int = Field(default=2000, ge=256, le=65536)
     # None → True when backend is mock (preserve T6.2 sync 202); False for e2b.

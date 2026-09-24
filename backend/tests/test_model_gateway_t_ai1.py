@@ -456,13 +456,13 @@ def test_profile_chat_http_live_missing_config_returns_503(
     with TestClient(app) as client:
         csrf = login_as(client, user_id="usr_df05_missing_key")
         role = client.put(
-            "/api/v1/me/profile/role",
+            "/api/v2/me/profile/role",
             headers={CSRF_HEADER: csrf},
             json={"preset": "backend_developer"},
         )
         assert role.status_code == 200
         chat = client.post(
-            "/api/v1/me/profile/chat/turns",
+            "/api/v2/me/profile/chat/turns",
             headers={CSRF_HEADER: csrf},
             json={"message": "I use Python daily."},
         )

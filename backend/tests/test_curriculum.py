@@ -133,7 +133,7 @@ def test_import_rejects_unknown_prereq() -> None:
 
 def test_get_courses_api(client: TestClient) -> None:
     _login(client)
-    empty = client.get("/api/v1/courses")
+    empty = client.get("/api/v2/courses")
     assert empty.status_code == 200
     assert empty.json()["total"] == 0
 
@@ -141,7 +141,7 @@ def test_get_courses_api(client: TestClient) -> None:
     for path in SAMPLE_FILES:
         service.import_file(path)
 
-    listed = client.get("/api/v1/courses")
+    listed = client.get("/api/v2/courses")
     assert listed.status_code == 200
     body = listed.json()
     assert body["total"] == 3
@@ -152,7 +152,7 @@ def test_get_courses_api(client: TestClient) -> None:
         "cv_mock_c3_agent_v0",
     }
 
-    detail = client.get("/api/v1/courses/cv_mock_c1_llm_v0")
+    detail = client.get("/api/v2/courses/cv_mock_c1_llm_v0")
     assert detail.status_code == 200
     payload = detail.json()
     assert payload["status"] == "published"
@@ -162,13 +162,13 @@ def test_get_courses_api(client: TestClient) -> None:
     assert payload["nodes"][0]["script_id"] in payload["scripts"]
     assert payload["nodes"][0]["rubric_id"] in payload["rubrics"]
 
-    missing = client.get("/api/v1/courses/cv_does_not_exist")
+    missing = client.get("/api/v2/courses/cv_does_not_exist")
     assert missing.status_code == 404
     assert missing.json()["error"]["code"] == "NOT_FOUND"
 
 
 def test_get_courses_requires_auth(client: TestClient) -> None:
-    response = client.get("/api/v1/courses")
+    response = client.get("/api/v2/courses")
     assert response.status_code == 401
 
 
@@ -202,7 +202,7 @@ def test_plan_confirm_compatible_after_import(client: TestClient) -> None:
     CurriculumService().import_file(CONTENT_DIR / "c3_agent_v0.yaml")
 
     created = client.post(
-        "/api/v1/goals",
+        "/api/v2/goals",
         headers={CSRF_HEADER: csrf, "Idempotency-Key": _idem_key()},
         json={"raw_text": "Learn LangGraph agents"},
     )
@@ -210,13 +210,13 @@ def test_plan_confirm_compatible_after_import(client: TestClient) -> None:
     goal_id = created.json()["id"]
 
     clarify = client.post(
-        f"/api/v1/goals/{goal_id}/clarify",
+        f"/api/v2/goals/{goal_id}/clarify",
         headers={CSRF_HEADER: csrf, "Idempotency-Key": _idem_key()},
         json={"answers": {"tech_topic": "LangGraph"}},
     )
     assert clarify.status_code == 200
 
-    start = client.get(f"/api/v1/goals/{goal_id}/diagnostic")
+    start = client.get(f"/api/v2/goals/{goal_id}/diagnostic")
     assert start.status_code == 200
     answers = [
         ("dq_v0_01", {"kind": "mcq", "option_id": "A"}),
@@ -233,7 +233,7 @@ def test_plan_confirm_compatible_after_import(client: TestClient) -> None:
     last = None
     for qid, ans in answers:
         last = client.post(
-            f"/api/v1/goals/{goal_id}/diagnostic/answers",
+            f"/api/v2/goals/{goal_id}/diagnostic/answers",
             headers={CSRF_HEADER: csrf, "Idempotency-Key": _idem_key()},
             json={"question_id": qid, "answer": ans},
         )
@@ -241,7 +241,7 @@ def test_plan_confirm_compatible_after_import(client: TestClient) -> None:
     assert last is not None
     assert last.json()["goal_status"] == "plan_ready"
 
-    plan = client.get(f"/api/v1/goals/{goal_id}/plan")
+    plan = client.get(f"/api/v2/goals/{goal_id}/plan")
     assert plan.status_code == 200
     plan_body = plan.json()
     assert plan_body["plan"]["course_version_id"] == "cv_mock_c3_agent_v0"
@@ -250,7 +250,7 @@ def test_plan_confirm_compatible_after_import(client: TestClient) -> None:
     assert "C3" in plan_body["plan"]["course_title"]
 
     confirm = client.post(
-        f"/api/v1/goals/{goal_id}/plan/confirm",
+        f"/api/v2/goals/{goal_id}/plan/confirm",
         headers={CSRF_HEADER: csrf, "Idempotency-Key": _idem_key()},
         json={"course_version_id": "cv_mock_c3_agent_v0"},
     )

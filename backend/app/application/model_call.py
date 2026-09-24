@@ -3,35 +3,26 @@
 from __future__ import annotations
 
 import time
+from collections.abc import Callable
 from typing import Any
 
 from app.adapters.llm.factory import get_model_gateway
 from app.adapters.llm.prompt_registry import policy_ref_for, prompt_ref_for
 from app.application.generation_gate import GenerationCancelled
+from app.contracts.model_outputs import ContractRef
 from app.core.config import Settings, get_settings
 from app.core.errors import AppError
 from app.core.logging import get_logger
-from app.domain.plan.syllabus_v1 import ContractError
 from app.ports.model_gateway import ModelGateway, ModelRequest
 
 logger = get_logger("learningagent.model_call")
-
-_REPAIRABLE = frozenset(
-    {
-        "schema",
-        "extra_fields",
-        "empty_or_length",
-        "incomplete",
-        "locale",
-    }
-)
-
 
 def call_json_role(
     *,
     role: str,
     context: dict[str, Any],
-    parse: Any,
+    parse: Callable[[dict[str, Any]], Any] | None = None,
+    contract_ref: ContractRef | None = None,
     timeout_ms: int,
     max_output_tokens: int,
     gateway: ModelGateway | None = None,
@@ -44,41 +35,45 @@ def call_json_role(
     policy = policy_ref_for(role, mode if mode in {"live", "fake", "recorded"} else "live")
     started = time.perf_counter()
     try:
-        first = _complete(
-            model,
-            role=role,
-            context=context,
-            policy=policy,
-            timeout_ms=timeout_ms,
-            max_output_tokens=max_output_tokens,
-        )
-        _reject_truncation(first, max_output_tokens)
         try:
-            parsed = parse(_public_payload(first))
-        except ContractError as exc:
-            if exc.reason not in _REPAIRABLE:
-                raise _rejected(exc) from exc
-            repair_ctx = {
-                **context,
-                "untrusted": {
-                    **(context.get("untrusted") or {}),
-                    "repair_errors": [exc.reason],
-                },
-            }
-            second = _complete(
+            first = _complete(
                 model,
                 role=role,
-                context=repair_ctx,
+                context=context,
                 policy=policy,
                 timeout_ms=timeout_ms,
                 max_output_tokens=max_output_tokens,
+                contract_ref=contract_ref,
             )
-            _reject_truncation(second, max_output_tokens)
+        except AppError as exc:
+            if contract_ref is None or exc.code not in {
+                "MODEL_OUTPUT_INVALID",
+                "MODEL_CONTRACT_MISMATCH",
+            }:
+                raise
+            repair_ctx = _repair_context(context, exc.code)
             try:
-                parsed = parse(_public_payload(second))
-            except ContractError as again:
-                raise _rejected(again) from again
-        return parsed
+                second = _complete(
+                    model,
+                    role=role,
+                    context=repair_ctx,
+                    policy=policy,
+                    timeout_ms=timeout_ms,
+                    max_output_tokens=max_output_tokens,
+                    repair_reason=exc.code,
+                    contract_ref=contract_ref,
+                )
+            except AppError as again:
+                raise AppError(
+                    code="MODEL_REPAIR_EXHAUSTED",
+                    message="Model output repair failed",
+                    status_code=502,
+                    details={"role": role, "contract_ref": contract_ref.model_dump()},
+                ) from again
+            _reject_truncation(second, max_output_tokens)
+            return _parse_payload(second, parse)
+        _reject_truncation(first, max_output_tokens)
+        return _parse_payload(first, parse)
     except GenerationCancelled:
         raise
     except AppError:
@@ -102,20 +97,29 @@ def _complete(
     policy: str,
     timeout_ms: int,
     max_output_tokens: int,
+    repair_reason: str | None = None,
+    contract_ref: ContractRef | None = None,
 ) -> dict[str, Any]:
     from app.application.visible_stream import consume_model
 
+    request_context = dict(context)
+    if repair_reason:
+        request_context["_repair_instruction"] = (
+            "The previous output failed contract validation. Correct this issue "
+            f"before returning the JSON object: {repair_reason}."
+        )
     response = consume_model(
         model,
         ModelRequest(
             role=role,
             prompt_ref=prompt_ref_for(role),
-            context=context,
+            context=request_context,
             model_policy_ref=policy,
             timeout_ms=timeout_ms,
             max_output_tokens=max_output_tokens,
             max_retries=0,
             fallback_model_policy_ref=None,
+            output_contract_ref=contract_ref,
         ),
     )
     structured = response.structured
@@ -139,6 +143,23 @@ def _complete(
     return structured
 
 
+def _parse_payload(
+    payload: dict[str, Any], parse: Callable[[dict[str, Any]], Any] | None
+) -> Any:
+    public = _public_payload(payload)
+    return parse(public) if parse is not None else public
+
+
+def _repair_context(context: dict[str, Any], reason: str) -> dict[str, Any]:
+    return {
+        **context,
+        "untrusted": {
+            **(context.get("untrusted") or {}),
+            "repair_errors": [reason],
+        },
+    }
+
+
 def _reject_truncation(payload: dict[str, Any], max_output_tokens: int) -> None:
     usage = payload.get("_usage") or {}
     tokens = int(usage.get("completion_tokens") or 0)
@@ -153,13 +174,3 @@ def _reject_truncation(payload: dict[str, Any], max_output_tokens: int) -> None:
 
 def _public_payload(payload: dict[str, Any]) -> dict[str, Any]:
     return {key: value for key, value in payload.items() if key != "_usage"}
-
-
-def _rejected(exc: ContractError) -> AppError:
-    code = "MODEL_OUTPUT_REJECTED"
-    return AppError(
-        code=code,
-        message="Model output was rejected",
-        status_code=502,
-        details={"reason": exc.reason},
-    )

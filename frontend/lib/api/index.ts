@@ -1,13 +1,4 @@
-export {
-  classroomEventsUrl,
-  createClassroomThread,
-  getClassroomHistory,
-  getClassroomThread,
-  parseClassroomSseData,
-  requestClassroomHelp,
-  submitClassroomTurn,
-  subscribeClassroomEvents,
-} from './classroom';
+export { parseClassroomSseData } from './classroom';
 export { apiFetch, resolveApiUrl } from './client';
 export {
   CSRF_COOKIE_NAME,

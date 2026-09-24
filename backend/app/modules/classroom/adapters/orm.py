@@ -97,3 +97,68 @@ class ClassroomEventJournalRow(Base):
         server_default=func.now(),
         nullable=False,
     )
+
+
+class ClassroomRunJobRow(Base, TimestampMixin):
+    __tablename__ = "classroom_run_job"
+
+    run_id: Mapped[str] = mapped_column(Text, primary_key=True)
+    status: Mapped[str] = mapped_column(Text, nullable=False, default="queued", index=True)
+    worker_id: Mapped[str | None] = mapped_column(Text, nullable=True)
+    lease_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    fencing_token: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0)
+    attempt_no: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    side_effect_dispatched: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+
+
+class ClassroomOutboxRow(Base):
+    __tablename__ = "classroom_outbox"
+
+    id: Mapped[str] = mapped_column(Text, primary_key=True)
+    run_id: Mapped[str] = mapped_column(Text, nullable=False, index=True)
+    event_type: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    delivered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class AgentActionRow(Base, TimestampMixin):
+    __tablename__ = "agent_action"
+    __table_args__ = (
+        UniqueConstraint("run_id", "semantic_slot", name="uq_agent_action_run_slot"),
+    )
+
+    id: Mapped[str] = mapped_column(Text, primary_key=True)
+    run_id: Mapped[str] = mapped_column(Text, nullable=False, index=True)
+    owner_user_id: Mapped[str] = mapped_column(Text, nullable=False)
+    semantic_slot: Mapped[str] = mapped_column(Text, nullable=False)
+    practice_id: Mapped[str] = mapped_column(Text, nullable=False)
+    snapshot_id: Mapped[str] = mapped_column(Text, nullable=False)
+    snapshot_hash: Mapped[str] = mapped_column(Text, nullable=False)
+    parameter_hash: Mapped[str] = mapped_column(Text, nullable=False)
+    resource_policy_version: Mapped[str] = mapped_column(Text, nullable=False)
+    status: Mapped[str] = mapped_column(Text, nullable=False)
+    version: Mapped[int] = mapped_column(Integer, nullable=False)
+
+
+class AgentApprovalRow(Base, TimestampMixin):
+    __tablename__ = "agent_approval"
+
+    id: Mapped[str] = mapped_column(Text, primary_key=True)
+    action_id: Mapped[str] = mapped_column(Text, nullable=False, unique=True)
+    run_id: Mapped[str] = mapped_column(Text, nullable=False, index=True)
+    owner_user_id: Mapped[str] = mapped_column(Text, nullable=False)
+    actor_user_id: Mapped[str] = mapped_column(Text, nullable=False)
+    snapshot_hash: Mapped[str] = mapped_column(Text, nullable=False)
+    parameter_hash: Mapped[str] = mapped_column(Text, nullable=False)
+    resource_policy_version: Mapped[str] = mapped_column(Text, nullable=False)
+    business_version: Mapped[int] = mapped_column(Integer, nullable=False)
+    curriculum_version: Mapped[str] = mapped_column(Text, nullable=False)
+    authorization_version: Mapped[str] = mapped_column(Text, nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    status: Mapped[str] = mapped_column(Text, nullable=False)
+    version: Mapped[int] = mapped_column(Integer, nullable=False)
+    decision_key: Mapped[str | None] = mapped_column(Text, nullable=True)
+    decision: Mapped[str | None] = mapped_column(Text, nullable=True)
+    consumed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

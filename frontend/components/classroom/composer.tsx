@@ -9,7 +9,7 @@ type Props = {
   submitting?: boolean;
   helping?: boolean;
   stopping?: boolean;
-  onSubmit: (message: string) => void;
+  onSubmit: (message: string) => Promise<boolean>;
   onHelp: () => void;
   onStop: () => void;
 };
@@ -44,14 +44,15 @@ export function ClassroomComposer({
           ? t('restoring')
           : null;
 
-  const handleSubmit = (e: React.SyntheticEvent<HTMLFormElement>) => {
+  const handleSubmit = async (e: React.SyntheticEvent<HTMLFormElement>) => {
     e.preventDefault();
     const text = draft.trim();
     if (!text || sendBlocked) {
       return;
     }
-    onSubmit(text);
-    setDraft('');
+    if (await onSubmit(text)) {
+      setDraft('');
+    }
   };
 
   return (
@@ -64,7 +65,10 @@ export function ClassroomComposer({
           {t(`statusPill.${capabilities.statusPillKey}`)}
         </p>
       ) : null}
-      <form onSubmit={handleSubmit} className="flex flex-col gap-3">
+      <form
+        onSubmit={(event) => void handleSubmit(event)}
+        className="flex flex-col gap-3"
+      >
         <label className="sr-only" htmlFor="classroom-input">
           {t('inputLabel')}
         </label>

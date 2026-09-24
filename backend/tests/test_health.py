@@ -13,14 +13,14 @@ client = TestClient(app)
 
 
 def test_health_live_returns_ok() -> None:
-    response = client.get("/api/v1/health/live")
+    response = client.get("/api/v2/health/live")
     assert response.status_code == 200
     assert response.json() == {"status": "ok"}
     assert "X-Request-ID" in response.headers
 
 
 def test_health_ready_returns_ok_with_skipped_db() -> None:
-    response = client.get("/api/v1/health/ready")
+    response = client.get("/api/v2/health/ready")
     assert response.status_code == 200
     body = response.json()
     assert body["status"] == "ok"
@@ -31,7 +31,7 @@ def test_health_ready_returns_ok_with_skipped_db() -> None:
 
 def test_request_id_echoes_client_header() -> None:
     response = client.get(
-        "/api/v1/health/live",
+        "/api/v2/health/live",
         headers={"X-Request-ID": "req_client_fixed"},
     )
     assert response.status_code == 200
@@ -39,7 +39,7 @@ def test_request_id_echoes_client_header() -> None:
 
 
 def test_me_requires_auth_returns_unified_error_body() -> None:
-    response = client.get("/api/v1/me")
+    response = client.get("/api/v2/me")
     assert response.status_code == 401
     body = response.json()
     assert set(body.keys()) == {"error"}
@@ -56,38 +56,38 @@ def test_openapi_contains_p0_paths_and_error_schema() -> None:
     schema = response.json()
     paths = schema["paths"]
     expected = [
-        "/api/v1/health/live",
-        "/api/v1/health/ready",
-        "/api/v1/me",
-        "/api/v1/me/profile",
-        "/api/v1/me/points",
-        "/api/v1/goals",
-        "/api/v1/goals/{goal_id}",
-        "/api/v1/classroom/threads/{thread_id}",
-        "/api/v1/classroom/threads/{thread_id}/events",
-        "/api/v1/practices/{practice_id}",
-        "/api/v1/practices/{practice_id}/runs/{run_id}",
-        "/api/v1/me/data-requests/{request_id}",
-        "/api/v1/me/data-requests/{request_id}/download",
-        "/api/v1/me/export",
-        "/api/v1/me/deletion",
+        "/api/v2/health/live",
+        "/api/v2/health/ready",
+        "/api/v2/me",
+        "/api/v2/me/profile",
+        "/api/v2/me/points",
+        "/api/v2/goals",
+        "/api/v2/goals/{goal_id}",
+        "/api/v2/classroom/threads/{thread_id}",
+        "/api/v2/classroom/threads/{thread_id}/events",
+        "/api/v2/practices/{practice_id}",
+        "/api/v2/practices/{practice_id}/runs/{run_id}",
+        "/api/v2/me/data-rights/requests/{request_id}",
+        "/api/v2/me/data-rights/requests/{request_id}/download",
+        "/api/v2/me/data-rights/export",
+        "/api/v2/me/data-rights/deletion",
     ]
     for path in expected:
         assert path in paths, f"missing OpenAPI path: {path}"
-    assert "post" in paths["/api/v1/me/export"]
-    assert paths["/api/v1/me/export"]["post"]["responses"].get("202") is not None
-    assert "post" in paths["/api/v1/me/deletion"]
-    assert "get" in paths["/api/v1/me/data-requests/{request_id}/download"]
-    assert "/api/v1/practices" in paths
-    assert "post" in paths["/api/v1/practices"]
-    assert "put" in paths["/api/v1/practices/{practice_id}/code"]
-    assert "post" in paths["/api/v1/practices/{practice_id}/runs"]
-    assert "get" in paths["/api/v1/me/practices"]
+    assert "post" in paths["/api/v2/me/data-rights/export"]
+    assert paths["/api/v2/me/data-rights/export"]["post"]["responses"].get("202") is not None
+    assert "post" in paths["/api/v2/me/data-rights/deletion"]
+    assert "get" in paths["/api/v2/me/data-rights/requests/{request_id}/download"]
+    assert "/api/v2/practices" in paths
+    assert "post" in paths["/api/v2/practices"]
+    assert "put" in paths["/api/v2/practices/{practice_id}/code"]
+    assert "post" in paths["/api/v2/practices/{practice_id}/runs"]
+    assert "get" in paths["/api/v2/me/practices"]
     assert (
-        paths["/api/v1/practices/{practice_id}/runs"]["post"]["responses"].get("202")
+        paths["/api/v2/practices/{practice_id}/runs"]["post"]["responses"].get("202")
         is not None
     )
-    events = paths["/api/v1/classroom/threads/{thread_id}/events"]["get"]
+    events = paths["/api/v2/classroom/threads/{thread_id}/events"]["get"]
     assert "text/event-stream" in events["responses"]["200"]["content"]
 
     components = schema["components"]["schemas"]
@@ -99,27 +99,27 @@ def test_openapi_contains_p0_paths_and_error_schema() -> None:
     assert "completed" in components["DataRequestStatus"]["enum"]
     assert "DataRequestKind" in components
     assert "ROLE_REQUIRED" in components["ErrorCode"]["enum"]
-    assert "/api/v1/auth/logout" in paths
-    assert "/api/v1/auth/register" not in paths
-    assert "/api/v1/auth/email-codes" in paths
-    assert "/api/v1/auth/email-codes/verify" in paths
-    assert "/api/v1/auth/login" in paths
-    assert "/api/v1/me/profile/role" in paths
-    assert "/api/v1/me/profile/chat/turns" in paths
-    assert "/api/v1/me/profile/regenerate" in paths
-    assert "put" in paths["/api/v1/me/profile/role"]
-    assert "post" in paths["/api/v1/me/profile/chat/turns"]
-    assert "post" in paths["/api/v1/me/profile/regenerate"]
+    assert "/api/v2/auth/logout" in paths
+    assert "/api/v2/auth/register" not in paths
+    assert "/api/v2/auth/email-codes" in paths
+    assert "/api/v2/auth/email-codes/verify" in paths
+    assert "/api/v2/auth/login" in paths
+    assert "/api/v2/me/profile/role" in paths
+    assert "/api/v2/me/profile/chat/turns" in paths
+    assert "/api/v2/me/profile/regenerate" in paths
+    assert "put" in paths["/api/v2/me/profile/role"]
+    assert "post" in paths["/api/v2/me/profile/chat/turns"]
+    assert "post" in paths["/api/v2/me/profile/regenerate"]
 
-    post_goals = paths["/api/v1/goals"]["post"]
+    post_goals = paths["/api/v2/goals"]["post"]
     header_names = {
         p["name"].lower()
         for p in post_goals.get("parameters", [])
         if p.get("in") == "header"
     }
     assert "idempotency-key" in header_names
-    assert "/api/v1/goals/{goal_id}/clarify" in paths
-    clarify = paths["/api/v1/goals/{goal_id}/clarify"]["post"]
+    assert "/api/v2/goals/{goal_id}/clarify" in paths
+    clarify = paths["/api/v2/goals/{goal_id}/clarify"]["post"]
     clarify_headers = {
         p["name"].lower()
         for p in clarify.get("parameters", [])
@@ -130,9 +130,9 @@ def test_openapi_contains_p0_paths_and_error_schema() -> None:
     assert "GoalClarifyResponse" in components
     assert "IDEMPOTENCY_CONFLICT" in components["ErrorCode"]["enum"]
 
-    assert "/api/v1/goals/{goal_id}/diagnostic" in paths
-    assert "get" in paths["/api/v1/goals/{goal_id}/diagnostic"]
-    answers_path = "/api/v1/goals/{goal_id}/diagnostic/answers"
+    assert "/api/v2/goals/{goal_id}/diagnostic" in paths
+    assert "get" in paths["/api/v2/goals/{goal_id}/diagnostic"]
+    answers_path = "/api/v2/goals/{goal_id}/diagnostic/answers"
     assert answers_path in paths
     answers = paths[answers_path]["post"]
     answers_headers = {

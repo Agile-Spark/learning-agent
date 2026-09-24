@@ -8,22 +8,30 @@ SQLite／其他方言回退为普通 SELECT（测试骨架；生产须 PG）。
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.adapters.db.models import ClassroomThreadRow
 from app.modules.classroom.adapters.orm import (
+    AgentActionRow,
+    AgentApprovalRow,
     AgentAttemptRow,
     AgentRunRow,
     ClassroomEventJournalRow,
+    ClassroomOutboxRow,
+    ClassroomRunJobRow,
 )
 from app.modules.classroom.ports import (
+    ActionRecord,
+    ApprovalRecord,
     AttemptRecord,
     ClassroomV2UnitOfWork,
     JournalEventRecord,
+    RunJobRecord,
     RunRecord,
     ThreadRecord,
 )
@@ -60,6 +68,24 @@ class _PgUoW:
         row = self._session.get(ClassroomThreadRow, thread_id)
         return _thread_from_row(row) if row is not None else None
 
+    def find_thread_by_goal(self, *, owner_user_id: str, goal_id: str) -> ThreadRecord | None:
+        row = self._session.scalars(
+            select(ClassroomThreadRow).where(
+                ClassroomThreadRow.owner_user_id == owner_user_id,
+                ClassroomThreadRow.goal_id == goal_id,
+            )
+        ).first()
+        return _thread_from_row(row) if row is not None else None
+
+    def lock_thread(self, thread_id: str) -> ThreadRecord | None:
+        row = self._session.scalars(
+            select(ClassroomThreadRow)
+            .where(ClassroomThreadRow.id == thread_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        ).first()
+        return _thread_from_row(row) if row is not None else None
+
     def save_thread(self, thread: ThreadRecord) -> None:
         row = self._session.get(ClassroomThreadRow, thread.thread_id)
         if row is None:
@@ -86,10 +112,30 @@ class _PgUoW:
         row.active_run_id = thread.active_run_id
         row.event_head = thread.event_head
 
+    def create_thread_if_absent(self, thread: ThreadRecord) -> ThreadRecord | None:
+        try:
+            with self._session.begin_nested():
+                self.save_thread(thread)
+                self._session.flush()
+        except IntegrityError:
+            self._session.expire_all()
+        return self.find_thread_by_goal(
+            owner_user_id=thread.owner_user_id, goal_id=thread.goal_id
+        )
+
     # --- Run ---
 
     def get_run(self, run_id: str) -> RunRecord | None:
         row = self._session.get(AgentRunRow, run_id)
+        return _run_from_row(row) if row is not None else None
+
+    def lock_run(self, run_id: str) -> RunRecord | None:
+        row = self._session.scalars(
+            select(AgentRunRow)
+            .where(AgentRunRow.id == run_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        ).first()
         return _run_from_row(row) if row is not None else None
 
     def find_run_by_idempotency(
@@ -162,6 +208,109 @@ class _PgUoW:
         row.lease_until = attempt.lease_until
         row.fencing_token = attempt.fencing_token
         row.graph_thread_id = attempt.graph_thread_id
+
+    def get_job(self, run_id: str) -> RunJobRecord | None:
+        row = self._session.get(ClassroomRunJobRow, run_id)
+        return _job_from_row(row) if row is not None else None
+
+    def lock_job(self, run_id: str) -> RunJobRecord | None:
+        row = self._session.scalars(
+            select(ClassroomRunJobRow)
+            .where(ClassroomRunJobRow.run_id == run_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        ).first()
+        return _job_from_row(row) if row is not None else None
+
+    def save_job(self, job: RunJobRecord) -> None:
+        row = self._session.get(ClassroomRunJobRow, job.run_id)
+        if row is None:
+            row = ClassroomRunJobRow(run_id=job.run_id)
+            self._session.add(row)
+        row.status = job.status
+        row.worker_id = job.worker_id
+        row.lease_until = job.lease_until
+        row.fencing_token = job.fencing_token
+        row.attempt_no = job.attempt_no
+        row.side_effect_dispatched = job.side_effect_dispatched
+
+    def list_claimable_jobs(self, *, limit: int = 10) -> list[RunJobRecord]:
+        now = datetime.now(UTC)
+        stmt = (
+            select(ClassroomRunJobRow)
+            .where(
+                (ClassroomRunJobRow.status == "queued")
+                | (
+                    (ClassroomRunJobRow.status == "running")
+                    & (ClassroomRunJobRow.lease_until < now)
+                )
+            )
+            .order_by(ClassroomRunJobRow.created_at.asc(), ClassroomRunJobRow.run_id.asc())
+            .limit(limit)
+        )
+        bind = self._session.get_bind()
+        if bind is not None and bind.dialect.name == "postgresql":
+            stmt = stmt.with_for_update(skip_locked=True)
+        return [_job_from_row(row) for row in self._session.scalars(stmt).all()]
+
+    def append_outbox(self, *, event_id: str, run_id: str, event_type: str) -> None:
+        self._session.add(ClassroomOutboxRow(id=event_id, run_id=run_id, event_type=event_type))
+
+    def get_action(self, action_id: str) -> ActionRecord | None:
+        row = self._session.get(AgentActionRow, action_id)
+        return _action_from_row(row) if row is not None else None
+
+    def find_action_by_slot(self, *, run_id: str, semantic_slot: str) -> ActionRecord | None:
+        row = self._session.scalars(
+            select(AgentActionRow).where(
+                AgentActionRow.run_id == run_id,
+                AgentActionRow.semantic_slot == semantic_slot,
+            )
+        ).first()
+        return _action_from_row(row) if row is not None else None
+
+    def save_action(self, action: ActionRecord) -> None:
+        row = self._session.get(AgentActionRow, action.action_id)
+        if row is None:
+            row = AgentActionRow(id=action.action_id)
+            self._session.add(row)
+        for name in (
+            "run_id", "owner_user_id", "semantic_slot", "practice_id", "snapshot_id",
+            "snapshot_hash", "parameter_hash", "resource_policy_version", "status", "version",
+        ):
+            setattr(row, name, getattr(action, name))
+
+    def get_approval(self, approval_id: str) -> ApprovalRecord | None:
+        row = self._session.get(AgentApprovalRow, approval_id)
+        return _approval_from_row(row) if row is not None else None
+
+    def find_approval_by_action(self, action_id: str) -> ApprovalRecord | None:
+        row = self._session.scalars(
+            select(AgentApprovalRow).where(AgentApprovalRow.action_id == action_id)
+        ).first()
+        return _approval_from_row(row) if row is not None else None
+
+    def lock_approval(self, approval_id: str) -> ApprovalRecord | None:
+        row = self._session.scalars(
+            select(AgentApprovalRow)
+            .where(AgentApprovalRow.id == approval_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        ).first()
+        return _approval_from_row(row) if row is not None else None
+
+    def save_approval(self, approval: ApprovalRecord) -> None:
+        row = self._session.get(AgentApprovalRow, approval.approval_id)
+        if row is None:
+            row = AgentApprovalRow(id=approval.approval_id)
+            self._session.add(row)
+        for name in (
+            "action_id", "run_id", "owner_user_id", "actor_user_id", "snapshot_hash",
+            "parameter_hash", "resource_policy_version", "business_version",
+            "curriculum_version", "authorization_version", "expires_at", "status",
+            "version", "decision_key", "decision", "consumed_at",
+        ):
+            setattr(row, name, getattr(approval, name))
 
     # --- Journal ---
 
@@ -285,7 +434,7 @@ def _run_from_row(row: AgentRunRow) -> RunRecord:
 
 
 def _attempt_from_row(row: AgentAttemptRow) -> AttemptRecord:
-    lease: datetime | None = row.lease_until
+    lease: datetime | None = _as_utc(row.lease_until)
     return AttemptRecord(
         attempt_id=row.id,
         run_id=row.run_id,
@@ -296,6 +445,66 @@ def _attempt_from_row(row: AgentAttemptRow) -> AttemptRecord:
         fencing_token=int(row.fencing_token or 0),
         graph_thread_id=row.graph_thread_id,
     )
+
+
+def _job_from_row(row: ClassroomRunJobRow) -> RunJobRecord:
+    return RunJobRecord(
+        run_id=row.run_id,
+        status=row.status,
+        worker_id=row.worker_id,
+        lease_until=_as_utc(row.lease_until),
+        fencing_token=int(row.fencing_token),
+        attempt_no=int(row.attempt_no),
+        side_effect_dispatched=bool(row.side_effect_dispatched),
+    )
+
+
+def _action_from_row(row: AgentActionRow) -> ActionRecord:
+    return ActionRecord(
+        action_id=row.id,
+        run_id=row.run_id,
+        owner_user_id=row.owner_user_id,
+        semantic_slot=row.semantic_slot,
+        practice_id=row.practice_id,
+        snapshot_id=row.snapshot_id,
+        snapshot_hash=row.snapshot_hash,
+        parameter_hash=row.parameter_hash,
+        resource_policy_version=row.resource_policy_version,
+        status=row.status,
+        version=int(row.version),
+    )
+
+
+def _approval_from_row(row: AgentApprovalRow) -> ApprovalRecord:
+    return ApprovalRecord(
+        approval_id=row.id,
+        action_id=row.action_id,
+        run_id=row.run_id,
+        owner_user_id=row.owner_user_id,
+        actor_user_id=row.actor_user_id,
+        snapshot_hash=row.snapshot_hash,
+        parameter_hash=row.parameter_hash,
+        resource_policy_version=row.resource_policy_version,
+        business_version=int(row.business_version),
+        curriculum_version=row.curriculum_version,
+        authorization_version=row.authorization_version,
+        expires_at=_required_utc(row.expires_at),
+        status=row.status,
+        version=int(row.version),
+        decision_key=row.decision_key,
+        decision=row.decision,
+        consumed_at=_as_utc(row.consumed_at),
+    )
+
+
+def _as_utc(value: datetime | None) -> datetime | None:
+    if value is None:
+        return None
+    return value if value.tzinfo is not None else value.replace(tzinfo=UTC)
+
+
+def _required_utc(value: datetime) -> datetime:
+    return value if value.tzinfo is not None else value.replace(tzinfo=UTC)
 
 
 def _journal_from_row(row: ClassroomEventJournalRow) -> JournalEventRecord:

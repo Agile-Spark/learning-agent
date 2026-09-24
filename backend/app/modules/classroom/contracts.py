@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field
@@ -20,6 +21,7 @@ RunStatus = Literal[
     "recovering",
 ]
 RunOutcome = Literal["completed", "limited", "failed", "cancelled"] | None
+ApprovalStatus = Literal["pending", "approved", "rejected", "expired", "consumed"]
 
 
 class ContextRef(BaseModel):
@@ -145,3 +147,18 @@ class MessagesPage(BaseModel):
     before_seq: int
     has_more: bool = False
     messages: list[MessageView] = Field(default_factory=list)
+
+
+class ApprovalView(BaseModel):
+    approval_id: str
+    action_id: str
+    snapshot_hash: str
+    parameter_hash: str
+    expires_at: datetime
+    status: ApprovalStatus
+    version: int
+
+
+class ApprovalDecisionCommand(BaseModel):
+    decision: Literal["approve", "reject"]
+    expected_version: int = Field(ge=1)

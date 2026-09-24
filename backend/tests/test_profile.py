@@ -46,7 +46,7 @@ def _login(client: TestClient, user_id: str = "usr_profile_t12") -> str:
 
 
 def test_profile_unauthenticated_returns_401(client: TestClient) -> None:
-    response = client.get("/api/v1/me/profile")
+    response = client.get("/api/v2/me/profile")
     assert response.status_code == 401
     assert response.json()["error"]["code"] == "UNAUTHENTICATED"
 
@@ -56,7 +56,7 @@ def test_empty_profile_then_role_gate_chat_and_get(
 ) -> None:
     csrf = _login(client)
 
-    empty = client.get("/api/v1/me/profile")
+    empty = client.get("/api/v2/me/profile")
     assert empty.status_code == 200
     body = empty.json()
     assert body["user_id"] == "usr_profile_t12"
@@ -64,7 +64,7 @@ def test_empty_profile_then_role_gate_chat_and_get(
     assert body["profile_version"] == 0
 
     denied = client.post(
-        "/api/v1/me/profile/chat/turns",
+        "/api/v2/me/profile/chat/turns",
         headers={CSRF_HEADER: csrf},
         json={"message": "hello without role"},
     )
@@ -72,14 +72,14 @@ def test_empty_profile_then_role_gate_chat_and_get(
     assert denied.json()["error"]["code"] == "ROLE_REQUIRED"
 
     regen_denied = client.post(
-        "/api/v1/me/profile/regenerate",
+        "/api/v2/me/profile/regenerate",
         headers={CSRF_HEADER: csrf},
     )
     assert regen_denied.status_code == 422
     assert regen_denied.json()["error"]["code"] == "ROLE_REQUIRED"
 
     set_role = client.put(
-        "/api/v1/me/profile/role",
+        "/api/v2/me/profile/role",
         headers={CSRF_HEADER: csrf},
         json={"preset": "backend_developer"},
     )
@@ -89,7 +89,7 @@ def test_empty_profile_then_role_gate_chat_and_get(
     assert role_body["profile_version"] == 1
 
     chat = client.post(
-        "/api/v1/me/profile/chat/turns",
+        "/api/v2/me/profile/chat/turns",
         headers={CSRF_HEADER: csrf},
         json={"message": "I use Python and FastAPI daily."},
     )
@@ -108,7 +108,7 @@ def test_empty_profile_then_role_gate_chat_and_get(
     assert "python" in stacks
     assert "fastapi" in stacks
 
-    got = client.get("/api/v1/me/profile")
+    got = client.get("/api/v2/me/profile")
     assert got.status_code == 200
     assert got.json()["role"] == "backend_developer"
     assert got.json()["profile_version"] >= 2
@@ -117,7 +117,7 @@ def test_empty_profile_then_role_gate_chat_and_get(
 def test_custom_role_requires_label(client: TestClient) -> None:
     csrf = _login(client, user_id="usr_custom_role")
     missing = client.put(
-        "/api/v1/me/profile/role",
+        "/api/v2/me/profile/role",
         headers={CSRF_HEADER: csrf},
         json={"preset": "custom"},
     )
@@ -125,7 +125,7 @@ def test_custom_role_requires_label(client: TestClient) -> None:
     assert missing.json()["error"]["code"] == "VALIDATION_ERROR"
 
     ok = client.put(
-        "/api/v1/me/profile/role",
+        "/api/v2/me/profile/role",
         headers={CSRF_HEADER: csrf},
         json={"preset": "custom", "custom_label": "Mobile Engineer"},
     )
@@ -137,17 +137,17 @@ def test_custom_role_requires_label(client: TestClient) -> None:
 def test_regenerate_with_role(client: TestClient) -> None:
     csrf = _login(client, user_id="usr_regen")
     client.put(
-        "/api/v1/me/profile/role",
+        "/api/v2/me/profile/role",
         headers={CSRF_HEADER: csrf},
         json={"preset": "frontend_developer"},
     )
     client.post(
-        "/api/v1/me/profile/chat/turns",
+        "/api/v2/me/profile/chat/turns",
         headers={CSRF_HEADER: csrf},
         json={"message": "React preferred"},
     )
     regen = client.post(
-        "/api/v1/me/profile/regenerate",
+        "/api/v2/me/profile/regenerate",
         headers={CSRF_HEADER: csrf},
         json={"locale": "en"},
     )
@@ -165,7 +165,7 @@ def test_regenerate_with_role(client: TestClient) -> None:
 def test_mutating_profile_requires_csrf(client: TestClient) -> None:
     _login(client, user_id="usr_csrf_profile")
     response = client.put(
-        "/api/v1/me/profile/role",
+        "/api/v2/me/profile/role",
         json={"preset": "ai_developer"},
     )
     assert response.status_code == 403
@@ -175,7 +175,7 @@ def test_mutating_profile_requires_csrf(client: TestClient) -> None:
 def test_preset_rejects_custom_label_and_sensitive_custom(client: TestClient) -> None:
     csrf = _login(client, user_id="usr_role_rules")
     stray = client.put(
-        "/api/v1/me/profile/role",
+        "/api/v2/me/profile/role",
         headers={CSRF_HEADER: csrf},
         json={"preset": "ai_developer", "custom_label": "should-not"},
     )
@@ -183,7 +183,7 @@ def test_preset_rejects_custom_label_and_sensitive_custom(client: TestClient) ->
     assert stray.json()["error"]["code"] == "VALIDATION_ERROR"
 
     blocked = client.put(
-        "/api/v1/me/profile/role",
+        "/api/v2/me/profile/role",
         headers={CSRF_HEADER: csrf},
         json={"preset": "custom", "custom_label": "含色情测试"},
     )

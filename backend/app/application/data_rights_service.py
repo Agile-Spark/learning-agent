@@ -35,14 +35,13 @@ from app.core.data_rights import (
 )
 from app.core.errors import AppError
 from app.core.evidence import get_evidence_store
-from app.core.goals import get_goal_store, hash_request_body
+from app.core.goals import hash_request_body
 from app.core.mastery import get_mastery_unit
 from app.core.practice import get_practice_store
-from app.core.profiles import get_profile_store
-from app.core.project import get_project_store
 from app.core.sandbox_quota import get_sandbox_quota_gate
-from app.core.session import get_session_store
-from app.core.users import get_user_store
+from app.modules.identity.public import IdentityService
+from app.modules.learning.public import get_learning_service
+from app.modules.project.public import get_project_data_service
 
 EXPORT_ROUTE = "POST /me/export"
 DELETION_ROUTE = "POST /me/deletion"
@@ -329,19 +328,21 @@ class DataRightsService:
             )
 
     def _build_export_payload(self, user_id: str) -> dict[str, Any]:
-        user = get_user_store().get(user_id)
-        profile = get_profile_store().get(user_id)
-        goals = get_goal_store().list_for_owner(user_id)
+        user = IdentityService().get_account_summary(user_id)
+        learning = get_learning_service()
+        profile = learning.get_profile_if_exists(user_id)
+        goals = learning.list_goals_for_owner(user_id)
         practices, _ = get_practice_store().list_sessions_for_user(
             user_id, limit=100
         )
         badges = get_badge_store().list_for_user(user_id)
         projects: list[dict[str, Any]] = []
+        project_data = get_project_data_service()
         for goal in goals:
-            project = get_project_store().get_project_by_goal(goal.id)
+            project = project_data.get_project_for_goal(goal.id)
             if project is None:
                 continue
-            stages = get_project_store().list_stages_for_goal(goal.id)
+            stages = project_data.list_stages_for_goal(goal.id)
             projects.append(
                 {
                     "goal_id": project.goal_id,
@@ -443,12 +444,8 @@ class DataRightsService:
             threads = get_thread_store().list_for_owner(user_id)
             thread_ids = {t.id for t in threads}
 
-            if get_goal_store().delete_for_user(user_id):
-                purged.append("GoalStore")
-            else:
-                purged.append("GoalStore")  # covered even if empty
-
-            get_profile_store().delete_for_user(user_id)
+            get_learning_service().delete_for_user(user_id)
+            purged.append("GoalStore")
             purged.append("ProfileStore")
 
             get_practice_store().delete_for_user(user_id)
@@ -466,7 +463,7 @@ class DataRightsService:
             unit.review_items.delete_for_user(user_id)
             purged.append("MasteryProjectionUnit")
 
-            get_project_store().delete_for_user(user_id)
+            get_project_data_service().delete_for_user(user_id)
             purged.append("ProjectStore")
 
             get_thread_store().delete_for_user(user_id)
@@ -492,13 +489,9 @@ class DataRightsService:
             self._store.objects.delete_prefix(f"exports/{user_id}/")
             purged.append("InMemoryObjectStore(exports)")
 
-            get_user_store().anonymize(user_id)
+            session_revoked = IdentityService().anonymize_and_revoke(user_id)
             purged.append("UserStore(anonymize)")
-
-            session_store = get_session_store()
-            revoke_for_user = getattr(session_store, "revoke_for_user", None)
-            if callable(revoke_for_user):
-                revoke_for_user(user_id)
+            if session_revoked:
                 purged.append("SessionStore(revoke_for_user)")
             else:
                 purged.append("SessionStore(skipped_no_revoke_for_user)")

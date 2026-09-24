@@ -68,7 +68,7 @@ def _create_goal_with_tech_topic(
     raw_text: str = "Learn LangGraph agents",
 ) -> str:
     created = client.post(
-        "/api/v1/goals",
+        "/api/v2/goals",
         headers={CSRF_HEADER: csrf, "Idempotency-Key": _idem_key()},
         json={"raw_text": raw_text},
     )
@@ -77,7 +77,7 @@ def _create_goal_with_tech_topic(
 
 
 def _start_diagnostic(client: TestClient, goal_id: str) -> dict[str, Any]:
-    response = client.get(f"/api/v1/goals/{goal_id}/diagnostic")
+    response = client.get(f"/api/v2/goals/{goal_id}/diagnostic")
     assert response.status_code == 200
     body = response.json()
     assert isinstance(body, dict)
@@ -94,7 +94,7 @@ def _answer(
     key: str | None = None,
 ) -> Response:
     return client.post(
-        f"/api/v1/goals/{goal_id}/diagnostic/answers",
+        f"/api/v2/goals/{goal_id}/diagnostic/answers",
         headers={
             CSRF_HEADER: csrf,
             "Idempotency-Key": key or _idem_key(),
@@ -119,7 +119,7 @@ def test_bank_invariants() -> None:
 
 
 def test_dig01_unauthenticated_rejected(client: TestClient) -> None:
-    get_r = client.get("/api/v1/goals/goal_x/diagnostic")
+    get_r = client.get("/api/v2/goals/goal_x/diagnostic")
     assert get_r.status_code == 401
     assert get_r.json()["error"]["code"] == "UNAUTHENTICATED"
 
@@ -128,7 +128,7 @@ def test_dig01_unauthenticated_rejected(client: TestClient) -> None:
     settings = get_settings()
     client.cookies.set(settings.csrf_cookie_name, "csrf_unauth_probe")
     post_r = client.post(
-        "/api/v1/goals/goal_x/diagnostic/answers",
+        "/api/v2/goals/goal_x/diagnostic/answers",
         headers={
             CSRF_HEADER: "csrf_unauth_probe",
             "Idempotency-Key": _idem_key(),
@@ -151,7 +151,7 @@ def test_dig02_cross_user_404(client: TestClient) -> None:
 
     client.cookies.clear()
     csrf_b = _login(client, "usr_diag_b")
-    get_r = client.get(f"/api/v1/goals/{goal_id}/diagnostic")
+    get_r = client.get(f"/api/v2/goals/{goal_id}/diagnostic")
     assert get_r.status_code == 404
     assert get_r.json()["error"]["code"] == "NOT_FOUND"
 
@@ -168,7 +168,7 @@ def test_dig02_cross_user_404(client: TestClient) -> None:
     # Owner state unchanged.
     client.cookies.clear()
     _login(client, "usr_diag_a")
-    again = client.get(f"/api/v1/goals/{goal_id}/diagnostic")
+    again = client.get(f"/api/v2/goals/{goal_id}/diagnostic")
     assert again.status_code == 200
     assert again.json()["answered_count"] == 0
     assert again.json()["goal_status"] == "diagnosing"
@@ -193,7 +193,7 @@ def test_dig04_state_denied_missing_gate_and_plan_ready(client: TestClient) -> N
     csrf = _login(client, "usr_dig04")
     # Vague goal — no tech_topic.
     created = client.post(
-        "/api/v1/goals",
+        "/api/v2/goals",
         headers={CSRF_HEADER: csrf, "Idempotency-Key": _idem_key()},
         json={"raw_text": "我想学点东西"},
     )
@@ -201,7 +201,7 @@ def test_dig04_state_denied_missing_gate_and_plan_ready(client: TestClient) -> N
     goal_id = created.json()["id"]
     assert "tech_topic" not in created.json()["parsed_fields"]["confirmed"]
 
-    denied = client.get(f"/api/v1/goals/{goal_id}/diagnostic")
+    denied = client.get(f"/api/v2/goals/{goal_id}/diagnostic")
     assert denied.status_code == 422
     assert denied.json()["error"]["code"] == "STATE_TRANSITION_DENIED"
 
@@ -214,7 +214,7 @@ def test_dig04_state_denied_missing_gate_and_plan_ready(client: TestClient) -> N
     goal.status = GoalStatus.plan_ready
     store.put(goal)
 
-    denied2 = client.get(f"/api/v1/goals/{good_id}/diagnostic")
+    denied2 = client.get(f"/api/v2/goals/{good_id}/diagnostic")
     assert denied2.status_code == 422
     assert denied2.json()["error"]["code"] == "STATE_TRANSITION_DENIED"
 
@@ -286,7 +286,7 @@ def test_dig06_idempotent_replay(client: TestClient) -> None:
     assert replay_body["next_item"]["question_id"] == "dq_v0_02"
 
     # Progress endpoint still shows single answer.
-    progress = client.get(f"/api/v1/goals/{goal_id}/diagnostic")
+    progress = client.get(f"/api/v2/goals/{goal_id}/diagnostic")
     assert progress.json()["answered_count"] == 1
 
 
@@ -326,7 +326,7 @@ def test_dig07_full_four_to_plan_ready(client: TestClient) -> None:
     assert body["answered_count"] == 4
 
     # Goal resource reflects plan_ready; diagnostic_json present in store only.
-    got = client.get(f"/api/v1/goals/{goal_id}")
+    got = client.get(f"/api/v2/goals/{goal_id}")
     assert got.json()["status"] == "plan_ready"
     stored = get_goal_store().get(goal_id)
     assert stored is not None
@@ -389,7 +389,7 @@ def test_dig09_csrf_required(client: TestClient) -> None:
     _start_diagnostic(client, goal_id)
 
     no_csrf = client.post(
-        f"/api/v1/goals/{goal_id}/diagnostic/answers",
+        f"/api/v2/goals/{goal_id}/diagnostic/answers",
         headers={"Idempotency-Key": _idem_key()},
         json={
             "question_id": "dq_v0_01",

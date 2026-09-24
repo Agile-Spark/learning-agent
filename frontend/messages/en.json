@@ -401,6 +401,8 @@
     "loadError": "Failed to load classroom. Please retry.",
     "retry": "Retry",
     "bootstrapping": "Creating classroom thread…",
+    "missingCurriculum": "The classroom syllabus version is unavailable. Return to your goal and retry.",
+    "requestTimeout": "The request timed out. Checking the classroom state; please retry shortly.",
     "gateTitle": "Confirm and save first",
     "gateBody": "Confirm and save first. You cannot start class, and no classroom is created, until the syllabus is confirmed and saved.",
     "gateCta": "Back to goal and confirm plan",

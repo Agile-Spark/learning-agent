@@ -1,0 +1,45 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Attach: API debugpy :5678",
+      "type": "debugpy",
+      "request": "attach",
+      "connect": {
+        "host": "localhost",
+        "port": 5678
+      },
+      "pathMappings": [
+        {
+          "localRoot": "${workspaceFolder}/backend",
+          "remoteRoot": "${workspaceFolder}/backend"
+        }
+      ],
+      "justMyCode": true
+    },
+    {
+      "name": "Launch: API (LOCAL_DIRECT_MODEL_ACCESS)",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "uvicorn",
+      "args": [
+        "app.entrypoints.api:app",
+        "--host",
+        "127.0.0.1",
+        "--port",
+        "3001"
+      ],
+      "cwd": "${workspaceFolder}/backend",
+      "python": "${workspaceFolder}/backend/.venv/bin/python",
+      "env": {
+        "SERVICE_NAME": "api",
+        "OTEL_SERVICE_NAME": "learningagent-api",
+        "LA_SKIP_SECRET_MATRIX": "1",
+        "E2B_API_KEY": ""
+      },
+      "envFile": "${workspaceFolder}/.env",
+      "justMyCode": true,
+      "console": "integratedTerminal"
+    }
+  ]
+}

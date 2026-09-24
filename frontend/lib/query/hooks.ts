@@ -7,7 +7,6 @@ import {
   postPasswordResetRequest,
   postSetup,
 } from '@/lib/api/auth';
-import { requestClassroomHelp, submitClassroomTurn } from '@/lib/api/classroom';
 import {
   abandonPlan,
   clarifyGoal,
@@ -44,9 +43,6 @@ import {
 import { queryKeys } from '@/lib/query/keys';
 import {
   badgesQueryOptions,
-  classroomBootstrapQueryOptions,
-  classroomHistoryQueryOptions,
-  classroomThreadQueryOptions,
   diagnosticQueryOptions,
   goalQueryOptions,
   goalsListQueryOptions,
@@ -59,7 +55,6 @@ import {
   profileQueryOptions,
   projectQueryOptions,
 } from '@/lib/query/options';
-import type { ClassroomTurnRequest } from '@/lib/schemas/classroom';
 import type {
   DiagnosticAnswerRequest,
   GoalClarifyRequest,
@@ -504,102 +499,6 @@ export function useRetryPlanMutation(goalId: string) {
           return prev;
         }
         return { ...prev, status: res.goal_status };
-      });
-    },
-  });
-}
-
-export function useClassroomBootstrapQuery(goalId: string, enabled: boolean) {
-  return useQuery({
-    ...classroomBootstrapQueryOptions(goalId),
-    enabled: enabled && Boolean(goalId),
-  });
-}
-
-export function useClassroomThreadQuery(
-  threadId: string | null,
-  enabled: boolean
-) {
-  return useQuery({
-    ...classroomThreadQueryOptions(threadId ?? ''),
-    enabled: enabled && Boolean(threadId),
-  });
-}
-
-export function useClassroomHistoryQuery(
-  threadId: string | null,
-  enabled: boolean
-) {
-  return useQuery({
-    ...classroomHistoryQueryOptions(threadId ?? ''),
-    enabled: enabled && Boolean(threadId),
-  });
-}
-
-export function useClassroomTurnMutation(threadId: string) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (input: ClassroomTurnRequest & StreamCall) =>
-      submitClassroomTurn(
-        threadId,
-        { message: input.message },
-        { onVisible: input.onVisible, signal: input.signal }
-      ),
-    onSuccess: async (res) => {
-      emitRuntimeAction('classroom-turn');
-      queryClient.setQueryData(
-        queryKeys.classroomThread(res.thread_id),
-        (prev: unknown) => {
-          if (!prev || typeof prev !== 'object') {
-            return prev;
-          }
-          return {
-            ...prev,
-            phase: res.phase,
-            current_node_id: res.current_node_id,
-            checkpoint_ref: res.checkpoint_ref,
-            ...(res.decision
-              ? {
-                  intensity: res.decision.intensity,
-                  dial: res.decision.dial,
-                  script_level: res.decision.script_level,
-                }
-              : {}),
-          };
-        }
-      );
-      await queryClient.invalidateQueries({
-        queryKey: queryKeys.classroomThread(res.thread_id),
-      });
-    },
-  });
-}
-
-export function useClassroomHelpMutation(threadId: string) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: () => requestClassroomHelp(threadId),
-    onSuccess: async (res) => {
-      emitRuntimeAction('classroom-help');
-      queryClient.setQueryData(
-        queryKeys.classroomThread(res.thread_id),
-        (prev: unknown) => {
-          if (!prev || typeof prev !== 'object') {
-            return prev;
-          }
-          return {
-            ...prev,
-            phase: res.phase,
-            intensity: res.intensity,
-            dial: res.dial,
-            script_level: res.script_level,
-            help_pending_retest: res.help_pending_retest,
-            checkpoint_ref: res.checkpoint_ref,
-          };
-        }
-      );
-      await queryClient.invalidateQueries({
-        queryKey: queryKeys.classroomThread(res.thread_id),
       });
     },
   });

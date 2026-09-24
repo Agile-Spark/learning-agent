@@ -5,7 +5,7 @@ import hook_state
 
 
 def main():
-    context = "按 AGENTS.md 读取 .codex/TEAM.md、常驻规则与当前 IMPACT Stage Packet；只传增量和 HANDOFF 短卡。"
+    context = "按 AGENTS.md 与 .codex/TEAM.md 选档；轻量任务只读相关路径，正式交接按需使用 IMPACT/packet。已在上下文的规则不重读。"
     try:
         payload = json.load(sys.stdin)
         if not isinstance(payload, dict):

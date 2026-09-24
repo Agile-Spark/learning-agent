@@ -23,10 +23,22 @@ cp .env.example .env   # DATABASE_URL / REDIS_URL → 127.0.0.1；PERSISTENCE_ST
 
 ```bash
 uv sync
-# 迁移命令以 Alembic 落地为准，例如：uv run alembic upgrade head
-uv run uvicorn app.main:app --host 127.0.0.1 --port 3001
-# 默认端口 3001（API_PORT 可覆盖）
+# 一键执行 Alembic 迁移，并启动 API（默认 2 个 API worker）及两个后台 worker
+./start.sh
+# API_WORKERS、API_HOST、API_PORT 均可覆盖
+# 例如：API_WORKERS=4 API_PORT=3002 ./start.sh
 ```
+
+`start.sh` 不会启动 PostgreSQL 或 Redis；这两个依赖必须已经在本机运行。脚本默认执行 `uv run alembic upgrade head`，已完成迁移时可用 `RUN_MIGRATIONS=0` 跳过。脚本还会在启动进程前检查 `SANDBOX_BACKEND=e2b` 和 `E2B_API_KEY`；没有强隔离执行器时不会降级到 mock 或 Docker。默认 API 不持有模型密钥；当前画像 Chat 仍由 API 直接调用模型时，本地可显式使用 `LOCAL_DIRECT_MODEL_ACCESS=1 ./start.sh` 联调，这会跳过 API 密钥矩阵，仅限本地使用。脚本会统一转发停止信号，按 `Ctrl-C` 可同时停止 API 与两个 worker。
+
+本地调试（Cursor / VS Code）：当前 Cursor 自带 debugpy 在 macOS 上缺少 `attach.dylib`，**不要用 Attach by PID**。改用 listen 端口：
+
+```bash
+DEBUGPY_LISTEN=5678 LOCAL_DIRECT_MODEL_ACCESS=1 ./start.sh
+# 可选 DEBUGPY_WAIT=1：启动后阻塞直到调试器连上
+```
+
+然后在 IDE 运行「Attach: API debugpy :5678」。`DEBUGPY_LISTEN` 会强制单进程 API（忽略多 worker）。仅调 API、不起 worker 时，也可直接用 launch.json 的「Launch: API」。
 
 健康检查：
 

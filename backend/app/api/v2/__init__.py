@@ -2,8 +2,27 @@
 
 from fastapi import APIRouter
 
-from app.api.v2 import classroom, dependency_jobs
+from app.api.v2 import (
+    auth,
+    classroom,
+    courses,
+    data_rights,
+    dependency_jobs,
+    goals,
+    health,
+    me,
+    practices,
+    project,
+)
 
 api_v2_router = APIRouter()
+api_v2_router.include_router(health.router)
+api_v2_router.include_router(auth.router)
+api_v2_router.include_router(me.router)
+api_v2_router.include_router(goals.router)
+api_v2_router.include_router(courses.router)
+api_v2_router.include_router(practices.router)
+api_v2_router.include_router(project.router)
+api_v2_router.include_router(data_rights.router)
 api_v2_router.include_router(classroom.router)
 api_v2_router.include_router(dependency_jobs.router)

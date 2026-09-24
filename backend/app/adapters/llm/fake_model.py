@@ -6,6 +6,7 @@ import secrets
 from collections.abc import Iterator
 from typing import Any
 
+from app.adapters.llm.contract_validation import validate_response_if_requested
 from app.ports.model_gateway import (
     ModelGateway,
     ModelRequest,
@@ -51,21 +52,21 @@ class FakeModelGateway:
                 f"T4.1 forbids non-fake model_policy_ref={policy!r} in FakeModelGateway"
             )
         if request.role == "teaching_decision":
-            return self._decision(request)
+            return validate_response_if_requested(request, self._decision(request))
         if request.role == "teaching_reply":
-            return self._reply(request)
+            return validate_response_if_requested(request, self._reply(request))
         if request.role == "judge":
-            return self._judge(request)
+            return validate_response_if_requested(request, self._judge(request))
         if request.role == "profile_chat":
-            return self._profile_chat(request)
+            return validate_response_if_requested(request, self._profile_chat(request))
         if request.role == "diagnostic_followup":
-            return self._diagnostic_followup(request)
+            return validate_response_if_requested(request, self._diagnostic_followup(request))
         if request.role == "syllabus_generate":
-            return self._syllabus_generate(request)
+            return validate_response_if_requested(request, self._syllabus_generate(request))
         if request.role == "syllabus_optimize":
-            return self._syllabus_optimize(request)
+            return validate_response_if_requested(request, self._syllabus_optimize(request))
         if request.role == "profile_summary":
-            return self._profile_summary(request)
+            return validate_response_if_requested(request, self._profile_summary(request))
         raise ValueError(f"unsupported model role: {request.role}")
 
     def _profile_chat(self, request: ModelRequest) -> ModelResponse:
@@ -251,7 +252,8 @@ class FakeModelGateway:
         )
         if "NO_TOPIC" in blob:
             structured: dict[str, Any] = {
-                "schema_version": "SyllabusDraftV1",
+                "result_type": "unable",
+                "schema_version": "SyllabusUnableV1",
                 "unable_to_draft": True,
                 "reason_code": "no_learning_topic",
             }
@@ -262,6 +264,7 @@ class FakeModelGateway:
                 "说明输入、输出和你如何判断结果对不对。"
             )
             structured = {
+                "result_type": "draft",
                 "schema_version": "SyllabusDraftV1",
                 "title": "个人学习课纲",
                 "nodes": [

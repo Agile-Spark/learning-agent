@@ -2,17 +2,22 @@
 
 from __future__ import annotations
 
+import asyncio
 import uuid
 
 import pytest
 from fastapi.testclient import TestClient
 
 from app.api.v2 import classroom_sse
+from app.api.v2.classroom_sse import iter_classroom_v2_sse
+from app.core.config import get_settings
+from app.core.session import get_session_store
 from app.main import app
 from app.modules.classroom.contracts import AcceptRunCommand, CreateThreadCommand
 from app.modules.classroom.ports.teach_graph import TeachGraphResult
 from app.modules.classroom.public import reset_classroom_v2_facade
 from tests.helpers.auth import login_as
+from tests.helpers.learning import seed_confirmed_goal
 
 
 @pytest.fixture(autouse=True)
@@ -154,12 +159,13 @@ def test_cancel_in_flight_sets_cancel_requested_and_fencing_cas() -> None:
 def test_api_snapshot_journal_cancel_sse() -> None:
     client = TestClient(app)
     csrf = login_as(client, user_id="usr_imp5d")
+    seed_confirmed_goal(goal_id="g", owner_user_id="usr_imp5d", version="personal:g:1")
     create = client.post(
         "/api/v2/classroom/threads",
         headers={"X-CSRF-Token": csrf},
         json={
             "goal_id": "g",
-            "curriculum_version": "cv",
+            "curriculum_version": "personal:g:1",
             "thread_id": "cth_api_imp5d",
         },
     )
@@ -205,3 +211,31 @@ def test_api_snapshot_journal_cancel_sse() -> None:
         text = "".join(stream.iter_text())
     assert "snapshot_hint" in text
     assert "run.accepted" in text or "run.cancelled" in text
+
+
+def test_sse_stops_after_session_revocation() -> None:
+    client = TestClient(app)
+    login_as(client, user_id="usr_sse_revoked")
+    session_id = client.cookies.get(get_settings().session_cookie_name)
+    assert session_id is not None
+    facade = reset_classroom_v2_facade()
+    thread = facade.create_thread(
+        owner_user_id="usr_sse_revoked",
+        command=CreateThreadCommand(goal_id="goal_sse_revoked", curriculum_version="cv"),
+    )
+
+    async def consume() -> None:
+        stream = iter_classroom_v2_sse(
+            facade,
+            owner_user_id="usr_sse_revoked",
+            thread_id=thread.thread_id,
+            after_seq=0,
+            session_id=session_id,
+            max_live_seconds=1,
+        )
+        assert "snapshot_hint" in await anext(stream)
+        get_session_store().revoke(session_id)
+        with pytest.raises(StopAsyncIteration):
+            await anext(stream)
+
+    asyncio.run(consume())

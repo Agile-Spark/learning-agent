@@ -1,6 +1,6 @@
 /**
  * Classroom v2 API — 对齐玄武 IMP-5d 短注。
- * 前缀：`/api/backend-v2/classroom` → FastAPI `/api/v2/classroom`
+ * 前缀：`/api/backend/classroom` → FastAPI `/api/v2/classroom`
  *
  * @see docs/initiatives/RELEASE-1.0/specs/玄武-RELEASE-1.0-切片4-IMP5d-API短注.md
  */
@@ -14,12 +14,14 @@ import {
   type ApiFetchOptions,
   resolveApiUrl,
 } from '@/lib/api/client';
+import { ApiError } from '@/lib/api/errors';
 import {
   type ClassroomV2AcceptRunRequest,
   type ClassroomV2AcceptRunResponse,
   classroomV2AcceptRunResponseSchema,
   type ClassroomV2CancelResponse,
   classroomV2CancelResponseSchema,
+  type ClassroomV2CreateThreadRequest,
   type ClassroomV2JournalPage,
   classroomV2JournalPageSchema,
   type ClassroomV2MessagesPage,
@@ -32,7 +34,18 @@ import {
   classroomV2ThreadMetaSchema,
 } from '@/lib/schemas/classroom-v2';
 
-const BASE = '/api/backend-v2/classroom';
+const BASE = '/api/backend/classroom';
+
+export async function createClassroomV2Thread(
+  body: ClassroomV2CreateThreadRequest,
+  options: ApiFetchOptions = {}
+): Promise<ClassroomV2ThreadMeta> {
+  return apiFetch(`${BASE}/threads`, classroomV2ThreadMetaSchema, {
+    ...options,
+    method: 'POST',
+    body,
+  });
+}
 
 export async function getClassroomV2Thread(
   threadId: string,
@@ -182,7 +195,10 @@ export async function subscribeClassroomV2Events(
   });
 
   if (!response.ok) {
-    const error = new Error(`SSE HTTP ${response.status}`);
+    const error = new ApiError(`SSE HTTP ${response.status}`, {
+      status: response.status,
+      code: 'HTTP_ERROR',
+    });
     handlers.onError?.(error);
     throw error;
   }

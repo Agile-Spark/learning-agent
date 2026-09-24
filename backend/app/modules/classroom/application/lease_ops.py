@@ -22,15 +22,34 @@ def claim_queued_run(
 ) -> LeaseClaim | None:
     """领取一个 ``queued`` Run，激活 attempt 并签发 fencing。
 
-    PG 生产路径：``list_queued_runs`` 应对 ``agent_run`` 使用
+    PG 生产路径：``list_claimable_jobs`` 对 ``classroom_run_job`` 使用
     ``FOR UPDATE SKIP LOCKED``（见 ``PgClassroomV2UnitOfWork``）。
     """
-    candidates = uow.list_queued_runs(limit=1)
-    if not candidates:
+    jobs = uow.list_claimable_jobs(limit=1)
+    if not jobs:
         return None
-    run = candidates[0]
+    job = jobs[0]
+    run = uow.lock_run(job.run_id)
+    if run is None or run.status in _TERMINAL:
+        job.status = "done"
+        uow.save_job(job)
+        uow.commit()
+        return None
     assert_v2_writes_allowed(run.owner_user_id, surface="run")
-    attempt_no = max(run.active_attempt, 1)
+    if job.status == "running":
+        if job.side_effect_dispatched:
+            job.status = "reconciling"
+            run.status = "reconciling"
+            uow.save_job(job)
+            uow.save_run(run)
+            uow.commit()
+            return None
+        old_attempt = uow.get_attempt(run_id=run.run_id, attempt_no=job.attempt_no)
+        if old_attempt is not None:
+            old_attempt.status = "interrupted"
+            uow.save_attempt(old_attempt)
+        job.attempt_no += 1
+    attempt_no = job.attempt_no
     attempt = uow.get_attempt(run_id=run.run_id, attempt_no=attempt_no)
     if attempt is None:
         attempt = AttemptRecord(
@@ -41,16 +60,22 @@ def claim_queued_run(
             fencing_token=0,
         )
 
-    new_token = attempt.fencing_token + 1
+    new_token = job.fencing_token + 1
     lease_until = datetime.now(UTC) + timedelta(seconds=lease_seconds)
     attempt.worker_id = worker_id
     attempt.lease_until = lease_until
     attempt.fencing_token = new_token
     attempt.status = "leased"
-    run.status = "running"
+    job.status = "running"
+    job.worker_id = worker_id
+    job.lease_until = lease_until
+    job.fencing_token = new_token
+    if run.status != "cancel_requested":
+        run.status = "running"
     run.active_attempt = attempt_no
 
     uow.save_attempt(attempt)
+    uow.save_job(job)
     uow.save_run(run)
     uow.commit()
 
@@ -82,6 +107,7 @@ def renew_lease(
     lease_seconds: int = 60,
 ) -> LeaseClaim:
     """续租：须 worker + fencing 匹配；否则拒绝。"""
+    job = uow.lock_job(run_id)
     run = uow.get_run(run_id)
     attempt = uow.get_attempt(run_id=run_id, attempt_no=attempt_no)
     if run is None or attempt is None:
@@ -93,6 +119,15 @@ def renew_lease(
             status_code=409,
             details={"worker_id": worker_id},
         )
+    if (
+        job is None
+        or job.worker_id != worker_id
+        or job.fencing_token != fencing_token
+        or job.status != "running"
+    ):
+        raise AppError(code="STALE_FENCING", message="job lease no longer owned", status_code=409)
+    if attempt.lease_until is None or attempt.lease_until <= datetime.now(UTC):
+        raise AppError(code="STALE_FENCING", message="lease expired", status_code=409)
     try:
         assert_fencing_valid(presented=fencing_token, current=attempt.fencing_token)
     except StaleFencingError as exc:
@@ -107,7 +142,9 @@ def renew_lease(
 
     lease_until = datetime.now(UTC) + timedelta(seconds=lease_seconds)
     attempt.lease_until = lease_until
+    job.lease_until = lease_until
     uow.save_attempt(attempt)
+    uow.save_job(job)
     uow.commit()
 
     grant = ExecutionGrant(
@@ -140,6 +177,7 @@ def reclaim_interrupted_run_for_new_attempt(
     演练可测 reclaim／新 attempt；≠ Compose 真机全量租约扫描／YZ 绿。
     正式取值 ``worker_crash``；禁「只杀即失败」无本步却勾选 MAP-04。
     """
+    job = uow.lock_job(run_id)
     run = uow.get_run(run_id)
     if run is None:
         raise AppError(code="NOT_FOUND", message="run not found", status_code=404)
@@ -172,6 +210,18 @@ def reclaim_interrupted_run_for_new_attempt(
     )
     run.status = "queued"
     run.active_attempt = new_no
+    if job is not None:
+        if job.side_effect_dispatched:
+            raise AppError(
+                code="CONFLICT_REJECT",
+                message="dispatched action requires reconciliation",
+                status_code=409,
+            )
+        job.status = "queued"
+        job.worker_id = None
+        job.lease_until = None
+        job.attempt_no = new_no
+        uow.save_job(job)
     # 保持 thread.active_run_id，业务仍视为 in-flight 直至终态
     uow.save_attempt(new_attempt)
     uow.save_run(run)

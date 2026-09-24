@@ -401,6 +401,8 @@
     "loadError": "课堂加载失败，请重试",
     "retry": "重试",
     "bootstrapping": "正在创建课堂线程…",
+    "missingCurriculum": "课堂课纲版本暂不可用，请返回目标重试。",
+    "requestTimeout": "请求超时，正在核对课堂状态；请稍后重试。",
     "gateTitle": "先确认保存",
     "gateBody": "先确认保存。课纲未确认保存前不能上课，这里也不会创建课堂。",
     "gateCta": "返回目标并确认计划",

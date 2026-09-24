@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import hmac
 import secrets
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
@@ -45,6 +46,7 @@ from app.domain.assessment.models import (
     RuleEvalInput,
     RuleVerdict,
 )
+from app.modules.practice.ports import FixedSnapshot
 from app.ports.sandbox import (
     SANDBOX_STATUS_FAILED,
     SANDBOX_STATUS_SUCCEEDED,
@@ -439,6 +441,46 @@ class PracticeService:
             for snap in self._store.list_snapshots_for_practice(session.id)
             if snap.user_id == principal.user_id
         ]
+
+    def resolve_fixed_snapshot(
+        self,
+        *,
+        owner_user_id: str,
+        practice_id: str,
+        snapshot_id: str,
+        snapshot_hash: str,
+    ) -> FixedSnapshot:
+        """Resolve an exact owner-bound snapshot without exposing its source text."""
+        session = self._store.get_session(practice_id)
+        snapshot = self._store.get_snapshot(snapshot_id)
+        if (
+            session is None
+            or session.user_id != owner_user_id
+            or snapshot is None
+            or snapshot.practice_id != practice_id
+            or snapshot.user_id != owner_user_id
+        ):
+            raise AppError(code="NOT_FOUND", message="Resource not found", status_code=404)
+        actual_hash = _checksum_content(snapshot.content)
+        if not hmac.compare_digest(snapshot.checksum, actual_hash):
+            raise AppError(
+                code="CONFLICT_REJECT",
+                message="Stored snapshot integrity check failed",
+                status_code=409,
+            )
+        if not hmac.compare_digest(snapshot_hash, actual_hash):
+            raise AppError(
+                code="CONFLICT_REJECT",
+                message="Snapshot hash changed; new approval required",
+                status_code=409,
+            )
+        return FixedSnapshot(
+            practice_id=practice_id,
+            snapshot_id=snapshot_id,
+            snapshot_hash=actual_hash,
+            owner_user_id=owner_user_id,
+            language=snapshot.language,
+        )
 
     def submit_run(
         self,

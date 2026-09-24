@@ -220,6 +220,11 @@ class PracticeStore:
 
     def put_snapshot(self, snapshot: CodeSnapshot) -> CodeSnapshot:
         with self._lock:
+            existing = self._snapshots.get(snapshot.id)
+            if existing is not None:
+                if existing != snapshot:
+                    raise ValueError("Code snapshot is immutable")
+                return replace(existing)
             stored = replace(snapshot)
             self._snapshots[snapshot.id] = stored
             return replace(stored)

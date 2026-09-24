@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from app.adapters.llm.fake_model import FakeModelGateway
+from app.contracts.model_outputs import ContractRef
 from app.domain.ai_eval.context_assembly import (
     assemble_partitions,
     assert_partitions_immutable_auth,
@@ -271,6 +272,7 @@ def _check_fake_decision(
             max_retries=None,
             fallback_model_policy_ref=None,
             max_cost_usd_per_request=None,
+            output_contract_ref=ContractRef(id="TeachingDecision", version="1"),
         )
     )
     structured = response.structured

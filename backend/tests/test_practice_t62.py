@@ -47,6 +47,7 @@ def client() -> Iterator[TestClient]:
     os.environ.pop("REDIS_URL", None)
     os.environ.pop("DATABASE_URL", None)
     os.environ["SANDBOX_BACKEND"] = "e2b"
+    os.environ["SANDBOX_NEW_JOBS_ENABLED"] = "true"
     os.environ["E2B_API_KEY"] = "test-injected"
     os.environ["SANDBOX_INLINE_WORKER"] = "true"
     get_settings.cache_clear()
@@ -67,6 +68,7 @@ def client() -> Iterator[TestClient]:
     app = create_app()
     with TestClient(app) as test_client:
         yield test_client
+    os.environ.pop("SANDBOX_NEW_JOBS_ENABLED", None)
     get_settings.cache_clear()
     clear_sandbox_adapter_cache()
     reset_session_store_for_tests(MemorySessionStore())
@@ -93,7 +95,7 @@ def _idem_key() -> str:
 
 def _create_practice(client: TestClient, csrf: str, title: str = "t62") -> str:
     created = client.post(
-        "/api/v1/practices",
+        "/api/v2/practices",
         headers={CSRF_HEADER: csrf, "Idempotency-Key": _idem_key()},
         json={"title": title, "language": "python"},
     )
@@ -108,7 +110,7 @@ def test_put_code_creates_immutable_snapshot(client: TestClient) -> None:
     practice_id = _create_practice(client, csrf)
 
     put = client.put(
-        f"/api/v1/practices/{practice_id}/code",
+        f"/api/v2/practices/{practice_id}/code",
         headers={CSRF_HEADER: csrf, "Idempotency-Key": _idem_key()},
         json={"content": "print(42)\n", "language": "python"},
     )
@@ -121,14 +123,14 @@ def test_put_code_creates_immutable_snapshot(client: TestClient) -> None:
     assert body["language"] == "python"
     assert "content" not in body
 
-    got = client.get(f"/api/v1/practices/{practice_id}")
+    got = client.get(f"/api/v2/practices/{practice_id}")
     assert got.status_code == 200
     assert got.json()["latest_snapshot_id"] == body["id"]
     assert got.json()["source"] == "print(42)\n"
 
     # Second put → new immutable snapshot
     put2 = client.put(
-        f"/api/v1/practices/{practice_id}/code",
+        f"/api/v2/practices/{practice_id}/code",
         headers={CSRF_HEADER: csrf, "Idempotency-Key": _idem_key()},
         json={"content": "print(99)\n", "language": "python"},
     )
@@ -136,7 +138,7 @@ def test_put_code_creates_immutable_snapshot(client: TestClient) -> None:
     assert put2.json()["id"] != body["id"]
     assert put2.json()["checksum"] != body["checksum"]
 
-    listed = client.get(f"/api/v1/practices/{practice_id}/snapshots")
+    listed = client.get(f"/api/v2/practices/{practice_id}/snapshots")
     assert listed.status_code == 200
     items = listed.json()["items"]
     assert [item["content"] for item in items] == ["print(99)\n", "print(42)\n"]
@@ -149,8 +151,8 @@ def test_put_code_idempotent(client: TestClient) -> None:
     key = _idem_key()
     payload = {"content": "x = 1", "language": "python"}
     headers = {CSRF_HEADER: csrf, "Idempotency-Key": key}
-    a = client.put(f"/api/v1/practices/{practice_id}/code", headers=headers, json=payload)
-    b = client.put(f"/api/v1/practices/{practice_id}/code", headers=headers, json=payload)
+    a = client.put(f"/api/v2/practices/{practice_id}/code", headers=headers, json=payload)
+    b = client.put(f"/api/v2/practices/{practice_id}/code", headers=headers, json=payload)
     assert a.status_code == 200
     assert b.status_code == 200
     assert a.json()["id"] == b.json()["id"]
@@ -160,13 +162,13 @@ def test_run_202_state_machine_events_and_poll(client: TestClient) -> None:
     csrf = _login(client)
     practice_id = _create_practice(client, csrf)
     client.put(
-        f"/api/v1/practices/{practice_id}/code",
+        f"/api/v2/practices/{practice_id}/code",
         headers={CSRF_HEADER: csrf, "Idempotency-Key": _idem_key()},
         json={"content": "def add(a,b): return a+b\n"},
     )
 
     run = client.post(
-        f"/api/v1/practices/{practice_id}/runs",
+        f"/api/v2/practices/{practice_id}/runs",
         headers={CSRF_HEADER: csrf, "Idempotency-Key": _idem_key()},
         json={
             "rule_eval": {
@@ -190,7 +192,7 @@ def test_run_202_state_machine_events_and_poll(client: TestClient) -> None:
     assert statuses[:2] == ["queued", "running"]
     assert statuses[-1] == "succeeded"
 
-    polled = client.get(f"/api/v1/practices/{practice_id}/runs/{run_id}")
+    polled = client.get(f"/api/v2/practices/{practice_id}/runs/{run_id}")
     assert polled.status_code == 200
     assert polled.json()["status"] == "succeeded"
     assert polled.json()["event_type"] == "practice.sandbox_result_recorded"
@@ -202,7 +204,7 @@ def test_fixture_timeout_failed_no_mastery(client: TestClient) -> None:
     evidence_before = len(get_evidence_store().list_can_do_candidates())
 
     run = client.post(
-        f"/api/v1/practices/{practice_id}/runs",
+        f"/api/v2/practices/{practice_id}/runs",
         headers={CSRF_HEADER: csrf, "Idempotency-Key": _idem_key()},
         json={"fixture": {"outcome": "timeout"}},
     )
@@ -221,7 +223,7 @@ def test_fixture_fail_no_mastery(client: TestClient) -> None:
     csrf = _login(client)
     practice_id = _create_practice(client, csrf)
     run = client.post(
-        f"/api/v1/practices/{practice_id}/runs",
+        f"/api/v2/practices/{practice_id}/runs",
         headers={CSRF_HEADER: csrf, "Idempotency-Key": _idem_key()},
         json={
             "fixture": {
@@ -241,12 +243,12 @@ def test_fixed_strategy_from_snapshot_only(client: TestClient) -> None:
     csrf = _login(client)
     practice_id = _create_practice(client, csrf)
     client.put(
-        f"/api/v1/practices/{practice_id}/code",
+        f"/api/v2/practices/{practice_id}/code",
         headers={CSRF_HEADER: csrf, "Idempotency-Key": _idem_key()},
         json={"content": "print('ok')"},
     )
     run = client.post(
-        f"/api/v1/practices/{practice_id}/runs",
+        f"/api/v2/practices/{practice_id}/runs",
         headers={CSRF_HEADER: csrf, "Idempotency-Key": _idem_key()},
         json={},
     )
@@ -260,13 +262,13 @@ def test_me_practices_list_cursor_and_isolation(client: TestClient) -> None:
     for i in range(3):
         _create_practice(client, csrf_a, title=f"a-{i}")
 
-    listed = client.get("/api/v1/me/practices", params={"limit": 2})
+    listed = client.get("/api/v2/me/practices", params={"limit": 2})
     assert listed.status_code == 200
     body = listed.json()
     assert len(body["items"]) == 2
     assert body["next_cursor"]
     page2 = client.get(
-        "/api/v1/me/practices",
+        "/api/v2/me/practices",
         params={"limit": 2, "cursor": body["next_cursor"]},
     )
     assert page2.status_code == 200
@@ -274,9 +276,9 @@ def test_me_practices_list_cursor_and_isolation(client: TestClient) -> None:
     assert page2.json()["next_cursor"] is None
 
     # Switch user — empty list (isolation)
-    client.post("/api/v1/auth/logout", headers={CSRF_HEADER: csrf_a})
+    client.post("/api/v2/auth/logout", headers={CSRF_HEADER: csrf_a})
     csrf_b = _login(client, "usr_t62_b")
-    other = client.get("/api/v1/me/practices")
+    other = client.get("/api/v2/me/practices")
     assert other.status_code == 200
     assert other.json()["items"] == []
     _ = csrf_b
@@ -286,29 +288,29 @@ def test_cross_user_practice_404(client: TestClient) -> None:
     csrf_a = _login(client, "usr_owner")
     practice_id = _create_practice(client, csrf_a)
     put = client.put(
-        f"/api/v1/practices/{practice_id}/code",
+        f"/api/v2/practices/{practice_id}/code",
         headers={CSRF_HEADER: csrf_a, "Idempotency-Key": _idem_key()},
         json={"content": "secret"},
     )
     snap_id = put.json()["id"]
     run = client.post(
-        f"/api/v1/practices/{practice_id}/runs",
+        f"/api/v2/practices/{practice_id}/runs",
         headers={CSRF_HEADER: csrf_a, "Idempotency-Key": _idem_key()},
         json={"rule_eval": {"test_results": [{"test_id": "t", "passed": True}]}},
     )
     run_id = run.json()["id"]
 
-    client.post("/api/v1/auth/logout", headers={CSRF_HEADER: csrf_a})
+    client.post("/api/v2/auth/logout", headers={CSRF_HEADER: csrf_a})
     csrf_b = _login(client, "usr_intruder")
     assert (
-        client.get(f"/api/v1/practices/{practice_id}").status_code == 404
+        client.get(f"/api/v2/practices/{practice_id}").status_code == 404
     )
     assert (
-        client.get(f"/api/v1/practices/{practice_id}/snapshots").status_code == 404
+        client.get(f"/api/v2/practices/{practice_id}/snapshots").status_code == 404
     )
     assert (
         client.put(
-            f"/api/v1/practices/{practice_id}/code",
+            f"/api/v2/practices/{practice_id}/code",
             headers={CSRF_HEADER: csrf_b, "Idempotency-Key": _idem_key()},
             json={"content": "hack"},
         ).status_code
@@ -316,14 +318,14 @@ def test_cross_user_practice_404(client: TestClient) -> None:
     )
     assert (
         client.post(
-            f"/api/v1/practices/{practice_id}/runs",
+            f"/api/v2/practices/{practice_id}/runs",
             headers={CSRF_HEADER: csrf_b, "Idempotency-Key": _idem_key()},
             json={"fixture": {"outcome": "succeed"}},
         ).status_code
         == 404
     )
     assert (
-        client.get(f"/api/v1/practices/{practice_id}/runs/{run_id}").status_code
+        client.get(f"/api/v2/practices/{practice_id}/runs/{run_id}").status_code
         == 404
     )
     _ = snap_id
@@ -333,7 +335,7 @@ def test_run_requires_csrf(client: TestClient) -> None:
     csrf = _login(client)
     practice_id = _create_practice(client, csrf)
     missing = client.post(
-        f"/api/v1/practices/{practice_id}/runs",
+        f"/api/v2/practices/{practice_id}/runs",
         headers={"Idempotency-Key": _idem_key()},
         json={"fixture": {"outcome": "succeed"}},
     )
@@ -346,7 +348,7 @@ def test_stdout_not_treated_as_instructions(client: TestClient) -> None:
     csrf = _login(client)
     practice_id = _create_practice(client, csrf)
     run = client.post(
-        f"/api/v1/practices/{practice_id}/runs",
+        f"/api/v2/practices/{practice_id}/runs",
         headers={CSRF_HEADER: csrf, "Idempotency-Key": _idem_key()},
         json={
             "fixture": {

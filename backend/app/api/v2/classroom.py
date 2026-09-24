@@ -19,9 +19,12 @@ from app.api.v2.classroom_sse import (
 )
 from app.core.auth import Principal, require_user
 from app.core.errors import OPENAPI_ERROR_RESPONSES, AppError, ErrorResponse
+from app.domain.goal.status import GoalStatus
 from app.modules.classroom.contracts import (
     AcceptRunCommand,
     ActiveRunSnapshot,
+    ApprovalDecisionCommand,
+    ApprovalView,
     CancelRunResult,
     ContextRef,
     CreateThreadCommand,
@@ -31,6 +34,8 @@ from app.modules.classroom.contracts import (
     ThreadSnapshot,
 )
 from app.modules.classroom.public import ClassroomV2Facade, get_classroom_v2_facade
+from app.modules.identity.public import IdentityService
+from app.modules.learning.public import LearningService
 
 router = APIRouter(prefix="/classroom", tags=["classroom-v2"])
 
@@ -107,6 +112,18 @@ def post_thread(
     principal: Principal = Depends(require_user),
     facade: ClassroomV2Facade = Depends(get_classroom_v2_facade),
 ) -> ThreadResponse:
+    learning = LearningService()
+    goal = learning.get_goal(principal, body.goal_id)
+    if (
+        goal.status != GoalStatus.active
+        or goal.course_version_id != body.curriculum_version
+        or learning.classroom_progress(goal) is None
+    ):
+        raise AppError(
+            code="GOAL_NOT_CONFIRMED",
+            message="Goal has no matching confirmed curriculum",
+            status_code=422,
+        )
     view = facade.create_thread(
         owner_user_id=principal.user_id,
         command=CreateThreadCommand(
@@ -264,6 +281,7 @@ async def get_events(
             thread_id=thread_id,
             after_seq=cursor,
             request=request,
+            session_id=principal.session_id,
             max_live_seconds=SSE_TEST_MAX_LIVE_SECONDS,
         ):
             yield chunk
@@ -341,6 +359,60 @@ def get_run(
         task_semantics=run.task_semantics,
         attempt_no=run.active_attempt,
         cancel_requested=run.status == "cancel_requested",
+    )
+
+
+@router.get(
+    "/runs/{run_id}/approvals/{approval_id}",
+    response_model=ApprovalView,
+    responses=V2_ERROR_RESPONSES,
+    summary="Get fixed snapshot approval status",
+)
+def get_run_approval(
+    run_id: str,
+    approval_id: str,
+    principal: Principal = Depends(require_user),
+    facade: ClassroomV2Facade = Depends(get_classroom_v2_facade),
+) -> ApprovalView:
+    return facade.get_approval(
+        owner_user_id=principal.user_id, run_id=run_id, approval_id=approval_id
+    )
+
+
+@router.post(
+    "/runs/{run_id}/approvals/{approval_id}/decision",
+    response_model=ApprovalView,
+    responses=V2_ERROR_RESPONSES,
+    summary="Decide fixed snapshot approval with CAS",
+)
+def post_run_approval_decision(
+    run_id: str,
+    approval_id: str,
+    body: ApprovalDecisionCommand,
+    idempotency_key: IdempotencyKeyHeader,
+    principal: Principal = Depends(require_user),
+    facade: ClassroomV2Facade = Depends(get_classroom_v2_facade),
+) -> ApprovalView:
+    facade.get_approval(
+        owner_user_id=principal.user_id, run_id=run_id, approval_id=approval_id
+    )
+    resolver = getattr(IdentityService(), "get_authorization_state", None)
+    if resolver is None:
+        raise AppError(
+            code="AUTHORIZATION_UNAVAILABLE",
+            message="Approval authorization unavailable",
+            status_code=503,
+        )
+    authorization_state = resolver(principal.user_id)
+    if authorization_state is None or not authorization_state.active:
+        raise AppError(code="FORBIDDEN", message="Account cannot decide approval", status_code=403)
+    return facade.decide_approval(
+        owner_user_id=principal.user_id,
+        run_id=run_id,
+        approval_id=approval_id,
+        command=body,
+        idempotency_key=idempotency_key,
+        authorization_version=authorization_state.version,
     )
 
 

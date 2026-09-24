@@ -13,6 +13,7 @@ from app.adapters.llm.prompt_registry import (
     policy_ref_for,
     prompt_ref_for,
 )
+from app.contracts.model_outputs import ContractRef
 from app.core.config import Settings, get_settings
 from app.ports.model_gateway import ModelGateway, ModelRequest
 
@@ -63,6 +64,7 @@ def build_profile_chat_request(
         max_retries=cfg.model_max_retries if mode == "live" else 0,
         fallback_model_policy_ref=None,
         max_cost_usd_per_request=cfg.model_max_cost_usd_per_request,
+        output_contract_ref=ContractRef(id="ProfileChatReply", version="1"),
     )
 
 

@@ -12,6 +12,11 @@ from app.modules.classroom.adapters import (
 )
 from app.modules.classroom.adapters.teach_graph_skeleton import get_default_teach_graph
 from app.modules.classroom.application.accept_run import accept_run, create_thread
+from app.modules.classroom.application.approval import (
+    decide_approval,
+    get_approval,
+    register_fixed_snapshot_approval,
+)
 from app.modules.classroom.application.cancel_run import request_cancel
 from app.modules.classroom.application.execute_run import (
     finalize_run_from_graph,
@@ -44,6 +49,8 @@ from app.modules.classroom.application.tool_result_ingest import (
 from app.modules.classroom.contracts import (
     AcceptRunCommand,
     AcceptRunResult,
+    ApprovalDecisionCommand,
+    ApprovalView,
     CancelRunResult,
     CreateThreadCommand,
     JournalEventView,
@@ -63,6 +70,8 @@ from app.modules.classroom.ports.teach_graph import (
     TeachGraphRequest,
     TeachGraphResult,
 )
+from app.modules.practice.ports import PracticeSnapshotPort
+from app.modules.practice.public import get_practice_snapshot_port
 from app.runtime.execution.lease import LeaseClaim
 
 
@@ -72,9 +81,11 @@ class ClassroomV2Facade:
         store_factory: ClassroomV2StoreFactory,
         *,
         teach_graph: TeachGraphPort | None = None,
+        snapshot_port: PracticeSnapshotPort | None = None,
     ) -> None:
         self._store_factory = store_factory
         self._teach_graph = teach_graph
+        self._snapshot_port = snapshot_port
 
     def create_thread(
         self,
@@ -118,6 +129,63 @@ class ClassroomV2Facade:
             thread_id=thread_id,
             command=command,
             idempotency_key=idempotency_key,
+        )
+
+    def get_approval(
+        self, *, owner_user_id: str, run_id: str, approval_id: str
+    ) -> ApprovalView:
+        return get_approval(
+            self._store_factory.begin(),
+            owner_user_id=owner_user_id,
+            run_id=run_id,
+            approval_id=approval_id,
+        )
+
+    def decide_approval(
+        self,
+        *,
+        owner_user_id: str,
+        run_id: str,
+        approval_id: str,
+        command: ApprovalDecisionCommand,
+        idempotency_key: str,
+        authorization_version: str,
+    ) -> ApprovalView:
+        return decide_approval(
+            self._store_factory.begin(),
+            owner_user_id=owner_user_id,
+            run_id=run_id,
+            approval_id=approval_id,
+            command=command,
+            idempotency_key=idempotency_key,
+            authorization_version=authorization_version,
+        )
+
+    def register_fixed_snapshot_approval(
+        self,
+        *,
+        claim: LeaseClaim,
+        semantic_slot: str,
+        practice_id: str,
+        snapshot_id: str,
+        snapshot_hash: str,
+        parameter_hash: str,
+        resource_policy_version: str,
+        authorization_version: str,
+        checkpoint_confirmed: bool,
+    ) -> ApprovalView:
+        return register_fixed_snapshot_approval(
+            self._store_factory.begin(),
+            snapshot_port=self._snapshot_port or get_practice_snapshot_port(),
+            claim=claim,
+            semantic_slot=semantic_slot,
+            practice_id=practice_id,
+            snapshot_id=snapshot_id,
+            snapshot_hash=snapshot_hash,
+            parameter_hash=parameter_hash,
+            resource_policy_version=resource_policy_version,
+            authorization_version=authorization_version,
+            checkpoint_confirmed=checkpoint_confirmed,
         )
 
     def claim_run(self, *, worker_id: str, lease_seconds: int = 60) -> LeaseClaim | None:

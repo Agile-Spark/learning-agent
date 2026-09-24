@@ -141,6 +141,9 @@ jobs:
       - name: Mypy
         run: uv run mypy .
 
+      - name: Architecture dependencies
+        run: uv run lint-imports
+
       - name: Unit and integration tests
         env:
           APP_ENV: test

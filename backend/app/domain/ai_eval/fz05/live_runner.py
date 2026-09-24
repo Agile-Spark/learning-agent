@@ -370,6 +370,7 @@ def _complete_teaching_reply(
 ) -> Any:
     from app.adapters.llm.factory import build_model_gateway, clear_model_gateway_cache
     from app.adapters.llm.prompt_registry import prompt_ref_for
+    from app.contracts.model_outputs import ContractRef
     from app.core.config import get_settings
     from app.ports.model_gateway import ModelRequest
 
@@ -408,5 +409,6 @@ def _complete_teaching_reply(
             max_retries=0,
             fallback_model_policy_ref=None,
             max_cost_usd_per_request=None,
+            output_contract_ref=ContractRef(id="TeachingReply", version="1"),
         )
     )

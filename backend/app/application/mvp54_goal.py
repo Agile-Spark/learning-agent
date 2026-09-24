@@ -5,11 +5,19 @@ Model calls happen after the goal row is saved. Catalog / bank fallbacks are not
 
 from __future__ import annotations
 
+import logging
 import secrets
-from typing import Any
+from typing import Any, cast
 
 from app.application.generation_gate import GenerationCancelled, raise_if_cancelled
 from app.application.model_call import call_json_role
+from app.contracts.model_outputs import (
+    ContractRef,
+    DiagnosticFollowupV1,
+    SyllabusGenerateUnableV1,
+    SyllabusGenerateV1,
+    SyllabusOptimizeV1,
+)
 from app.core.auth import Principal
 from app.core.config import get_settings
 from app.core.errors import AppError
@@ -23,12 +31,7 @@ from app.domain.diagnostic.followup_session import (
 )
 from app.domain.goal.models import GoalEntity, utc_now
 from app.domain.goal.status import GoalStatus
-from app.domain.plan.syllabus_v1 import (
-    parse_followup,
-    parse_optimize,
-    parse_syllabus_success,
-    syllabus_is_complete,
-)
+from app.domain.plan.syllabus_v1 import syllabus_is_complete
 
 FINISH_ROUTE = "POST /goals/{goal_id}/diagnostic/finish"
 ANSWER_ROUTE = "POST /goals/{goal_id}/diagnostic/answers"
@@ -40,6 +43,7 @@ CONFIRM_ROUTE = "POST /goals/{goal_id}/plan/confirm"
 
 _LIVE_JOB = frozenset({"pending", "leased", "running"})
 _IN_FLIGHT: set[str] = set()
+logger = logging.getLogger("learningagent.goal_generation")
 
 
 def _not_found() -> AppError:
@@ -203,14 +207,15 @@ def _fetch_question(session: dict[str, Any], *, locale: str) -> str:
         question = call_json_role(
             role="diagnostic_followup",
             context=context,
-            parse=parse_followup,
+            parse=DiagnosticFollowupV1.model_validate,
+            contract_ref=ContractRef(id="DiagnosticFollowup", version="1"),
             timeout_ms=20_000,
             max_output_tokens=256,
             settings=settings,
         )
     except AppError as exc:
         raise _map_model_error(exc) from exc
-    return str(question)
+    return cast(DiagnosticFollowupV1, question).question
 
 
 def ensure_pending_question(
@@ -587,16 +592,23 @@ def _run_generate_for_goal(goal_id: str, *, purpose: str) -> None:
         "untrusted": {"turns": list(session["turns"])},
     }
     try:
-        draft = call_json_role(
+        generated = call_json_role(
             role="syllabus_generate",
             context=context,
-            parse=parse_syllabus_success,
+            parse=SyllabusGenerateV1.model_validate,
+            contract_ref=ContractRef(id="SyllabusGenerate", version="1"),
             timeout_ms=90_000,
             max_output_tokens=8192,
         )
     except GenerationCancelled:
         raise
-    except AppError:
+    except AppError as exc:
+        logger.warning(
+            "syllabus_generation_failed goal_id=%s code=%s reason=%s",
+            goal_id,
+            exc.code,
+            str((exc.details or {}).get("reason") or ""),
+        )
         doc = _plan_doc(goal)
         doc["phase"] = "failed"
         doc["draft"] = None
@@ -605,6 +617,16 @@ def _run_generate_for_goal(goal_id: str, *, purpose: str) -> None:
         goal.updated_at = utc_now()
         store.put(goal)
         return
+    if isinstance(generated.root, SyllabusGenerateUnableV1):
+        doc = _plan_doc(goal)
+        doc["phase"] = "failed"
+        doc["draft"] = None
+        goal.plan_json = doc
+        goal.status = GoalStatus.generation_failed
+        goal.updated_at = utc_now()
+        store.put(goal)
+        return
+    draft = generated.root.as_draft().model_dump(mode="json")
     raise_if_cancelled()
     previous_rounds = int(_plan_doc(goal).get("optimize_rounds") or 0)
     goal.plan_json = {
@@ -712,15 +734,16 @@ def refine_plan(
         parsed = call_json_role(
             role="syllabus_optimize",
             context=context,
-            parse=parse_optimize,
+            parse=SyllabusOptimizeV1.model_validate,
+            contract_ref=ContractRef(id="SyllabusOptimize", version="1"),
             timeout_ms=60_000,
             max_output_tokens=8192,
         )
     except AppError as exc:
         raise _map_model_error(exc) from exc
-    if parsed.get("updated") and isinstance(parsed.get("draft"), dict):
+    if parsed.updated and parsed.draft is not None:
         raise_if_cancelled()
-        doc["draft"] = parsed["draft"]
+        doc["draft"] = parsed.draft.model_dump(mode="json")
         doc["optimize_rounds"] = rounds + 1
         doc["plan_version"] = int(doc.get("plan_version") or 1) + 1
         goal.plan_json = doc
@@ -730,7 +753,7 @@ def refine_plan(
     raise_if_cancelled()
     _remember(store, principal, key, REFINE_ROUTE, stored.id, body_hash, 200)
     payload = plan_payload(stored)
-    payload["assistant_message"] = parsed.get("assistant_message") or ""
+    payload["assistant_message"] = parsed.assistant_message or ""
     return payload, 200
 
 
@@ -806,9 +829,10 @@ def confirm_plan_mvp54(
         )
     doc["phase"] = "locked"
     doc["locked"] = True
+    doc["current_node_id"] = str(draft["nodes"][0]["node_id"])
     goal.plan_json = doc
     goal.status = GoalStatus.active
-    goal.course_version_id = None
+    goal.course_version_id = f"personal:{goal.id}:{doc['plan_version']}"
     goal.updated_at = utc_now()
     stored = store.put(goal)
     _remember(store, principal, key, CONFIRM_ROUTE, stored.id, body_hash, 200)

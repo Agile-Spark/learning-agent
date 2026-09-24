@@ -58,9 +58,17 @@ def assert_backend_allowed(backend: str) -> None:
 
 
 def assert_local_sandbox_startup(settings: Settings | None = None) -> None:
-    """local/dev without a configured strong isolation must not start."""
+    """Validate sandbox credentials for a process that owns sandbox execution.
+
+    The API deliberately does not receive ``E2B_API_KEY`` because of the L1
+    secret matrix. It may start without that key and fail closed with
+    ``SANDBOX_UNAVAILABLE`` when a sandbox operation is requested. The check
+    remains strict for the sandbox worker, which is the process that calls E2B.
+    """
     cfg = settings or get_settings()
     if cfg.app_env not in {"local", "development", "dev"}:
+        return
+    if (cfg.service_name or "").strip().lower() in {"api", "agent_worker"}:
         return
     backend = normalize_sandbox_backend(cfg.effective_sandbox_backend)
     key = (cfg.e2b_api_key or "").strip()

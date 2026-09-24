@@ -5,15 +5,21 @@ import { queryKeys } from '@/lib/query/keys';
 import { isUnauthenticated, shouldRetryQuery } from '@/lib/query/retry';
 
 describe('resolveApiUrl (node / SSR)', () => {
-  it('将 /api/backend 映射到 FastAPI /api/v1', () => {
+  it('将 /api/backend 映射到 FastAPI /api/v2', () => {
     expect(resolveApiUrl('/api/backend/me')).toBe(
-      'http://127.0.0.1:3001/api/v1/me'
+      'http://127.0.0.1:3001/api/v2/me'
     );
   });
 
-  it('将 /api/backend-v2 映射到 FastAPI /api/v2', () => {
-    expect(resolveApiUrl('/api/backend-v2/classroom/threads/t1/snapshot')).toBe(
+  it('将课堂请求映射到同一 v2 入口', () => {
+    expect(resolveApiUrl('/api/backend/classroom/threads/t1/snapshot')).toBe(
       'http://127.0.0.1:3001/api/v2/classroom/threads/t1/snapshot'
+    );
+  });
+
+  it('旧双前缀不会误映射到新入口', () => {
+    expect(resolveApiUrl('/api/backend-v2/classroom/threads')).toBe(
+      'http://127.0.0.1:3001/api/backend-v2/classroom/threads'
     );
   });
 });

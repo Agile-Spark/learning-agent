@@ -10,7 +10,6 @@ from fastapi import FastAPI, Response
 from fastapi.openapi.utils import get_openapi
 
 from app.adapters.db.engine import init_engine
-from app.api.v1.router import api_router
 from app.api.v2 import api_v2_router
 from app.core.classroom import init_classroom_stores
 from app.core.config import get_settings
@@ -236,7 +235,6 @@ def create_app() -> FastAPI:
     )
     app.add_middleware(RequestIdMiddleware)
     register_exception_handlers(app)
-    app.include_router(api_router, prefix=settings.api_prefix)
     app.include_router(api_v2_router, prefix="/api/v2")
 
     if settings.metrics_enabled:

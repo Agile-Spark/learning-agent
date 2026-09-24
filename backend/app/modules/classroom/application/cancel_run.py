@@ -49,6 +49,10 @@ def request_cancel(
         )
 
     run = uow.get_run(run_id)
+    if run is not None:
+        uow.lock_job(run_id)
+        uow.lock_thread(run.thread_id)
+        run = uow.lock_run(run_id)
     if run is None or run.owner_user_id != owner_user_id:
         raise AppError(code="NOT_FOUND", message="Run not found", status_code=404)
 
@@ -114,6 +118,7 @@ def request_cancel(
     # active_run_id 保持：Composer 仍锁定（M8）；直至 Worker 落 cancelled
     uow.save_run(run)
     uow.append_journal(event)
+    uow.append_outbox(event_id=event.event_id, run_id=run.run_id, event_type=event.event_type)
     uow.save_thread(thread)
     uow.commit()
 
@@ -159,7 +164,12 @@ def _finalize_queued_cancel(
             thread.active_run_id = None
         uow.save_thread(thread)
     uow.save_run(run)
+    job = uow.lock_job(run.run_id)
+    if job is not None:
+        job.status = "done"
+        uow.save_job(job)
     uow.append_journal(event)
+    uow.append_outbox(event_id=event.event_id, run_id=run.run_id, event_type=event.event_type)
     uow.commit()
     return CancelRunResult(
         run_id=run.run_id,

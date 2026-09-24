@@ -15,7 +15,7 @@ client = TestClient(app)
 
 
 def test_response_includes_x_request_id() -> None:
-    response = client.get("/api/v1/health/live")
+    response = client.get("/api/v2/health/live")
     assert response.status_code == 200
     assert "X-Request-ID" in response.headers
     assert response.headers["X-Request-ID"].startswith("req_")
@@ -24,7 +24,7 @@ def test_response_includes_x_request_id() -> None:
 def test_incoming_x_request_id_is_echoed() -> None:
     rid = "req_t03_observability_fixed"
     response = client.get(
-        "/api/v1/health/live",
+        "/api/v2/health/live",
         headers={"X-Request-ID": rid},
     )
     assert response.status_code == 200
@@ -34,12 +34,12 @@ def test_incoming_x_request_id_is_echoed() -> None:
 def test_metrics_exposes_http_series_after_request() -> None:
     from app.core.metrics import observe_request
 
-    live = client.get("/api/v1/health/live")
+    live = client.get("/api/v2/health/live")
     assert live.status_code == 200
 
     observe_request(
         method="GET",
-        route="GET /api/v1/synthetic",
+        route="GET /api/v2/synthetic",
         status_code=500,
         latency_seconds=0.01,
         error_code="INTERNAL_ERROR",
@@ -77,7 +77,7 @@ def test_json_formatter_includes_contract_fields() -> None:
         log.info(
             "request_completed",
             extra={
-                "route": "GET /api/v1/health/live",
+                "route": "GET /api/v2/health/live",
                 "latency_ms": 1.5,
                 "status_code": 200,
             },
@@ -91,5 +91,5 @@ def test_json_formatter_includes_contract_fields() -> None:
     assert payload["level"] == "INFO"
     assert payload["service"] == "api"
     assert payload["request_id"] == "req_formatter_test"
-    assert payload["route"] == "GET /api/v1/health/live"
+    assert payload["route"] == "GET /api/v2/health/live"
     assert payload["latency_ms"] == 1.5

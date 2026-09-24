@@ -15,7 +15,12 @@ from urllib.parse import urljoin
 
 import httpx
 
+from app.adapters.llm.contract_validation import (
+    compile_response_format_if_requested,
+    validate_response_if_requested,
+)
 from app.adapters.llm.prompt_registry import system_prompt_for
+from app.contracts.model_outputs import ProviderCapabilities
 from app.core.config import Settings, get_settings, is_placeholder_secret
 from app.core.errors import AppError
 from app.ports.model_gateway import ModelRequest, ModelResponse, TokenUsage
@@ -118,12 +123,23 @@ class OpenAICompatibleModelGateway:
             else settings.model_max_output_tokens
         )
         max_retries = (
-            request.max_retries
-            if request.max_retries is not None
-            else settings.model_max_retries
+            request.max_retries if request.max_retries is not None else settings.model_max_retries
         )
 
         messages = self._build_messages(request)
+        response_format = compile_response_format_if_requested(
+            request,
+            ProviderCapabilities(
+                provider=settings.model_provider,
+                model=model_name,
+                strict_json_schema=settings.model_strict_json_schema,
+                json_object=settings.model_json_object,
+                tool_call=settings.model_tool_call,
+                content_parts=settings.model_content_parts,
+                streaming_structured=settings.model_streaming_structured,
+                max_schema_bytes=settings.model_max_schema_bytes,
+            ),
+        )
         started = time.perf_counter()
         try:
             payload, provider_req_id = self._chat_completions(
@@ -133,6 +149,7 @@ class OpenAICompatibleModelGateway:
                 timeout_ms=timeout_ms,
                 max_retries=max_retries,
                 role=request.role,
+                response_format=response_format,
             )
         except AppError:
             raise
@@ -179,6 +196,7 @@ class OpenAICompatibleModelGateway:
                     timeout_ms=timeout_ms,
                     max_retries=0,
                     role=request.role,
+                    response_format=response_format,
                 )
                 content = self._extract_message_content(payload)
                 structured = self._parse_structured(content, role=request.role)
@@ -205,6 +223,7 @@ class OpenAICompatibleModelGateway:
                     timeout_ms=timeout_ms,
                     max_retries=0,
                     role=request.role,
+                    response_format=response_format,
                 )
                 content = self._extract_message_content(payload)
                 structured = self._parse_structured(content, role=request.role)
@@ -234,7 +253,6 @@ class OpenAICompatibleModelGateway:
                 },
             )
 
-        structured = self._normalize_structured(request, structured)
         usage = self._map_usage(payload.get("usage"))
         latency_ms = int((time.perf_counter() - started) * 1000)
         logger.info(
@@ -247,11 +265,16 @@ class OpenAICompatibleModelGateway:
             usage.completion_tokens,
             provider_req_id or "-",
         )
-        return ModelResponse(
+        response = ModelResponse(
             structured=structured,
             prompt_ref=request.prompt_ref,
             usage=usage,
             raw_model_ref=f"openai_compatible://{model_name}:{provider_req_id or 'na'}",
+        )
+        return validate_response_if_requested(
+            request,
+            response,
+            finish_reason=finish_reason,
         )
 
     def stream(self, request: ModelRequest) -> Iterator[Any]:
@@ -273,8 +296,33 @@ class OpenAICompatibleModelGateway:
             else settings.model_max_output_tokens
         )
         messages = self._build_messages(request)
+        response_format = compile_response_format_if_requested(
+            request,
+            ProviderCapabilities(
+                provider=settings.model_provider,
+                model=model_name,
+                strict_json_schema=settings.model_strict_json_schema,
+                json_object=settings.model_json_object,
+                tool_call=settings.model_tool_call,
+                content_parts=settings.model_content_parts,
+                streaming_structured=settings.model_streaming_structured,
+                max_schema_bytes=settings.model_max_schema_bytes,
+            ),
+        )
+        if request.output_contract_ref is not None and not settings.model_streaming_structured:
+            raise AppError(
+                code="MODEL_STRUCTURED_OUTPUT_UNSUPPORTED",
+                message="Provider does not support streaming structured output",
+                status_code=502,
+                details={
+                    "contract_ref": request.output_contract_ref.model_dump(),
+                    "provider": settings.model_provider,
+                    "model": model_name,
+                    "streaming_structured": False,
+                },
+            )
         growth = VisibleGrowth(request.role)
-        sink: list[tuple[str, TokenUsage, str | None, bool]] = []
+        sink: list[tuple[str, TokenUsage, str | None, bool, str | None]] = []
         try:
             yield from self._iter_provider_text(
                 model=model_name,
@@ -284,6 +332,7 @@ class OpenAICompatibleModelGateway:
                 role=request.role,
                 growth=growth,
                 sink=sink,
+                response_format=response_format,
             )
         except AppError:
             raise
@@ -308,7 +357,7 @@ class OpenAICompatibleModelGateway:
                 status_code=502,
                 details={"role": request.role},
             )
-        content, usage, provider_req_id, saw_delta = sink[0]
+        content, usage, provider_req_id, saw_delta, finish_reason = sink[0]
 
         structured = self._parse_structured(content, role=request.role)
         if structured is None:
@@ -325,12 +374,16 @@ class OpenAICompatibleModelGateway:
                 status_code=502,
                 details={"role": request.role},
             )
-        structured = self._normalize_structured(request, structured)
-        yield ModelResponse(
+        response = ModelResponse(
             structured=structured,
             prompt_ref=request.prompt_ref,
             usage=usage,
             raw_model_ref=f"openai_compatible://{model_name}:{provider_req_id or 'na'}",
+        )
+        yield validate_response_if_requested(
+            request,
+            response,
+            finish_reason=finish_reason,
         )
 
     def _require_live(self, request: ModelRequest) -> None:
@@ -367,9 +420,9 @@ class OpenAICompatibleModelGateway:
         timeout_ms: int,
         role: str,
         growth: Any,
-        sink: list[tuple[str, TokenUsage, str | None, bool]],
+        sink: list[tuple[str, TokenUsage, str | None, bool, str | None]],
+        response_format: dict[str, Any] | None = None,
     ) -> Any:
-
         from app.application.visible_stream import StreamDelta
 
         settings = self._settings
@@ -381,8 +434,8 @@ class OpenAICompatibleModelGateway:
             "max_tokens": max_tokens,
             "temperature": 0.2,
             "stream": True,
-            "response_format": {"type": "json_object"},
         }
+        body["response_format"] = response_format or {"type": "json_object"}
         if "deepseek.com" in (settings.model_base_url or "").lower():
             body["thinking"] = {"type": "disabled"}
         headers = {
@@ -395,6 +448,7 @@ class OpenAICompatibleModelGateway:
         parts: list[str] = []
         usage = TokenUsage()
         provider_req_id: str | None = None
+        finish_reason: str | None = None
         iterator: Iterator[StreamDelta]
         with client.stream("POST", url, headers=headers, json=body, timeout=timeout_s) as response:
             if response.status_code >= 400:
@@ -421,7 +475,10 @@ class OpenAICompatibleModelGateway:
                     provider_req_id = str(payload.get("id"))
                 choices = payload.get("choices")
                 if isinstance(choices, list) and choices and isinstance(choices[0], dict):
-                    delta = choices[0].get("delta")
+                    choice = choices[0]
+                    if isinstance(choice.get("finish_reason"), str):
+                        finish_reason = choice["finish_reason"]
+                    delta = choice.get("delta")
                     if isinstance(delta, dict):
                         piece = delta.get("content")
                         if isinstance(piece, str) and piece:
@@ -432,7 +489,7 @@ class OpenAICompatibleModelGateway:
                 mapped = self._map_usage(payload.get("usage"))
                 if mapped.total_tokens:
                     usage = mapped
-        sink.append(("".join(parts), usage, provider_req_id, saw_delta))
+        sink.append(("".join(parts), usage, provider_req_id, saw_delta, finish_reason))
 
     def _client_or_create(self, timeout_s: float) -> httpx.Client:
         if self._client is not None:
@@ -449,6 +506,7 @@ class OpenAICompatibleModelGateway:
         timeout_ms: int,
         max_retries: int,
         role: str,
+        response_format: dict[str, Any] | None = None,
     ) -> tuple[dict[str, Any], str | None]:
         settings = self._settings
         base_url = (settings.model_base_url or "").rstrip("/") + "/"
@@ -458,8 +516,8 @@ class OpenAICompatibleModelGateway:
             "messages": messages,
             "max_tokens": max_tokens,
             "temperature": 0.2,
-            "response_format": {"type": "json_object"},
         }
+        body["response_format"] = response_format or {"type": "json_object"}
         # DeepSeek thinking mode often exhausts max_tokens in reasoning_content and
         # returns empty message.content (HTTP 200 → unparseable). Disable for JSON.
         if "deepseek.com" in (settings.model_base_url or "").lower():
@@ -544,6 +602,13 @@ class OpenAICompatibleModelGateway:
     def _build_messages(self, request: ModelRequest) -> list[dict[str, str]]:
         """Assemble messages with trusted system + partitioned untrusted context."""
         system = system_prompt_for(request.role)
+        repair_instruction = request.context.get("_repair_instruction")
+        if isinstance(repair_instruction, str) and repair_instruction.strip():
+            system += (
+                "\n"
+                + repair_instruction.strip()
+                + " Return only the corrected JSON object; do not explain the fix."
+            )
         # Context partitions stay labeled; untrusted_* never elevated to system.
         context_blob = {
             "prompt_ref": request.prompt_ref.to_dict(),
@@ -627,39 +692,6 @@ class OpenAICompatibleModelGateway:
             except json.JSONDecodeError:
                 return None
         return data if isinstance(data, dict) else None
-
-    @staticmethod
-    def _normalize_structured(
-        request: ModelRequest,
-        structured: dict[str, Any],
-    ) -> dict[str, Any]:
-        """Ensure reply roles expose assistant_message; echo committed_* for reply."""
-        out = dict(structured)
-        if request.role in {"teaching_reply", "profile_chat"}:
-            if "assistant_message" not in out and isinstance(out.get("message"), str):
-                out["assistant_message"] = out["message"]
-            if "content_format" not in out:
-                out["content_format"] = "text/plain"
-        if request.role == "teaching_reply":
-            committed = request.context.get("committed_decision") or {}
-            if isinstance(committed, dict):
-                out.setdefault("committed_intensity", committed.get("intensity"))
-                out.setdefault("committed_dial", committed.get("dial"))
-                out.setdefault(
-                    "committed_proposed_transition",
-                    committed.get("proposed_transition"),
-                )
-        if request.role == "profile_chat":
-            from app.domain.profile.suggested_updates import (
-                parse_suggested_profile_updates,
-            )
-
-            raw_suggested = out.get("suggested_profile_updates")
-            parsed = parse_suggested_profile_updates(raw_suggested)
-            out["suggested_profile_updates"] = (
-                parsed.to_dict() if parsed is not None else None
-            )
-        return out
 
     @staticmethod
     def _map_usage(raw: Any) -> TokenUsage:

@@ -118,7 +118,7 @@ def client() -> Iterator[TestClient]:
     os.environ["SANDBOX_BACKEND"] = "e2b"
     os.environ["E2B_API_KEY"] = "test-injected"
     os.environ["SANDBOX_INLINE_WORKER"] = "false"
-    os.environ.pop("SANDBOX_NEW_JOBS_ENABLED", None)
+    os.environ["SANDBOX_NEW_JOBS_ENABLED"] = "true"
     get_settings.cache_clear()
     clear_sandbox_adapter_cache()
     reset_session_store_for_tests(MemorySessionStore())
@@ -136,6 +136,7 @@ def client() -> Iterator[TestClient]:
     app = create_app()
     with TestClient(app) as test_client:
         yield test_client
+    os.environ.pop("SANDBOX_NEW_JOBS_ENABLED", None)
     get_settings.cache_clear()
     clear_sandbox_adapter_cache()
     reset_session_store_for_tests(MemorySessionStore())
@@ -308,19 +309,19 @@ def test_job_state_machine_async_mock(client: TestClient) -> None:
 
     csrf = _login(client)
     created = client.post(
-        "/api/v1/practices",
+        "/api/v2/practices",
         headers={CSRF_HEADER: csrf, "Idempotency-Key": "k-create"},
         json={"title": "async", "language": "python"},
     )
     assert created.status_code == 201
     practice_id = created.json()["id"]
     client.put(
-        f"/api/v1/practices/{practice_id}/code",
+        f"/api/v2/practices/{practice_id}/code",
         headers={CSRF_HEADER: csrf, "Idempotency-Key": "k-code"},
         json={"content": "print(1)", "language": "python"},
     )
     run = client.post(
-        f"/api/v1/practices/{practice_id}/runs",
+        f"/api/v2/practices/{practice_id}/runs",
         headers={CSRF_HEADER: csrf, "Idempotency-Key": "k-run"},
         json={"fixture": {"outcome": "succeed"}},
     )
@@ -333,7 +334,7 @@ def test_job_state_machine_async_mock(client: TestClient) -> None:
 
     n = drain_sandbox_jobs()
     assert n == 1
-    polled = client.get(f"/api/v1/practices/{practice_id}/runs/{run.json()['id']}")
+    polled = client.get(f"/api/v2/practices/{practice_id}/runs/{run.json()['id']}")
     assert polled.status_code == 200
     assert polled.json()["status"] == "succeeded"
     done = get_job_store().get(job.job_id)
@@ -356,19 +357,19 @@ def test_quota_rejects_concurrent(client: TestClient) -> None:
 
     csrf = _login(client, "usr_quota")
     created = client.post(
-        "/api/v1/practices",
+        "/api/v2/practices",
         headers={CSRF_HEADER: csrf, "Idempotency-Key": "q-create"},
         json={"title": "q", "language": "python"},
     )
     practice_id = created.json()["id"]
     first = client.post(
-        f"/api/v1/practices/{practice_id}/runs",
+        f"/api/v2/practices/{practice_id}/runs",
         headers={CSRF_HEADER: csrf, "Idempotency-Key": "q-run-1"},
         json={"fixture": {"outcome": "succeed"}},
     )
     assert first.status_code == 202
     second = client.post(
-        f"/api/v1/practices/{practice_id}/runs",
+        f"/api/v2/practices/{practice_id}/runs",
         headers={CSRF_HEADER: csrf, "Idempotency-Key": "q-run-2"},
         json={"fixture": {"outcome": "succeed"}},
     )
@@ -387,13 +388,13 @@ def test_new_jobs_disabled(client: TestClient) -> None:
     reset_practice_service_for_tests(PracticeService())
     csrf = _login(client)
     created = client.post(
-        "/api/v1/practices",
+        "/api/v2/practices",
         headers={CSRF_HEADER: csrf, "Idempotency-Key": "d-create"},
         json={"title": "d", "language": "python"},
     )
     practice_id = created.json()["id"]
     run = client.post(
-        f"/api/v1/practices/{practice_id}/runs",
+        f"/api/v2/practices/{practice_id}/runs",
         headers={CSRF_HEADER: csrf, "Idempotency-Key": "d-run"},
         json={"fixture": {"outcome": "succeed"}},
     )
@@ -406,13 +407,13 @@ def test_new_jobs_disabled(client: TestClient) -> None:
 def test_api_rejects_non_python_language(client: TestClient) -> None:
     csrf = _login(client)
     created = client.post(
-        "/api/v1/practices",
+        "/api/v2/practices",
         headers={CSRF_HEADER: csrf, "Idempotency-Key": "lang-create"},
         json={"title": "lang", "language": "python"},
     )
     practice_id = created.json()["id"]
     put = client.put(
-        f"/api/v1/practices/{practice_id}/code",
+        f"/api/v2/practices/{practice_id}/code",
         headers={CSRF_HEADER: csrf, "Idempotency-Key": "lang-code"},
         json={"content": "x", "language": "javascript"},
     )
@@ -429,13 +430,13 @@ def test_e2b_backend_api_fail_closed(client: TestClient) -> None:
     reset_practice_service_for_tests(PracticeService(sandbox=MockSandboxAdapter()))
     csrf = _login(client)
     created = client.post(
-        "/api/v1/practices",
+        "/api/v2/practices",
         headers={CSRF_HEADER: csrf, "Idempotency-Key": "e2b-create"},
         json={"title": "e2b", "language": "python"},
     )
     practice_id = created.json()["id"]
     run = client.post(
-        f"/api/v1/practices/{practice_id}/runs",
+        f"/api/v2/practices/{practice_id}/runs",
         headers={CSRF_HEADER: csrf, "Idempotency-Key": "e2b-run"},
         json={"fixture": {"outcome": "succeed"}},
     )

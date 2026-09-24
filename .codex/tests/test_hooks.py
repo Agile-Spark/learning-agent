@@ -219,7 +219,8 @@ class HookProtocolTests(unittest.TestCase):
         )
         response = json.loads(result.stdout)["hookSpecificOutput"]
         self.assertEqual(response["hookEventName"], "SessionStart")
-        self.assertIn("IMPACT", response["additionalContext"])
+        self.assertIn("轻量任务只读相关路径", response["additionalContext"])
+        self.assertIn("按需使用 IMPACT/packet", response["additionalContext"])
         self.assertLessEqual(len(response["additionalContext"]), 200)
 
 

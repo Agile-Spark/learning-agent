@@ -53,7 +53,7 @@ def _key() -> str:
 
 def _create_goal(client: TestClient, csrf: str) -> str:
     created = client.post(
-        "/api/v1/goals",
+        "/api/v2/goals",
         headers={CSRF_HEADER: csrf, "Idempotency-Key": _key()},
         json={"raw_text": "想学 Python 数据分析"},
     )
@@ -66,7 +66,7 @@ def _create_goal(client: TestClient, csrf: str) -> str:
 def test_create_opens_diagnostic_not_bank(client: TestClient) -> None:
     csrf = login_as(client, user_id="usr_mvp54_diag")
     goal_id = _create_goal(client, csrf)
-    got = client.get(f"/api/v1/goals/{goal_id}/diagnostic")
+    got = client.get(f"/api/v2/goals/{goal_id}/diagnostic")
     assert got.status_code == 200, got.text
     body = got.json()
     assert body["bank_ref"] == ""
@@ -75,13 +75,13 @@ def test_create_opens_diagnostic_not_bank(client: TestClient) -> None:
     assert body["answered_count"] == 1
 
     followed = client.post(
-        f"/api/v1/goals/{goal_id}/diagnostic/followups",
+        f"/api/v2/goals/{goal_id}/diagnostic/followups",
         headers={CSRF_HEADER: csrf},
     )
     assert followed.status_code == 200, followed.text
     streamed = response_data(followed)
     assert streamed["current_item"]["stem"]
-    again = client.get(f"/api/v1/goals/{goal_id}/diagnostic")
+    again = client.get(f"/api/v2/goals/{goal_id}/diagnostic")
     assert again.json()["current_item"]["stem"]
 
 
@@ -89,13 +89,13 @@ def test_blank_answer_is_not_counted(client: TestClient) -> None:
     csrf = login_as(client, user_id="usr_mvp54_blank")
     goal_id = _create_goal(client, csrf)
     followed = client.post(
-        f"/api/v1/goals/{goal_id}/diagnostic/followups",
+        f"/api/v2/goals/{goal_id}/diagnostic/followups",
         headers={CSRF_HEADER: csrf},
     )
     assert followed.status_code == 200, followed.text
     item = response_data(followed)["current_item"]
     answered = client.post(
-        f"/api/v1/goals/{goal_id}/diagnostic/answers",
+        f"/api/v2/goals/{goal_id}/diagnostic/answers",
         headers={CSRF_HEADER: csrf, "Idempotency-Key": _key()},
         json={
             "question_id": item["question_id"],
@@ -104,13 +104,13 @@ def test_blank_answer_is_not_counted(client: TestClient) -> None:
     )
     assert answered.status_code == 400
     assert answered.json()["error"]["details"]["counted"] is False
-    again = client.get(f"/api/v1/goals/{goal_id}/diagnostic").json()
+    again = client.get(f"/api/v2/goals/{goal_id}/diagnostic").json()
     assert again["answered_count"] == 1
 
 
 def test_courses_do_not_backfill_mock_catalog(client: TestClient) -> None:
     login_as(client, user_id="usr_mvp54_courses")
-    listed = client.get("/api/v1/courses")
+    listed = client.get("/api/v2/courses")
     assert listed.status_code == 200, listed.text
     payload = listed.json()
     items = payload.get("items") or payload.get("courses") or []
@@ -120,7 +120,7 @@ def test_courses_do_not_backfill_mock_catalog(client: TestClient) -> None:
 def test_profile_regenerate_requires_role_before_locale(client: TestClient) -> None:
     csrf = login_as(client, user_id="usr_mvp54_profile")
     missing = client.post(
-        "/api/v1/me/profile/regenerate",
+        "/api/v2/me/profile/regenerate",
         headers={CSRF_HEADER: csrf},
     )
     assert missing.status_code == 422
@@ -130,14 +130,14 @@ def test_profile_regenerate_requires_role_before_locale(client: TestClient) -> N
 def test_sandbox_unconfigured_is_503_not_pass(client: TestClient) -> None:
     csrf = login_as(client, user_id="usr_mvp54_sandbox")
     created = client.post(
-        "/api/v1/practices",
+        "/api/v2/practices",
         headers={CSRF_HEADER: csrf, "Idempotency-Key": _key()},
         json={"title": "practice", "language": "python"},
     )
     assert created.status_code == 201, created.text
     practice_id = created.json()["id"]
     run = client.post(
-        f"/api/v1/practices/{practice_id}/runs",
+        f"/api/v2/practices/{practice_id}/runs",
         headers={CSRF_HEADER: csrf, "Idempotency-Key": _key()},
         json={"rule_eval": {"test_results": [{"test_id": "t", "passed": True}]}},
     )

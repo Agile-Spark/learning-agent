@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Iterator
 from typing import Any
 
+from app.adapters.llm.contract_validation import validate_response_if_requested
 from app.ports.model_gateway import ModelRequest, ModelResponse, PromptRef, TokenUsage
 
 
@@ -30,7 +31,7 @@ class RecordedModelGateway:
             "id": request.prompt_ref.id,
             "version": request.prompt_ref.version,
         }
-        return ModelResponse(
+        response = ModelResponse(
             structured=dict(payload.get("structured") or payload),
             prompt_ref=PromptRef(
                 id=str(prompt["id"]),
@@ -39,6 +40,7 @@ class RecordedModelGateway:
             usage=TokenUsage(0, 0, 0),
             raw_model_ref=f"recorded://{fixture_id}:{turn_index}",
         )
+        return validate_response_if_requested(request, response)
 
     def stream(self, request: ModelRequest) -> Iterator[Any]:
         from app.application.visible_stream import project_stream

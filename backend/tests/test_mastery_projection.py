@@ -597,7 +597,7 @@ def test_mw_copy_api_mastered_no_skip_phrases(
         node_id="node_a",
         evidence_rows=_three_layers(),
     )
-    response = client.get("/api/v1/me/mastery")
+    response = client.get("/api/v2/me/mastery")
     assert response.status_code == 200
     body = response.json()
     assert body["algorithm_version"] == ALGORITHM_VERSION
@@ -626,7 +626,7 @@ def test_get_me_mastery_partial_still_provisional(
             _ev(eid="mev_ex", layer=LAYER_CAN_EXPLAIN, confidence=0.9),
         ],
     )
-    response = client.get("/api/v1/me/mastery")
+    response = client.get("/api/v2/me/mastery")
     body = response.json()
     item = body["items"][0]
     assert item["mastered"] is False
@@ -636,7 +636,7 @@ def test_get_me_mastery_partial_still_provisional(
 
 def test_get_me_mastery_empty(client: TestClient) -> None:
     _login(client)
-    response = client.get("/api/v1/me/mastery")
+    response = client.get("/api/v2/me/mastery")
     assert response.status_code == 200
     body = response.json()
     assert body["items"] == []

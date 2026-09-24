@@ -38,7 +38,7 @@ def _assert_unified_error(body: Any, *, expected_code: str | None = None) -> dic
 
 def test_unified_error_envelope_on_unauthenticated_me(client: TestClient) -> None:
     """GET /me without session → 401 UNAUTHENTICATED (T1.1)."""
-    response = client.get("/api/v1/me")
+    response = client.get("/api/v2/me")
     assert response.status_code == 401
     body = response.json()
     if not _looks_like_unified_error(body):
@@ -51,7 +51,7 @@ def test_unified_error_envelope_on_unauthenticated_me(client: TestClient) -> Non
 
 def test_unified_error_envelope_on_unknown_path(client: TestClient) -> None:
     """故意打不存在路径，校验统一错误体形状。"""
-    response = client.get("/api/v1/__contract_probe_missing__")
+    response = client.get("/api/v2/__contract_probe_missing__")
     assert response.status_code == 404
     body = response.json()
     if not _looks_like_unified_error(body):

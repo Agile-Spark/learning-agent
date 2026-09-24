@@ -32,7 +32,7 @@
 
 ## API / 会话约定（实现必须遵守）
 
-- 浏览器走同源 `/api/backend/*`（rewrite → FastAPI `/api/v1/*`）；SSR prefetch 可用 `API_INTERNAL_URL`，统一经 `lib/api` 封装
+- 浏览器走同源 `/api/backend/*`（rewrite → FastAPI `/api/v2/*`）；SSR prefetch 可用 `API_INTERNAL_URL`，统一经 `lib/api` 封装
 - `credentials: 'include'`；变更请求附 `X-CSRF-Token`（读 `la_csrf`）与 `Idempotency-Key`（除非显式跳过）
 - 统一解析错误体 `error.code` → 用户文案；对象级越权按后端约定表现为 404/未登录态，前端不做「假装有权」
 - 导航：顶栏仅个人中心 / 学习目标 / 练习记录；课堂与 Playground **不**进主导航

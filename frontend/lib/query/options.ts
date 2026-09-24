@@ -1,8 +1,3 @@
-import {
-  createClassroomThread,
-  getClassroomHistory,
-  getClassroomThread,
-} from '@/lib/api/classroom';
 import { getDiagnostic, getGoal, getPlan, listGoals } from '@/lib/api/goals';
 import { getBadges, getMe, getPoints, getProfile } from '@/lib/api/me';
 import {
@@ -17,48 +12,6 @@ import { shouldRetryQuery } from '@/lib/query/retry';
 import { queryOptions } from '@tanstack/react-query';
 
 type CookieOpts = { cookie?: string };
-
-/** Idempotent create-thread bootstrap (only when goal is active). */
-export function classroomBootstrapQueryOptions(
-  goalId: string,
-  { cookie }: CookieOpts = {}
-) {
-  return queryOptions({
-    queryKey: queryKeys.classroomBootstrap(goalId),
-    queryFn: ({ signal }) => createClassroomThread(goalId, { signal, cookie }),
-    retry: shouldRetryQuery,
-    staleTime: 60_000,
-  });
-}
-
-/** REST snapshot for SSE calibration (periodic refetch). */
-export function classroomThreadQueryOptions(
-  threadId: string,
-  { cookie }: CookieOpts = {}
-) {
-  return queryOptions({
-    queryKey: queryKeys.classroomThread(threadId),
-    queryFn: ({ signal }) => getClassroomThread(threadId, { signal, cookie }),
-    retry: shouldRetryQuery,
-    refetchInterval: 30_000,
-  });
-}
-
-/** N-03 history hydrate — run once before enabling SSE. */
-export function classroomHistoryQueryOptions(
-  threadId: string,
-  { cookie }: CookieOpts = {}
-) {
-  return queryOptions({
-    queryKey: queryKeys.classroomHistory(threadId),
-    queryFn: ({ signal }) => getClassroomHistory(threadId, { signal, cookie }),
-    retry: shouldRetryQuery,
-    // Stay quiet while the page is open (SSE owns live updates), but always
-    // refetch when the classroom screen mounts again after leaving.
-    staleTime: Number.POSITIVE_INFINITY,
-    refetchOnMount: 'always',
-  });
-}
 
 export function healthQueryOptions() {
   return queryOptions({

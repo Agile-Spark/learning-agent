@@ -100,20 +100,20 @@ def test_export_202_download_and_package_omits_secrets(client: TestClient) -> No
     csrf = _login(client, "usr_export")
     # Seed profile + practice metadata
     role = client.put(
-        "/api/v1/me/profile/role",
+        "/api/v2/me/profile/role",
         headers={CSRF_HEADER: csrf},
         json={"preset": "backend_developer"},
     )
     assert role.status_code == 200
     created = client.post(
-        "/api/v1/practices",
+        "/api/v2/practices",
         headers={CSRF_HEADER: csrf, "Idempotency-Key": _idem_key()},
         json={"title": "export-me", "language": "python"},
     )
     assert created.status_code == 201
 
     export = client.post(
-        "/api/v1/me/export",
+        "/api/v2/me/data-rights/export",
         headers={CSRF_HEADER: csrf, "Idempotency-Key": _idem_key()},
     )
     assert export.status_code == 202
@@ -124,11 +124,11 @@ def test_export_202_download_and_package_omits_secrets(client: TestClient) -> No
     assert body["download_available"] is True
     request_id = body["id"]
 
-    status = client.get(f"/api/v1/me/data-requests/{request_id}")
+    status = client.get(f"/api/v2/me/data-rights/requests/{request_id}")
     assert status.status_code == 200
     assert status.json()["status"] == "completed"
 
-    dl = client.get(f"/api/v1/me/data-requests/{request_id}/download")
+    dl = client.get(f"/api/v2/me/data-rights/requests/{request_id}/download")
     assert dl.status_code == 200
     assert "application/json" in dl.headers.get("content-type", "")
     assert "no-store" in dl.headers.get("cache-control", "")
@@ -147,7 +147,7 @@ def test_export_202_download_and_package_omits_secrets(client: TestClient) -> No
 def test_export_idor_cross_user_download_404(client: TestClient) -> None:
     csrf_a = _login(client, "usr_a")
     export = client.post(
-        "/api/v1/me/export",
+        "/api/v2/me/data-rights/export",
         headers={CSRF_HEADER: csrf_a, "Idempotency-Key": _idem_key()},
     )
     assert export.status_code == 202
@@ -157,11 +157,11 @@ def test_export_idor_cross_user_download_404(client: TestClient) -> None:
     client.cookies.clear()
     csrf_b = _login(client, "usr_b")
     _ = csrf_b
-    status = client.get(f"/api/v1/me/data-requests/{request_id}")
+    status = client.get(f"/api/v2/me/data-rights/requests/{request_id}")
     assert status.status_code == 404
     assert status.json()["error"]["code"] == "NOT_FOUND"
 
-    dl = client.get(f"/api/v1/me/data-requests/{request_id}/download")
+    dl = client.get(f"/api/v2/me/data-rights/requests/{request_id}/download")
     assert dl.status_code == 404
     assert dl.json()["error"]["code"] == "NOT_FOUND"
 
@@ -171,7 +171,7 @@ def test_export_download_ttl_expired(client: TestClient) -> None:
 
     csrf = _login(client, "usr_ttl")
     export = client.post(
-        "/api/v1/me/export",
+        "/api/v2/me/data-rights/export",
         headers={CSRF_HEADER: csrf, "Idempotency-Key": _idem_key()},
     )
     assert export.status_code == 202
@@ -185,7 +185,7 @@ def test_export_download_ttl_expired(client: TestClient) -> None:
             download_expires_at=datetime.now(UTC) - timedelta(minutes=1),
         )
     )
-    dl = client.get(f"/api/v1/me/data-requests/{request_id}/download")
+    dl = client.get(f"/api/v2/me/data-rights/requests/{request_id}/download")
     assert dl.status_code == 404
     assert dl.json()["error"]["details"].get("reason") == "download_ttl_expired"
 
@@ -194,19 +194,19 @@ def test_export_csrf_and_idempotency(client: TestClient) -> None:
     csrf = _login(client, "usr_idem")
     key = _idem_key()
     missing = client.post(
-        "/api/v1/me/export",
+        "/api/v2/me/data-rights/export",
         headers={"Idempotency-Key": key},
     )
     assert missing.status_code == 403
     assert missing.json()["error"]["code"] == "CSRF_FAILED"
 
     first = client.post(
-        "/api/v1/me/export",
+        "/api/v2/me/data-rights/export",
         headers={CSRF_HEADER: csrf, "Idempotency-Key": key},
     )
     assert first.status_code == 202
     second = client.post(
-        "/api/v1/me/export",
+        "/api/v2/me/data-rights/export",
         headers={CSRF_HEADER: csrf, "Idempotency-Key": key},
     )
     assert second.status_code == 202
@@ -216,33 +216,33 @@ def test_export_csrf_and_idempotency(client: TestClient) -> None:
 def test_deletion_confirm_freeze_purge_and_event(client: TestClient) -> None:
     csrf = _login(client, "usr_del")
     client.put(
-        "/api/v1/me/profile/role",
+        "/api/v2/me/profile/role",
         headers={CSRF_HEADER: csrf},
         json={"preset": "ai_developer"},
     )
     goal = client.post(
-        "/api/v1/goals",
+        "/api/v2/goals",
         headers={CSRF_HEADER: csrf, "Idempotency-Key": _idem_key()},
         json={"raw_text": "learn python backends"},
     )
     assert goal.status_code == 201
     goal_id = goal.json()["id"]
     practice = client.post(
-        "/api/v1/practices",
+        "/api/v2/practices",
         headers={CSRF_HEADER: csrf, "Idempotency-Key": _idem_key()},
         json={"title": "to-purge", "language": "python"},
     )
     assert practice.status_code == 201
 
     bad_confirm = client.post(
-        "/api/v1/me/deletion",
+        "/api/v2/me/data-rights/deletion",
         headers={CSRF_HEADER: csrf, "Idempotency-Key": _idem_key()},
         json={"confirm": "please"},
     )
     assert bad_confirm.status_code == 400
 
     deletion = client.post(
-        "/api/v1/me/deletion",
+        "/api/v2/me/data-rights/deletion",
         headers={CSRF_HEADER: csrf, "Idempotency-Key": _idem_key()},
         json={"confirm": "DELETE"},
     )
@@ -283,7 +283,7 @@ def test_deletion_confirm_freeze_purge_and_event(client: TestClient) -> None:
     client.cookies.clear()
     csrf2 = _login(client, "usr_del")
     blocked = client.post(
-        "/api/v1/goals",
+        "/api/v2/goals",
         headers={CSRF_HEADER: csrf2, "Idempotency-Key": _idem_key()},
         json={"raw_text": "should freeze"},
     )
@@ -291,7 +291,7 @@ def test_deletion_confirm_freeze_purge_and_event(client: TestClient) -> None:
     assert blocked.json()["error"]["code"] == "DELETION_IN_PROGRESS"
 
     practice_blocked = client.post(
-        "/api/v1/practices",
+        "/api/v2/practices",
         headers={CSRF_HEADER: csrf2, "Idempotency-Key": _idem_key()},
         json={"title": "nope", "language": "python"},
     )
@@ -300,7 +300,7 @@ def test_deletion_confirm_freeze_purge_and_event(client: TestClient) -> None:
 
     # DEF-T81-01: profile writes must also freeze under deletion.
     profile_blocked = client.put(
-        "/api/v1/me/profile/role",
+        "/api/v2/me/profile/role",
         headers={CSRF_HEADER: csrf2},
         json={"preset": "ai_developer"},
     )
@@ -311,11 +311,11 @@ def test_deletion_confirm_freeze_purge_and_event(client: TestClient) -> None:
 def test_openapi_includes_data_rights_paths(client: TestClient) -> None:
     schema = client.get("/openapi.json").json()
     paths = schema["paths"]
-    assert "/api/v1/me/export" in paths
-    assert "post" in paths["/api/v1/me/export"]
-    assert paths["/api/v1/me/export"]["post"]["responses"].get("202") is not None
-    assert "/api/v1/me/deletion" in paths
-    assert "/api/v1/me/data-requests/{request_id}/download" in paths
+    assert "/api/v2/me/data-rights/export" in paths
+    assert "post" in paths["/api/v2/me/data-rights/export"]
+    assert paths["/api/v2/me/data-rights/export"]["post"]["responses"].get("202") is not None
+    assert "/api/v2/me/data-rights/deletion" in paths
+    assert "/api/v2/me/data-rights/requests/{request_id}/download" in paths
     statuses = schema["components"]["schemas"]["DataRequestStatus"]["enum"]
     assert "completed" in statuses
     assert "ready" not in statuses

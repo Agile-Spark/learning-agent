@@ -1,0 +1,43 @@
+{
+  "stage": "收集",
+  "task": "整理 RELEASE-1.0 已讨论范围与现状差异",
+  "revision": "draft-2026-09-23",
+  "instructions": "仅将讨论稿作为需求输入；21.2 六项已有同意记录，不能推断整体收集结束或评审通过。",
+  "files": [
+    {
+      "path": "docs/initiatives/RELEASE-1.0/specs/Classroom-Agent-技术架构重设计-LangGraph与运行时Harness.md",
+      "start": 405,
+      "end": 443,
+      "source": "working",
+      "fragment_sha256": "34292e0bdbf16a4000659f6971b596a04974067184e2e8ac160a637afa8aa71c"
+    },
+    {
+      "path": "docs/initiatives/RELEASE-1.0/specs/Classroom-Agent-技术架构重设计-LangGraph与运行时Harness.md",
+      "start": 687,
+      "end": 705,
+      "source": "working",
+      "fragment_sha256": "900eb78918d934db94e4241464a67bd4f603a2633594e79dfc0df0f2659d92c8"
+    },
+    {
+      "path": "docs/initiatives/RELEASE-1.0/specs/Classroom-Agent-技术架构重设计-LangGraph与运行时Harness.md",
+      "start": 707,
+      "end": 735,
+      "source": "working",
+      "fragment_sha256": "3181c9296556eb1c4dc28a0ca954086f3d0a00f3e274bc395c26ada42e42a1fc"
+    },
+    {
+      "path": "docs/initiatives/RELEASE-1.0/specs/项目代码模块化与依赖隔离方案.md",
+      "start": 1,
+      "end": 49,
+      "source": "working",
+      "fragment_sha256": "f98fe51e3992af80c518fd784075346fc64c9c4611bef436951b55ea8f05a535"
+    },
+    {
+      "path": "docs/initiatives/RELEASE-1.0/specs/项目代码模块化与依赖隔离方案.md",
+      "start": 200,
+      "end": 266,
+      "source": "working",
+      "fragment_sha256": "d695270abe093273428c8402201a5426d324c2f0f9a24d1a4bbe24d4e8c52981"
+    }
+  ]
+}

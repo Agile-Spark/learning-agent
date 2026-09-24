@@ -19,7 +19,7 @@ from app.core.auth import Principal, ensure_owner
 from app.core.badges import BadgeStore, get_badge_store
 from app.core.data_rights import assert_user_writes_allowed
 from app.core.errors import AppError
-from app.core.goals import GoalStore, get_goal_store, hash_request_body
+from app.core.goals import GoalStore, hash_request_body
 from app.core.project import (
     ProjectIdempotencyRecord,
     ProjectStore,
@@ -55,6 +55,7 @@ from app.domain.project.models import (
     utc_now,
 )
 from app.domain.project.templates import template_for_goal
+from app.modules.learning.public import get_learning_service
 
 SUBMIT_ROUTE = "POST /goals/{goal_id}/project/stages/{stage_id}/submit"
 
@@ -113,14 +114,6 @@ class ProjectService:
             self._project_store_override
             if self._project_store_override is not None
             else get_project_store()
-        )
-
-    @property
-    def _goals(self) -> GoalStore:
-        return (
-            self._goal_store_override
-            if self._goal_store_override is not None
-            else get_goal_store()
         )
 
     @property
@@ -452,14 +445,9 @@ class ProjectService:
         return run_in_project_transaction(self._projects, _tx)
 
     def _require_active_goal(self, principal: Principal, goal_id: str) -> GoalEntity:
-        goal = self._goals.get(goal_id)
-        if goal is None:
-            raise AppError(
-                code="NOT_FOUND",
-                message="Resource not found",
-                status_code=404,
-            )
-        ensure_owner(goal.owner_user_id, principal)
+        goal = get_learning_service(goal_store=self._goal_store_override).get_goal(
+            principal, goal_id
+        )
         from app.domain.classroom.personal_script import locked_personal_draft
 
         personal = locked_personal_draft(goal)

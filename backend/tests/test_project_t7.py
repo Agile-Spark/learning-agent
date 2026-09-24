@@ -88,7 +88,7 @@ def _seed_active_goal(
     course_version_id: str = DEFAULT_COURSE_VERSION_ID,
 ) -> str:
     created = client.post(
-        "/api/v1/goals",
+        "/api/v2/goals",
         headers={CSRF_HEADER: csrf, "Idempotency-Key": _idem_key()},
         json={"raw_text": "Learn LLM and ship a tech Q&A assistant"},
     )
@@ -123,19 +123,19 @@ def test_badge_catalog_forbids_mastery_skip_copy() -> None:
 
 
 def test_get_project_requires_auth(client: TestClient) -> None:
-    resp = client.get("/api/v1/goals/goal_x/project")
+    resp = client.get("/api/v2/goals/goal_x/project")
     assert resp.status_code == 401
 
 
 def test_get_project_goal_not_confirmed(client: TestClient) -> None:
     csrf = _login(client)
     created = client.post(
-        "/api/v1/goals",
+        "/api/v2/goals",
         headers={CSRF_HEADER: csrf, "Idempotency-Key": _idem_key()},
         json={"raw_text": "draft only"},
     )
     goal_id = created.json()["id"]
-    resp = client.get(f"/api/v1/goals/{goal_id}/project")
+    resp = client.get(f"/api/v2/goals/{goal_id}/project")
     assert resp.status_code == 422
     assert resp.json()["error"]["code"] == "GOAL_NOT_CONFIRMED"
 
@@ -144,9 +144,9 @@ def test_get_project_cross_user_404(client: TestClient) -> None:
     csrf_a = _login(client, "usr_t7_a")
     goal_id = _seed_active_goal(client, csrf_a)
 
-    client.post("/api/v1/auth/logout", headers={CSRF_HEADER: csrf_a})
+    client.post("/api/v2/auth/logout", headers={CSRF_HEADER: csrf_a})
     _login(client, "usr_t7_b")
-    resp = client.get(f"/api/v1/goals/{goal_id}/project")
+    resp = client.get(f"/api/v2/goals/{goal_id}/project")
     assert resp.status_code == 404
     assert resp.json()["error"]["code"] == "NOT_FOUND"
 
@@ -155,7 +155,7 @@ def test_full_project_delivery_awards_badges(client: TestClient) -> None:
     csrf = _login(client)
     goal_id = _seed_active_goal(client, csrf)
 
-    proj = client.get(f"/api/v1/goals/{goal_id}/project")
+    proj = client.get(f"/api/v2/goals/{goal_id}/project")
     assert proj.status_code == 200
     body = proj.json()
     assert body["theme"] == "C1"
@@ -171,7 +171,7 @@ def test_full_project_delivery_awards_badges(client: TestClient) -> None:
 
     # Locked stage cannot submit.
     locked = client.post(
-        f"/api/v1/goals/{goal_id}/project/stages/{accept_id}/submit",
+        f"/api/v2/goals/{goal_id}/project/stages/{accept_id}/submit",
         headers={CSRF_HEADER: csrf, "Idempotency-Key": _idem_key()},
         json={
             "artifact_refs": ["placeholder://demo"],
@@ -188,7 +188,7 @@ def test_full_project_delivery_awards_badges(client: TestClient) -> None:
 
     # Incomplete draft checklist → 400.
     bad = client.post(
-        f"/api/v1/goals/{goal_id}/project/stages/{draft_id}/submit",
+        f"/api/v2/goals/{goal_id}/project/stages/{draft_id}/submit",
         headers={CSRF_HEADER: csrf, "Idempotency-Key": _idem_key()},
         json={"artifact_refs": ["placeholder://a"], "checklist": {}},
     )
@@ -197,7 +197,7 @@ def test_full_project_delivery_awards_badges(client: TestClient) -> None:
 
     # Pass draft.
     draft_ok = client.post(
-        f"/api/v1/goals/{goal_id}/project/stages/{draft_id}/submit",
+        f"/api/v2/goals/{goal_id}/project/stages/{draft_id}/submit",
         headers={CSRF_HEADER: csrf, "Idempotency-Key": _idem_key()},
         json={
             "artifact_refs": ["placeholder://repo/README.md"],
@@ -217,7 +217,7 @@ def test_full_project_delivery_awards_badges(client: TestClient) -> None:
 
     # Pass acceptance → project completed + course badge.
     accept_ok = client.post(
-        f"/api/v1/goals/{goal_id}/project/stages/{accept_id}/submit",
+        f"/api/v2/goals/{goal_id}/project/stages/{accept_id}/submit",
         headers={CSRF_HEADER: csrf, "Idempotency-Key": _idem_key()},
         json={
             "artifact_refs": ["placeholder://repo/demo"],
@@ -250,7 +250,7 @@ def test_full_project_delivery_awards_badges(client: TestClient) -> None:
     )
     assert first_stage < first_badge
 
-    badges = client.get("/api/v1/me/badges")
+    badges = client.get("/api/v2/me/badges")
     assert badges.status_code == 200
     bjson = badges.json()
     earned_codes = {e["badge_code"] for e in bjson["earned"]}
@@ -271,7 +271,7 @@ def test_full_project_delivery_awards_badges(client: TestClient) -> None:
 def test_submit_idempotent(client: TestClient) -> None:
     csrf = _login(client)
     goal_id = _seed_active_goal(client, csrf)
-    stages = client.get(f"/api/v1/goals/{goal_id}/project").json()["stages"]
+    stages = client.get(f"/api/v2/goals/{goal_id}/project").json()["stages"]
     draft_id = stages[0]["id"]
     key = _idem_key()
     payload = {
@@ -279,12 +279,12 @@ def test_submit_idempotent(client: TestClient) -> None:
         "checklist": {"has_artifact_link": True, "self_checked": True},
     }
     first = client.post(
-        f"/api/v1/goals/{goal_id}/project/stages/{draft_id}/submit",
+        f"/api/v2/goals/{goal_id}/project/stages/{draft_id}/submit",
         headers={CSRF_HEADER: csrf, "Idempotency-Key": key},
         json=payload,
     )
     second = client.post(
-        f"/api/v1/goals/{goal_id}/project/stages/{draft_id}/submit",
+        f"/api/v2/goals/{goal_id}/project/stages/{draft_id}/submit",
         headers={CSRF_HEADER: csrf, "Idempotency-Key": key},
         json=payload,
     )
@@ -295,7 +295,7 @@ def test_submit_idempotent(client: TestClient) -> None:
     ]["project_stage_completed_id"]
     # Same key different body → conflict.
     conflict = client.post(
-        f"/api/v1/goals/{goal_id}/project/stages/{draft_id}/submit",
+        f"/api/v2/goals/{goal_id}/project/stages/{draft_id}/submit",
         headers={CSRF_HEADER: csrf, "Idempotency-Key": key},
         json={**payload, "summary": "changed"},
     )
@@ -309,9 +309,9 @@ def test_submit_idempotent(client: TestClient) -> None:
 def test_submit_requires_csrf(client: TestClient) -> None:
     csrf = _login(client)
     goal_id = _seed_active_goal(client, csrf)
-    draft_id = client.get(f"/api/v1/goals/{goal_id}/project").json()["stages"][0]["id"]
+    draft_id = client.get(f"/api/v2/goals/{goal_id}/project").json()["stages"][0]["id"]
     resp = client.post(
-        f"/api/v1/goals/{goal_id}/project/stages/{draft_id}/submit",
+        f"/api/v2/goals/{goal_id}/project/stages/{draft_id}/submit",
         headers={"Idempotency-Key": _idem_key()},
         json={
             "artifact_refs": ["placeholder://a"],
@@ -324,7 +324,7 @@ def test_submit_requires_csrf(client: TestClient) -> None:
 
 def test_me_badges_empty_catalog(client: TestClient) -> None:
     _login(client)
-    resp = client.get("/api/v1/me/badges")
+    resp = client.get("/api/v2/me/badges")
     assert resp.status_code == 200
     body = resp.json()
     assert body["earned"] == []

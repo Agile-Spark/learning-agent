@@ -17,7 +17,7 @@ from app.core.logging import error_code_var
 _SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS", "TRACE"})
 
 # Bootstrap auth has no prior CSRF cookie; health/docs are non-session.
-# MVP-5.1: register/login only. Gone route kept exempt so clients see 410 (not CSRF 403).
+# Bootstrap auth remains exempt; retired paths reach the router's 404 response.
 _CSRF_EXEMPT_SUFFIXES = (
     "/auth/register",
     "/auth/login",
@@ -44,7 +44,11 @@ class CsrfMiddleware(BaseHTTPMiddleware):
         request: Request,
         call_next: Callable[[Request], Awaitable[Response]],
     ) -> Response:
-        if request.method in _SAFE_METHODS or _is_exempt(request.url.path):
+        if (
+            request.method in _SAFE_METHODS
+            or not request.url.path.startswith("/api/v2/")
+            or _is_exempt(request.url.path)
+        ):
             return await call_next(request)
 
         settings = get_settings()

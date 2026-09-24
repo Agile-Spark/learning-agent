@@ -49,6 +49,53 @@ class AttemptRecord:
 
 
 @dataclass
+class RunJobRecord:
+    run_id: str
+    status: str = "queued"
+    worker_id: str | None = None
+    lease_until: datetime | None = None
+    fencing_token: int = 0
+    attempt_no: int = 1
+    side_effect_dispatched: bool = False
+
+
+@dataclass
+class ActionRecord:
+    action_id: str
+    run_id: str
+    owner_user_id: str
+    semantic_slot: str
+    practice_id: str
+    snapshot_id: str
+    snapshot_hash: str
+    parameter_hash: str
+    resource_policy_version: str
+    status: str = "proposed"
+    version: int = 1
+
+
+@dataclass
+class ApprovalRecord:
+    approval_id: str
+    action_id: str
+    run_id: str
+    owner_user_id: str
+    actor_user_id: str
+    snapshot_hash: str
+    parameter_hash: str
+    resource_policy_version: str
+    business_version: int
+    curriculum_version: str
+    authorization_version: str
+    expires_at: datetime
+    status: str = "pending"
+    version: int = 1
+    decision_key: str | None = None
+    decision: str | None = None
+    consumed_at: datetime | None = None
+
+
+@dataclass
 class JournalEventRecord:
     event_id: str
     thread_id: str
@@ -67,9 +114,17 @@ class ClassroomV2UnitOfWork(Protocol):
 
     def get_thread(self, thread_id: str) -> ThreadRecord | None: ...
 
+    def find_thread_by_goal(self, *, owner_user_id: str, goal_id: str) -> ThreadRecord | None: ...
+
+    def lock_thread(self, thread_id: str) -> ThreadRecord | None: ...
+
     def save_thread(self, thread: ThreadRecord) -> None: ...
 
+    def create_thread_if_absent(self, thread: ThreadRecord) -> ThreadRecord | None: ...
+
     def get_run(self, run_id: str) -> RunRecord | None: ...
+
+    def lock_run(self, run_id: str) -> RunRecord | None: ...
 
     def find_run_by_idempotency(
         self, *, owner_user_id: str, idempotency_key: str
@@ -80,6 +135,30 @@ class ClassroomV2UnitOfWork(Protocol):
     def get_attempt(self, *, run_id: str, attempt_no: int) -> AttemptRecord | None: ...
 
     def save_attempt(self, attempt: AttemptRecord) -> None: ...
+
+    def save_job(self, job: RunJobRecord) -> None: ...
+
+    def get_job(self, run_id: str) -> RunJobRecord | None: ...
+
+    def lock_job(self, run_id: str) -> RunJobRecord | None: ...
+
+    def list_claimable_jobs(self, *, limit: int = 10) -> list[RunJobRecord]: ...
+
+    def append_outbox(self, *, event_id: str, run_id: str, event_type: str) -> None: ...
+
+    def get_action(self, action_id: str) -> ActionRecord | None: ...
+
+    def find_action_by_slot(self, *, run_id: str, semantic_slot: str) -> ActionRecord | None: ...
+
+    def save_action(self, action: ActionRecord) -> None: ...
+
+    def get_approval(self, approval_id: str) -> ApprovalRecord | None: ...
+
+    def find_approval_by_action(self, action_id: str) -> ApprovalRecord | None: ...
+
+    def lock_approval(self, approval_id: str) -> ApprovalRecord | None: ...
+
+    def save_approval(self, approval: ApprovalRecord) -> None: ...
 
     def next_journal_seq(self, thread_id: str) -> int: ...
 

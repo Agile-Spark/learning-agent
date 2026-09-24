@@ -9,6 +9,7 @@ from app.adapters.llm.factory import get_model_gateway
 from app.adapters.llm.fake_model import FakeModelGateway
 from app.adapters.llm.prompt_registry import prompt_ref_for
 from app.application.visible_stream import consume_model
+from app.contracts.model_outputs import ContractRef, TeachingReplyV1
 from app.domain.classroom.reply_context import (
     assemble_reply_context,
     build_reference_preview,
@@ -80,28 +81,28 @@ class ClassroomGraphOrchestrator:
                 max_retries=None,
                 fallback_model_policy_ref=None,
                 max_cost_usd_per_request=None,
+                output_contract_ref=ContractRef(id="TeachingReply", version="1"),
             )
         )
         # Reply must not rewrite committed intensity / dial / proposed_transition.
         from app.domain.classroom.dial_policy import assert_reply_respects_committed
 
-        structured = response.structured
+        reply = TeachingReplyV1.model_validate(response.structured)
+        structured = reply.model_dump(mode="python")
         assert_reply_respects_committed(
             committed_intensity=committed.intensity,
             committed_dial=committed.dial,
             committed_proposed_transition=committed.proposed_transition,
             reply_structured=structured,
         )
-        grounded = str(structured.get("grounded_node_id") or "")
+        grounded = reply.grounded_node_id
         expected = str(request.script_excerpt.node_id)
         if grounded and expected and grounded != expected:
             raise ValueError("reply grounded_node_id does not match the current node")
-        message = str(
-            structured.get("assistant_message") or "暂时无法生成回复，请重试"
-        )
+        message = reply.assistant_message
         return ReplyResult(
             assistant_message=message,
-            content_format=str(structured.get("content_format") or "text/plain"),
+            content_format=reply.content_format,
             prompt_ref=response.prompt_ref,
             usage=response.usage or TokenUsage(0, 0, 0),
             context_meta=context_meta,

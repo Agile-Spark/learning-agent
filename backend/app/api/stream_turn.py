@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 import contextvars
+import json
 import threading
 from collections.abc import Callable, Iterator
 from queue import Queue
 from typing import Any
 
-from app.api.v1.classroom_sse import format_sse
 from app.application.generation_gate import (
     GenerationCancelled,
     cancel_event_var,
@@ -24,6 +24,11 @@ SSE_HEADERS = {
     "Connection": "keep-alive",
     "X-Accel-Buffering": "no",
 }
+
+
+def format_sse(event_type: str, payload: dict[str, Any]) -> str:
+    body = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
+    return f"event: {event_type}\ndata: {body}\n\n"
 
 
 def iter_generation_sse(

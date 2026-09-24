@@ -43,6 +43,18 @@ def append_journal_event(
                 message="attempt not found for fencing check",
                 status_code=409,
             )
+        job = uow.get_job(run_id)
+        from datetime import UTC, datetime
+
+        if (
+            job is None
+            or job.status != "running"
+            or job.attempt_no != attempt_no
+            or job.fencing_token != expected_fencing_token
+            or job.lease_until is None
+            or job.lease_until <= datetime.now(UTC)
+        ):
+            raise AppError(code="STALE_FENCING", message="job lease is stale", status_code=409)
         try:
             assert_fencing_valid(
                 presented=expected_fencing_token,

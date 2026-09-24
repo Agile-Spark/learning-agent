@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
-import { subscribeClassroomEvents } from '@/lib/api/classroom';
 import { subscribeClassroomV2Events } from '@/lib/api/classroom-v2';
 import type { ClassroomSseEnvelope } from '@/lib/schemas/classroom';
 
@@ -11,15 +10,7 @@ const RECONNECT_MAX_MS = 12_000;
 type Options = {
   threadId: string | null | undefined;
   enabled?: boolean;
-  /**
-   * v2 preferred cursor (IMP-5d). When set, uses `/api/v2/.../events?after_seq=`.
-   * Disconnect / abort closes stream only — never cancels Run.
-   */
   afterSeq?: number | null;
-  /** Legacy v1 Last-Event-ID seed (used when afterSeq is null). */
-  initialLastEventId?: string | null;
-  /** Prefer v2 SSE when afterSeq is a number (including 0). */
-  preferV2?: boolean;
   onEvent: (event: ClassroomSseEnvelope) => void;
   onConnectionError?: (error: unknown) => void;
 };
@@ -34,14 +25,11 @@ export function useClassroomSse({
   threadId,
   enabled = true,
   afterSeq = null,
-  initialLastEventId = null,
-  preferV2 = false,
   onEvent,
   onConnectionError,
 }: Options): void {
   const onEventRef = useRef(onEvent);
   const onErrorRef = useRef(onConnectionError);
-  const lastEventIdRef = useRef<string | null>(initialLastEventId);
   const afterSeqRef = useRef<number | null>(afterSeq);
 
   useEffect(() => {
@@ -51,10 +39,6 @@ export function useClassroomSse({
   useEffect(() => {
     onErrorRef.current = onConnectionError;
   }, [onConnectionError]);
-
-  useEffect(() => {
-    lastEventIdRef.current = initialLastEventId ?? null;
-  }, [initialLastEventId, threadId]);
 
   useEffect(() => {
     afterSeqRef.current = afterSeq ?? null;
@@ -69,8 +53,6 @@ export function useClassroomSse({
     let attempt = 0;
     let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
     let activeAbort: AbortController | null = null;
-    const useV2 = preferV2 || afterSeq != null;
-    // Seed cursor once per connect cycle from props.
     afterSeqRef.current = afterSeq ?? null;
 
     const clearReconnect = () => {
@@ -98,11 +80,9 @@ export function useClassroomSse({
     const handleEvent = (event: ClassroomSseEnvelope) => {
       if (
         event.type !== 'snapshot_hint' &&
-        !event.event_id.startsWith('hint_')
+        typeof event.seq === 'number' &&
+        Number.isFinite(event.seq)
       ) {
-        lastEventIdRef.current = event.event_id;
-      }
-      if (typeof event.seq === 'number' && Number.isFinite(event.seq)) {
         afterSeqRef.current = event.seq;
       }
       onEventRef.current(event);
@@ -116,38 +96,20 @@ export function useClassroomSse({
       const abort = new AbortController();
       activeAbort = abort;
       try {
-        if (useV2) {
-          await subscribeClassroomV2Events(
-            threadId,
-            afterSeqRef.current,
-            {
-              onEvent: handleEvent,
-              onError: (error) => {
-                onErrorRef.current?.(error);
-              },
-            },
-            abort.signal
-          );
-        } else {
-          await subscribeClassroomEvents(
-            threadId,
-            lastEventIdRef.current,
-            {
-              onEvent: handleEvent,
-              onError: (error) => {
-                onErrorRef.current?.(error);
-              },
-            },
-            abort.signal
-          );
-        }
+        await subscribeClassroomV2Events(
+          threadId,
+          afterSeqRef.current,
+          { onEvent: handleEvent },
+          abort.signal
+        );
         if (!cancelled) {
           scheduleReconnect();
         }
-      } catch {
+      } catch (error) {
         if (cancelled || abort.signal.aborted) {
           return;
         }
+        onErrorRef.current?.(error);
         scheduleReconnect();
       }
     };
@@ -160,6 +122,5 @@ export function useClassroomSse({
       clearReconnect();
       activeAbort?.abort();
     };
-    // afterSeq seeds connect via afterSeqRef; omit from deps to avoid reconnect on every seq bump.
-  }, [threadId, enabled, preferV2]);
+  }, [threadId, enabled, afterSeq]);
 }

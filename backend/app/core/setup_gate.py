@@ -27,9 +27,8 @@ _LEARNING_SUFFIXES = (
 
 
 def _is_learning_path(path: str) -> bool:
-    prefix = get_settings().api_prefix.rstrip("/")
     for suffix in _LEARNING_SUFFIXES:
-        base = f"{prefix}{suffix}"
+        base = f"/api/v2{suffix}"
         if path == base or path.startswith(base + "/"):
             return True
     return False

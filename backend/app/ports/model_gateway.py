@@ -5,6 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
+from app.contracts.model_outputs import ContractRef, ValidatedOutput
+
 
 @dataclass(frozen=True, slots=True)
 class PromptRef:
@@ -42,6 +44,7 @@ class ModelRequest:
     max_retries: int | None = None
     fallback_model_policy_ref: str | None = None
     max_cost_usd_per_request: float | None = None
+    output_contract_ref: ContractRef | None = None
 
 
 @dataclass
@@ -50,6 +53,8 @@ class ModelResponse:
     prompt_ref: PromptRef
     usage: TokenUsage | None = None
     raw_model_ref: str | None = None
+    output_contract_ref: ContractRef | None = None
+    validated_output: ValidatedOutput[Any] | None = None
 
 
 class ModelGateway(Protocol):

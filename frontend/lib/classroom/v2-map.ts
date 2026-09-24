@@ -13,9 +13,32 @@ import type {
 } from '@/lib/schemas/classroom';
 import type {
   ClassroomV2JournalEvent,
+  ClassroomV2MessageView,
   ClassroomV2Notice,
   ClassroomV2Snapshot,
 } from '@/lib/schemas/classroom-v2';
+
+export function messageViewsToMessages(
+  views: ClassroomV2MessageView[],
+  helpText: string
+): ClassroomChatMessage[] {
+  return views.flatMap((view) => {
+    const text = view.content?.trim();
+    if (view.data.intent === 'request_help') {
+      return [{ id: view.event_id, role: 'system' as const, text: helpText }];
+    }
+    if (!text || !view.role) {
+      return [];
+    }
+    return [
+      {
+        id: view.event_id,
+        role: view.role === 'notice' ? ('notice' as const) : view.role,
+        text,
+      },
+    ];
+  });
+}
 
 /** Backend `waiting` → IX waiting_tool｜waiting_approval. */
 export function mapV2RunStatusToStore(

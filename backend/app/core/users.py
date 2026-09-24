@@ -27,6 +27,7 @@ class UserRecord:
     email: str | None = None
     password_hash: str | None = None
     status: str = USER_STATUS_ACTIVE
+    authorization_version: int = 1
     tech_directions: list[str] = field(default_factory=list)
     setup_completed_at: datetime | None = None
 
@@ -168,6 +169,7 @@ class MemoryUserStore:
                 email=existing.email,
                 password_hash=password_hash,
                 status=existing.status,
+                authorization_version=existing.authorization_version + 1,
                 tech_directions=list(tech_directions),
                 setup_completed_at=datetime.now(UTC),
             )
@@ -185,6 +187,7 @@ class MemoryUserStore:
                 email=existing.email,
                 password_hash=password_hash,
                 status=existing.status,
+                authorization_version=existing.authorization_version + 1,
                 tech_directions=list(existing.tech_directions),
                 setup_completed_at=existing.setup_completed_at,
             )
@@ -239,6 +242,11 @@ class MemoryUserStore:
                         else existing.password_hash
                     ),
                     status=status if status is not None else existing.status,
+                    authorization_version=(
+                        existing.authorization_version
+                        + int(password_hash is not None)
+                        + int(status is not None and status != existing.status)
+                    ),
                     tech_directions=list(existing.tech_directions),
                     setup_completed_at=existing.setup_completed_at,
                 )
@@ -281,6 +289,7 @@ class MemoryUserStore:
                 email=None,
                 password_hash=None,
                 status=USER_STATUS_DISABLED,
+                authorization_version=existing.authorization_version + 1,
                 tech_directions=list(existing.tech_directions),
                 setup_completed_at=existing.setup_completed_at,
             )
@@ -366,6 +375,7 @@ class SqlAlchemyUserStore:
             row.password_hash = password_hash
             row.tech_directions = list(tech_directions)
             row.setup_completed_at = datetime.now(UTC)
+            row.authorization_version += 1
             session.commit()
             session.refresh(row)
             return _row_to_record(row)
@@ -382,6 +392,7 @@ class SqlAlchemyUserStore:
             if row is None:
                 return None
             row.password_hash = password_hash
+            row.authorization_version += 1
             session.commit()
             session.refresh(row)
             return _row_to_record(row)
@@ -430,8 +441,10 @@ class SqlAlchemyUserStore:
                     row.email = normalize_email(email)
                 if password_hash is not None:
                     row.password_hash = password_hash
-                if status is not None:
+                    row.authorization_version += 1
+                if status is not None and status != row.status:
                     row.status = status
+                    row.authorization_version += 1
             session.commit()
             session.refresh(row)
             return _row_to_record(row)
@@ -494,6 +507,7 @@ class SqlAlchemyUserStore:
             row.display_name = None
             row.password_hash = None
             row.status = USER_STATUS_DISABLED
+            row.authorization_version += 1
             session.commit()
             session.refresh(row)
             return UserRecord(
@@ -502,6 +516,7 @@ class SqlAlchemyUserStore:
                 email=None,
                 password_hash=None,
                 status=USER_STATUS_DISABLED,
+                authorization_version=row.authorization_version,
                 tech_directions=_row_to_record(row).tech_directions,
                 setup_completed_at=row.setup_completed_at,
             )
@@ -521,6 +536,7 @@ def _row_to_record(row: UserAccount) -> UserRecord:
         email=row.email,
         password_hash=_usable_password(row.password_hash),
         status=row.status,
+        authorization_version=row.authorization_version,
         tech_directions=[str(item) for item in directions],
         setup_completed_at=row.setup_completed_at,
     )

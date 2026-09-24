@@ -175,7 +175,7 @@ def test_f2a_ready_ok_with_notify_degraded_and_journal_backfill() -> None:
 
     get_settings.cache_clear()
     with TestClient(create_app()) as client:
-        response = client.get("/api/v1/health/ready")
+        response = client.get("/api/v2/health/ready")
     assert response.status_code == 200
     body = response.json()
     assert body["status"] == "ok"
@@ -200,7 +200,7 @@ def test_f2b_ready_not_ready_session_domain() -> None:
     set_redis_fault_mode_for_tests("session")
     get_settings.cache_clear()
     with TestClient(create_app()) as client:
-        response = client.get("/api/v1/health/ready")
+        response = client.get("/api/v2/health/ready")
     assert response.status_code == 503
     body = response.json()
     assert body["status"] == "not_ready"
@@ -232,7 +232,7 @@ def test_drill_off_notify_and_session_uninjected() -> None:
 
     get_settings.cache_clear()
     with TestClient(create_app()) as client:
-        response = client.get("/api/v1/health/ready")
+        response = client.get("/api/v2/health/ready")
     assert response.status_code == 200
     body = response.json()
     assert body["status"] == "ok"

@@ -14,6 +14,7 @@ from app.modules.classroom.domain.task_semantics import resolve_task_semantics
 from app.modules.classroom.public import reset_classroom_v2_facade
 from app.runtime.execution.lease import StaleFencingError, assert_fencing_valid
 from tests.helpers.auth import login_as
+from tests.helpers.learning import seed_confirmed_goal
 
 
 @pytest.fixture(autouse=True)
@@ -155,12 +156,15 @@ def test_assert_fencing_valid_rejects_zero() -> None:
 def test_api_v2_accept_run() -> None:
     client = TestClient(app)
     csrf = login_as(client, user_id="usr_v2")
+    seed_confirmed_goal(
+        goal_id="goal_v2", owner_user_id="usr_v2", version="personal:goal_v2:1"
+    )
     create = client.post(
         "/api/v2/classroom/threads",
         headers={"X-CSRF-Token": csrf},
         json={
             "goal_id": "goal_v2",
-            "curriculum_version": "cv_v2",
+            "curriculum_version": "personal:goal_v2:1",
             "thread_id": "cth_api_1",
         },
     )

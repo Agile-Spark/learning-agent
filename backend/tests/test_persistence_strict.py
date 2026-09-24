@@ -76,7 +76,7 @@ def test_non_strict_redis_unreachable_falls_back_to_memory(_env_clean: None) -> 
 def test_health_ready_skipped_when_non_strict(_env_clean: None) -> None:
     app = create_app()
     with TestClient(app) as client:
-        response = client.get("/api/v1/health/ready")
+        response = client.get("/api/v2/health/ready")
     assert response.status_code == 200
     body = response.json()
     assert body["status"] == "ok"
@@ -101,7 +101,7 @@ def test_health_ready_fails_when_strict_without_deps(
     reset_user_store_for_tests()
     app = create_app()
     with TestClient(app) as client:
-        response = client.get("/api/v1/health/ready")
+        response = client.get("/api/v2/health/ready")
     assert response.status_code == 503
     body = response.json()
     assert body["status"] == "not_ready"

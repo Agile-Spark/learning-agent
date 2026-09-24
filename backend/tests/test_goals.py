@@ -54,7 +54,7 @@ def _idem_key() -> str:
 
 
 def test_goals_unauthenticated_returns_401(client: TestClient) -> None:
-    response = client.get("/api/v1/goals")
+    response = client.get("/api/v2/goals")
     assert response.status_code == 401
     assert response.json()["error"]["code"] == "UNAUTHENTICATED"
 
@@ -63,7 +63,7 @@ def test_create_list_get_and_idor(client: TestClient) -> None:
     csrf_a = _login(client, "usr_owner_a")
     key = _idem_key()
     created = client.post(
-        "/api/v1/goals",
+        "/api/v2/goals",
         headers={CSRF_HEADER: csrf_a, "Idempotency-Key": key},
         json={"raw_text": "Learn RAG with Python in 4 weeks"},
     )
@@ -79,24 +79,24 @@ def test_create_list_get_and_idor(client: TestClient) -> None:
     assert "tech_topic" in pf["confirmed"] or "expected_timeline" in pf["confirmed"]
     assert isinstance(pf["ambiguities"], list)
 
-    listed = client.get("/api/v1/goals")
+    listed = client.get("/api/v2/goals")
     assert listed.status_code == 200
     items = listed.json()["items"]
     assert len(items) == 1
     assert items[0]["id"] == goal_id
 
-    got = client.get(f"/api/v1/goals/{goal_id}")
+    got = client.get(f"/api/v2/goals/{goal_id}")
     assert got.status_code == 200
     assert got.json()["id"] == goal_id
 
     # Switch user — cross-user GET must 404 (no existence leak).
     client.cookies.clear()
     _login(client, "usr_owner_b")
-    cross = client.get(f"/api/v1/goals/{goal_id}")
+    cross = client.get(f"/api/v2/goals/{goal_id}")
     assert cross.status_code == 404
     assert cross.json()["error"]["code"] == "NOT_FOUND"
 
-    listed_b = client.get("/api/v1/goals")
+    listed_b = client.get("/api/v2/goals")
     assert listed_b.status_code == 200
     assert listed_b.json()["items"] == []
 
@@ -107,7 +107,7 @@ def test_create_idempotency_replay_and_conflict(client: TestClient) -> None:
     payload = {"raw_text": "Build a FastAPI microservice"}
 
     first = client.post(
-        "/api/v1/goals",
+        "/api/v2/goals",
         headers={CSRF_HEADER: csrf, "Idempotency-Key": key},
         json=payload,
     )
@@ -115,7 +115,7 @@ def test_create_idempotency_replay_and_conflict(client: TestClient) -> None:
     goal_id = first.json()["id"]
 
     replay = client.post(
-        "/api/v1/goals",
+        "/api/v2/goals",
         headers={CSRF_HEADER: csrf, "Idempotency-Key": key},
         json=payload,
     )
@@ -123,7 +123,7 @@ def test_create_idempotency_replay_and_conflict(client: TestClient) -> None:
     assert replay.json()["id"] == goal_id
 
     conflict = client.post(
-        "/api/v1/goals",
+        "/api/v2/goals",
         headers={CSRF_HEADER: csrf, "Idempotency-Key": key},
         json={"raw_text": "Completely different goal text"},
     )
@@ -131,14 +131,14 @@ def test_create_idempotency_replay_and_conflict(client: TestClient) -> None:
     assert conflict.json()["error"]["code"] == "IDEMPOTENCY_CONFLICT"
 
     # Still only one goal for the owner.
-    listed = client.get("/api/v1/goals")
+    listed = client.get("/api/v2/goals")
     assert len(listed.json()["items"]) == 1
 
 
 def test_create_requires_idempotency_key_and_csrf(client: TestClient) -> None:
     csrf = _login(client)
     missing_key = client.post(
-        "/api/v1/goals",
+        "/api/v2/goals",
         headers={CSRF_HEADER: csrf},
         json={"raw_text": "Learn Kubernetes"},
     )
@@ -149,7 +149,7 @@ def test_create_requires_idempotency_key_and_csrf(client: TestClient) -> None:
     # Fresh login then drop CSRF header.
     _login(client, "usr_csrf_goal")
     no_csrf = client.post(
-        "/api/v1/goals",
+        "/api/v2/goals",
         headers={"Idempotency-Key": _idem_key()},
         json={"raw_text": "Learn Kubernetes"},
     )
@@ -160,7 +160,7 @@ def test_create_requires_idempotency_key_and_csrf(client: TestClient) -> None:
 def test_clarify_marks_ambiguity_without_invention(client: TestClient) -> None:
     csrf = _login(client)
     created = client.post(
-        "/api/v1/goals",
+        "/api/v2/goals",
         headers={CSRF_HEADER: csrf, "Idempotency-Key": _idem_key()},
         json={"raw_text": "我想学点东西"},  # intentionally vague
     )
@@ -173,7 +173,7 @@ def test_clarify_marks_ambiguity_without_invention(client: TestClient) -> None:
     assert seeded is not None
     seeded.status = GoalStatus.draft
     store.put(seeded)
-    got = client.get(f"/api/v1/goals/{goal_id}")
+    got = client.get(f"/api/v2/goals/{goal_id}")
     assert got.status_code == 200
     body = got.json()
     # Vague text → no invented tech/outcome/level/timeline. Clarify is off the
@@ -189,7 +189,7 @@ def test_clarify_marks_ambiguity_without_invention(client: TestClient) -> None:
 
     goal_id = body["id"]
     clarify = client.post(
-        f"/api/v1/goals/{goal_id}/clarify",
+        f"/api/v2/goals/{goal_id}/clarify",
         headers={CSRF_HEADER: csrf, "Idempotency-Key": _idem_key()},
         json={"answers": {"tech_topic": "LangGraph"}},
     )
@@ -210,7 +210,7 @@ def test_clarify_marks_ambiguity_without_invention(client: TestClient) -> None:
 def test_clarify_idempotent_and_state_denied_after_illegal(client: TestClient) -> None:
     csrf = _login(client)
     created = client.post(
-        "/api/v1/goals",
+        "/api/v2/goals",
         headers={CSRF_HEADER: csrf, "Idempotency-Key": _idem_key()},
         json={"raw_text": "Learn Python"},
     )
@@ -223,14 +223,14 @@ def test_clarify_idempotent_and_state_denied_after_illegal(client: TestClient) -
     payload = {"answers": {"current_level": "beginner"}, "message": None}
 
     first = client.post(
-        f"/api/v1/goals/{goal_id}/clarify",
+        f"/api/v2/goals/{goal_id}/clarify",
         headers={CSRF_HEADER: csrf, "Idempotency-Key": key},
         json=payload,
     )
     assert first.status_code == 200
 
     replay = client.post(
-        f"/api/v1/goals/{goal_id}/clarify",
+        f"/api/v2/goals/{goal_id}/clarify",
         headers={CSRF_HEADER: csrf, "Idempotency-Key": key},
         json=payload,
     )
@@ -238,7 +238,7 @@ def test_clarify_idempotent_and_state_denied_after_illegal(client: TestClient) -
     assert replay.json()["goal"]["id"] == goal_id
 
     conflict = client.post(
-        f"/api/v1/goals/{goal_id}/clarify",
+        f"/api/v2/goals/{goal_id}/clarify",
         headers={CSRF_HEADER: csrf, "Idempotency-Key": key},
         json={"answers": {"current_level": "advanced"}},
     )
@@ -249,7 +249,7 @@ def test_clarify_idempotent_and_state_denied_after_illegal(client: TestClient) -
 def test_clarify_cross_user_404(client: TestClient) -> None:
     csrf_a = _login(client, "usr_clarify_a")
     created = client.post(
-        "/api/v1/goals",
+        "/api/v2/goals",
         headers={CSRF_HEADER: csrf_a, "Idempotency-Key": _idem_key()},
         json={"raw_text": "Learn MCP"},
     )
@@ -258,7 +258,7 @@ def test_clarify_cross_user_404(client: TestClient) -> None:
     client.cookies.clear()
     csrf_b = _login(client, "usr_clarify_b")
     denied = client.post(
-        f"/api/v1/goals/{goal_id}/clarify",
+        f"/api/v2/goals/{goal_id}/clarify",
         headers={CSRF_HEADER: csrf_b, "Idempotency-Key": _idem_key()},
         json={"answers": {"tech_topic": "MCP"}},
     )
@@ -269,7 +269,7 @@ def test_clarify_cross_user_404(client: TestClient) -> None:
 def test_clarify_denied_when_not_in_clarify_phase(client: TestClient) -> None:
     csrf = _login(client, "usr_state_denied")
     created = client.post(
-        "/api/v1/goals",
+        "/api/v2/goals",
         headers={CSRF_HEADER: csrf, "Idempotency-Key": _idem_key()},
         json={"raw_text": "Learn FastAPI"},
     )
@@ -283,7 +283,7 @@ def test_clarify_denied_when_not_in_clarify_phase(client: TestClient) -> None:
     store.put(goal)
 
     denied = client.post(
-        f"/api/v1/goals/{goal_id}/clarify",
+        f"/api/v2/goals/{goal_id}/clarify",
         headers={CSRF_HEADER: csrf, "Idempotency-Key": _idem_key()},
         json={"answers": {"tech_topic": "FastAPI"}},
     )

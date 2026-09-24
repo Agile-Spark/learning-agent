@@ -1,0 +1,43 @@
+{
+  "stage": "实现",
+  "task": "T2 Classroom Runtime 与固定快照审批",
+  "revision": "draft-2026-09-23-0.4",
+  "instructions": "仅实施已批准的 Classroom Run 与 request_practice_execution 审批；沙箱硬限制未经实证时保持运行入口关闭。",
+  "files": [
+    {
+      "path": "docs/initiatives/RELEASE-1.0/product/北辰-RELEASE-1.0-需求收集草案.md",
+      "start": 21,
+      "end": 33,
+      "source": "approved",
+      "sha256": "142fd26e0b8abcda777a5d3ceb46b6908cbde350156a7f89b649da31b7ef6aac"
+    },
+    {
+      "path": "docs/initiatives/RELEASE-1.0/product/北辰-RELEASE-1.0-需求收集草案.md",
+      "start": 49,
+      "end": 65,
+      "source": "approved",
+      "sha256": "142fd26e0b8abcda777a5d3ceb46b6908cbde350156a7f89b649da31b7ef6aac"
+    },
+    {
+      "path": "docs/initiatives/RELEASE-1.0/specs/穹顶-RELEASE-1.0-技术设计任务卡与ADR.md",
+      "start": 34,
+      "end": 54,
+      "source": "approved",
+      "sha256": "021f5854008f3de1a8c6d61b89c274a404f07ff0a23efce876557f089a49524a"
+    },
+    {
+      "path": "docs/initiatives/RELEASE-1.0/specs/穹顶-RELEASE-1.0-技术设计任务卡与ADR.md",
+      "start": 83,
+      "end": 112,
+      "source": "approved",
+      "sha256": "021f5854008f3de1a8c6d61b89c274a404f07ff0a23efce876557f089a49524a"
+    },
+    {
+      "path": "docs/initiatives/RELEASE-1.0/specs/穹顶-RELEASE-1.0-技术设计任务卡与ADR.md",
+      "start": 176,
+      "end": 185,
+      "source": "approved",
+      "sha256": "021f5854008f3de1a8c6d61b89c274a404f07ff0a23efce876557f089a49524a"
+    }
+  ]
+}

@@ -31,15 +31,18 @@ def assert_process_secret_matrix(settings: Settings, *, force: bool = False) -> 
     - ``agent_worker``: must not hold sandbox vendor secrets.
     - ``sandbox_worker``: must not hold model vendor secrets.
 
-    Skipped when ``APP_ENV=test`` or ``LA_SKIP_SECRET_MATRIX=1`` (pytest fixtures
+    Skipped when ``APP_ENV=test``, process env ``LA_SKIP_SECRET_MATRIX=1``,
+    or Settings ``la_skip_secret_matrix`` (from ``.env``). Pytest fixtures
     often use ``APP_ENV=development`` while a developer ``.env`` still holds
-    Compose keys). Pass ``force=True`` to exercise the gate in unit tests.
+    Compose keys. Pass ``force=True`` to exercise the gate in unit tests.
     Compose / non-test process starts remain gated.
     """
     if not force:
         if settings.app_env == "test":
             return
         if os.environ.get("LA_SKIP_SECRET_MATRIX", "").strip() == "1":
+            return
+        if settings.la_skip_secret_matrix:
             return
 
     service = (settings.service_name or "").strip().lower()
@@ -59,7 +62,6 @@ def assert_process_secret_matrix(settings: Settings, *, force: bool = False) -> 
                 f"vendor secrets ({keys}). Unset them for the API process; "
                 f"inject MODEL_* only into agent_worker and E2B_* only into "
                 f"sandbox_worker. See docs/initiatives/RELEASE-1.0/specs/"
-                f"云舟-RELEASE-1.0-阶段②-OPS与演练冻结.md §A."
             )
             raise SecretMatrixViolation(msg)
 

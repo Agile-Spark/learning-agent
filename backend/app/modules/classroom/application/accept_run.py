@@ -27,6 +27,7 @@ from app.modules.classroom.ports import (
     AttemptRecord,
     ClassroomV2UnitOfWork,
     JournalEventRecord,
+    RunJobRecord,
     RunRecord,
     ThreadRecord,
 )
@@ -53,11 +54,14 @@ def create_thread(
     command: CreateThreadCommand,
     thread_id: str | None = None,
 ) -> ThreadView:
-    """幂等创建／获取 thread（按 goal_id 查找；骨架不查全局索引时用显式 id）。"""
-    tid = thread_id or _new_id("cth")
-    existing = uow.get_thread(tid)
+    """Get the owner's existing goal thread or create it once."""
+    existing = (
+        uow.get_thread(thread_id)
+        if thread_id is not None
+        else uow.find_thread_by_goal(owner_user_id=owner_user_id, goal_id=command.goal_id)
+    )
     if existing is not None:
-        if existing.owner_user_id != owner_user_id:
+        if existing.owner_user_id != owner_user_id or existing.goal_id != command.goal_id:
             raise AppError(code="NOT_FOUND", message="Thread not found", status_code=404)
         return _thread_view(existing)
 
@@ -65,6 +69,7 @@ def create_thread(
     # IMP-18a／M7：仅新建路径；幂等取回上面已 early-return
     assert_admit_new_v2_thread()
 
+    tid = thread_id or _new_id("cth")
     thread = ThreadRecord(
         thread_id=tid,
         owner_user_id=owner_user_id,
@@ -74,9 +79,11 @@ def create_thread(
         active_run_id=None,
         event_head=0,
     )
-    uow.save_thread(thread)
+    stored = uow.create_thread_if_absent(thread)
+    if stored is None:
+        raise AppError(code="NOT_FOUND", message="Thread not found", status_code=404)
     uow.commit()
-    return _thread_view(thread)
+    return _thread_view(stored)
 
 
 def accept_run(
@@ -96,7 +103,7 @@ def accept_run(
             details={"header": "Idempotency-Key"},
         )
 
-    thread = uow.get_thread(thread_id)
+    thread = uow.lock_thread(thread_id)
     if thread is None or thread.owner_user_id != owner_user_id:
         raise AppError(code="NOT_FOUND", message="Thread not found", status_code=404)
 
@@ -207,7 +214,9 @@ def accept_run(
     thread.event_head = seq
     uow.save_run(run)
     uow.save_attempt(attempt)
+    uow.save_job(RunJobRecord(run_id=run_id))
     uow.append_journal(event)
+    uow.append_outbox(event_id=event.event_id, run_id=run_id, event_type=event.event_type)
     uow.save_thread(thread)
     # IMP-15b／DRILL-F7：提交前注入 → 缓冲脏写丢弃，无半写入 Run／消息
     from app.core.drill_fault import raise_if_accept_precommit_fault

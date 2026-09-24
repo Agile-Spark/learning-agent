@@ -32,6 +32,7 @@ class UserAccount(Base, TimestampMixin):
     password_hash: Mapped[str | None] = mapped_column(Text, nullable=True)
     display_name: Mapped[str | None] = mapped_column(Text, nullable=True)
     status: Mapped[str] = mapped_column(Text, nullable=False, default="active")
+    authorization_version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
     external_subject: Mapped[str | None] = mapped_column(Text, nullable=True)
     # MVP-5.5: backend | frontend | ai_application. Not learner_profile.role.
     tech_directions: Mapped[list[Any]] = mapped_column(JSON, nullable=False, default=list)
@@ -171,9 +172,13 @@ class DurableRecord(Base):
 
 # RELEASE-1.0 Classroom v2 ORM（业务表在 modules；此处 re-export 供 Alembic 注册）
 from app.modules.classroom.adapters.orm import (  # noqa: E402
+    AgentActionRow,
+    AgentApprovalRow,
     AgentAttemptRow,
     AgentRunRow,
     ClassroomEventJournalRow,
+    ClassroomOutboxRow,
+    ClassroomRunJobRow,
 )
 
 # dependency_job ORM：勿在此 re-export（避免 ``adapters.pg_uow``→orm→db.models 环导入）。
@@ -190,5 +195,9 @@ __all__ = [
     "DurableRecord",
     "AgentRunRow",
     "AgentAttemptRow",
+    "AgentActionRow",
+    "AgentApprovalRow",
     "ClassroomEventJournalRow",
+    "ClassroomOutboxRow",
+    "ClassroomRunJobRow",
 ]

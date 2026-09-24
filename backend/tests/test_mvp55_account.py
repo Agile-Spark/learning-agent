@@ -83,12 +83,12 @@ def test_password_policy_special_not_digit() -> None:
 
 def test_register_code_creates_incomplete_session(client: TestClient) -> None:
     sent = client.post(
-        "/api/v1/auth/email-codes",
+        "/api/v2/auth/email-codes",
         json={"email": "New.User@Example.com", "scene": "register"},
     )
     assert sent.status_code == 202
     verified = client.post(
-        "/api/v1/auth/email-codes/verify",
+        "/api/v2/auth/email-codes/verify",
         json={
             "email": "new.user@example.com",
             "scene": "register",
@@ -99,12 +99,12 @@ def test_register_code_creates_incomplete_session(client: TestClient) -> None:
     body = verified.json()
     assert body["setup_complete"] is False
     assert body["email"] == "new.user@example.com"
-    me = client.get("/api/v1/me")
+    me = client.get("/api/v2/me")
     assert me.status_code == 200
     assert me.json()["setup_complete"] is False
 
     again = client.post(
-        "/api/v1/auth/email-codes/verify",
+        "/api/v2/auth/email-codes/verify",
         json={
             "email": "new.user@example.com",
             "scene": "register",
@@ -113,7 +113,7 @@ def test_register_code_creates_incomplete_session(client: TestClient) -> None:
     )
     assert again.status_code == 401
 
-    blocked = client.get("/api/v1/goals")
+    blocked = client.get("/api/v2/goals")
     assert blocked.status_code == 403
     assert blocked.json()["error"]["code"] == "SETUP_REQUIRED"
 
@@ -127,16 +127,16 @@ def test_register_scene_existing_email_does_not_sign_in(client: TestClient) -> N
         mark_setup_complete=False,
     )
     client.post(
-        "/api/v1/auth/email-codes",
+        "/api/v2/auth/email-codes",
         json={"email": "HALF@example.com", "scene": "register"},
     )
     verified = client.post(
-        "/api/v1/auth/email-codes/verify",
+        "/api/v2/auth/email-codes/verify",
         json={"email": "half@example.com", "scene": "register", "code": _code()},
     )
     assert verified.status_code == 409
     assert verified.json()["error"]["code"] == "EMAIL_ALREADY_REGISTERED"
-    assert client.get("/api/v1/me").status_code == 401
+    assert client.get("/api/v2/me").status_code == 401
 
 
 def test_login_scene_enters_existing_incomplete_account(client: TestClient) -> None:
@@ -148,17 +148,17 @@ def test_login_scene_enters_existing_incomplete_account(client: TestClient) -> N
         mark_setup_complete=False,
     )
     client.post(
-        "/api/v1/auth/email-codes",
+        "/api/v2/auth/email-codes",
         json={"email": "stay@example.com", "scene": "login"},
     )
     code = _code()
     wrong_scene = client.post(
-        "/api/v1/auth/email-codes/verify",
+        "/api/v2/auth/email-codes/verify",
         json={"email": "stay@example.com", "scene": "register", "code": code},
     )
     assert wrong_scene.status_code == 401
     verified = client.post(
-        "/api/v1/auth/email-codes/verify",
+        "/api/v2/auth/email-codes/verify",
         json={"email": "stay@example.com", "scene": "login", "code": code},
     )
     assert verified.status_code == 200
@@ -168,17 +168,17 @@ def test_login_scene_enters_existing_incomplete_account(client: TestClient) -> N
 
 def test_setup_then_learning_and_password_login(client: TestClient) -> None:
     client.post(
-        "/api/v1/auth/email-codes",
+        "/api/v2/auth/email-codes",
         json={"email": "setup@example.com", "scene": "register"},
     )
     client.post(
-        "/api/v1/auth/email-codes/verify",
+        "/api/v2/auth/email-codes/verify",
         json={"email": "setup@example.com", "scene": "register", "code": _code()},
     )
     csrf = client.cookies.get(get_settings().csrf_cookie_name)
     assert csrf
     weak = client.post(
-        "/api/v1/me/setup",
+        "/api/v2/me/setup",
         headers={CSRF_HEADER: csrf},
         json={
             "display_name": "Ada",
@@ -189,7 +189,7 @@ def test_setup_then_learning_and_password_login(client: TestClient) -> None:
     )
     assert weak.status_code == 400
     done = client.post(
-        "/api/v1/me/setup",
+        "/api/v2/me/setup",
         headers={CSRF_HEADER: csrf},
         json={
             "display_name": "Ada",
@@ -202,12 +202,12 @@ def test_setup_then_learning_and_password_login(client: TestClient) -> None:
     assert done.json()["setup_complete"] is True
     assert done.json()["tech_directions"] == ["backend", "ai_application"]
     assert "avatar" not in done.json()
-    goals = client.get("/api/v1/goals")
+    goals = client.get("/api/v2/goals")
     assert goals.status_code == 200
 
-    client.post("/api/v1/auth/logout", headers={CSRF_HEADER: csrf})
+    client.post("/api/v2/auth/logout", headers={CSRF_HEADER: csrf})
     login = client.post(
-        "/api/v1/auth/login",
+        "/api/v2/auth/login",
         json={"email": "setup@example.com", "password": _PASSWORD},
     )
     assert login.status_code == 200
@@ -235,23 +235,23 @@ def test_reset_revokes_target_sessions_not_another_users(client: TestClient) -> 
         display_name="Owner",
     )
     requested = client.post(
-        "/api/v1/me/password-reset-requests",
+        "/api/v2/me/password-reset-requests",
         headers={CSRF_HEADER: csrf},
     )
     assert requested.status_code == 202
     first_token = _reset_token()
     again = client.post(
-        "/api/v1/me/password-reset-requests",
+        "/api/v2/me/password-reset-requests",
         headers={CSRF_HEADER: csrf},
     )
     assert again.status_code == 202
     second_token = _reset_token()
     assert first_token != second_token
-    stale = client.get("/api/v1/auth/password-resets/preview", params={"token": first_token})
+    stale = client.get("/api/v2/auth/password-resets/preview", params={"token": first_token})
     assert stale.json()["valid"] is False
-    fresh = client.get("/api/v1/auth/password-resets/preview", params={"token": second_token})
+    fresh = client.get("/api/v2/auth/password-resets/preview", params={"token": second_token})
     assert fresh.json()["valid"] is True
-    assert client.get("/api/v1/me").status_code == 200
+    assert client.get("/api/v2/me").status_code == 200
 
     extra_owner = create_session(user_id=owner.user_id, settings=get_settings())
     other_csrf = login_as(
@@ -264,7 +264,7 @@ def test_reset_revokes_target_sessions_not_another_users(client: TestClient) -> 
     extra_other = create_session(user_id=other.user_id, settings=get_settings())
     _ = other_csrf
     same = client.post(
-        "/api/v1/auth/password-resets",
+        "/api/v2/auth/password-resets",
         json={
             "token": second_token,
             "password": _PASSWORD,
@@ -273,7 +273,7 @@ def test_reset_revokes_target_sessions_not_another_users(client: TestClient) -> 
     )
     assert same.status_code == 400
     changed = client.post(
-        "/api/v1/auth/password-resets",
+        "/api/v2/auth/password-resets",
         json={
             "token": second_token,
             "password": _NEXT,
@@ -282,23 +282,23 @@ def test_reset_revokes_target_sessions_not_another_users(client: TestClient) -> 
     )
     assert changed.status_code == 200
     assert changed.json()["password_updated"] is True
-    assert client.get("/api/v1/me").status_code == 401
+    assert client.get("/api/v2/me").status_code == 401
     store = get_session_store()
     assert store.get(extra_owner.session_id) is None
     assert store.get(extra_other.session_id) is not None
 
     old = client.post(
-        "/api/v1/auth/login",
+        "/api/v2/auth/login",
         json={"email": "owner@example.com", "password": _PASSWORD},
     )
     assert old.status_code == 401
     other_login = client.post(
-        "/api/v1/auth/login",
+        "/api/v2/auth/login",
         json={"email": "other@example.com", "password": _PASSWORD},
     )
     assert other_login.status_code == 200
     new = client.post(
-        "/api/v1/auth/login",
+        "/api/v2/auth/login",
         json={"email": "owner@example.com", "password": _NEXT},
     )
     assert new.status_code == 200
@@ -307,12 +307,12 @@ def test_reset_revokes_target_sessions_not_another_users(client: TestClient) -> 
 def test_profile_chat_streams_deltas_before_done(client: TestClient) -> None:
     csrf = login_as(client, user_id="usr_stream")
     client.put(
-        "/api/v1/me/profile/role",
+        "/api/v2/me/profile/role",
         headers={CSRF_HEADER: csrf},
         json={"preset": "backend_developer"},
     )
     chat = client.post(
-        "/api/v1/me/profile/chat/turns",
+        "/api/v2/me/profile/chat/turns",
         headers={CSRF_HEADER: csrf},
         json={"message": "I use Python and FastAPI daily."},
     )
@@ -330,29 +330,29 @@ def test_scenes_do_not_share_codes_and_taken_register_code_cannot_login(
     client: TestClient,
 ) -> None:
     client.post(
-        "/api/v1/auth/email-codes",
+        "/api/v2/auth/email-codes",
         json={"email": "scene@example.com", "scene": "register"},
     )
     register_code = _code()
     client.post(
-        "/api/v1/auth/email-codes",
+        "/api/v2/auth/email-codes",
         json={"email": "scene@example.com", "scene": "login"},
     )
     login_code = _code()
     assert register_code != login_code
 
     crossed = client.post(
-        "/api/v1/auth/email-codes/verify",
+        "/api/v2/auth/email-codes/verify",
         json={"email": "scene@example.com", "scene": "login", "code": register_code},
     )
     assert crossed.status_code == 401
     still_register = client.post(
-        "/api/v1/auth/email-codes/verify",
+        "/api/v2/auth/email-codes/verify",
         json={"email": "scene@example.com", "scene": "register", "code": register_code},
     )
     assert still_register.status_code == 200
     client.post(
-        "/api/v1/auth/logout",
+        "/api/v2/auth/logout",
         headers={CSRF_HEADER: client.cookies[get_settings().csrf_cookie_name]},
     )
 
@@ -364,23 +364,23 @@ def test_scenes_do_not_share_codes_and_taken_register_code_cannot_login(
         mark_setup_complete=False,
     )
     client.post(
-        "/api/v1/auth/email-codes",
+        "/api/v2/auth/email-codes",
         json={"email": "taken@example.com", "scene": "register"},
     )
     taken_code = _code()
     taken = client.post(
-        "/api/v1/auth/email-codes/verify",
+        "/api/v2/auth/email-codes/verify",
         json={"email": "taken@example.com", "scene": "register", "code": taken_code},
     )
     assert taken.status_code == 409
     assert taken.json()["error"]["code"] == "EMAIL_ALREADY_REGISTERED"
-    assert client.get("/api/v1/me").status_code == 401
+    assert client.get("/api/v2/me").status_code == 401
     reused_on_login = client.post(
-        "/api/v1/auth/email-codes/verify",
+        "/api/v2/auth/email-codes/verify",
         json={"email": "taken@example.com", "scene": "login", "code": taken_code},
     )
     assert reused_on_login.status_code == 401
-    assert client.get("/api/v1/me").status_code == 401
+    assert client.get("/api/v2/me").status_code == 401
     same_user = get_user_store().get_by_email("taken@example.com")
     assert same_user is not None
     assert same_user.user_id == "usr_taken"
@@ -395,7 +395,7 @@ def test_unfinished_account_password_login_hides_the_reason(client: TestClient) 
         mark_setup_complete=False,
     )
     login = client.post(
-        "/api/v1/auth/login",
+        "/api/v2/auth/login",
         json={"email": "nopass@example.com", "password": _PASSWORD},
     )
     assert login.status_code == 401
@@ -403,32 +403,32 @@ def test_unfinished_account_password_login_hides_the_reason(client: TestClient) 
     message = login.json()["error"]["message"].lower()
     assert "code" not in message
     assert "setup" not in message
-    assert client.get("/api/v1/me").status_code == 401
+    assert client.get("/api/v2/me").status_code == 401
 
 
 def test_setup_required_blocks_learning_not_setup(client: TestClient) -> None:
     client.post(
-        "/api/v1/auth/email-codes",
+        "/api/v2/auth/email-codes",
         json={"email": "gate@example.com", "scene": "register"},
     )
     client.post(
-        "/api/v1/auth/email-codes/verify",
+        "/api/v2/auth/email-codes/verify",
         json={"email": "gate@example.com", "scene": "register", "code": _code()},
     )
     csrf = client.cookies[get_settings().csrf_cookie_name]
     for path in (
-        "/api/v1/me/profile",
-        "/api/v1/classroom/threads",
-        "/api/v1/practices",
-        "/api/v1/goals/goal_missing/project",
+        "/api/v2/me/profile",
+        "/api/v2/classroom/threads",
+        "/api/v2/practices",
+        "/api/v2/goals/goal_missing/project",
     ):
         blocked = client.get(path)
         assert blocked.status_code == 403, path
         assert blocked.json()["error"]["code"] == "SETUP_REQUIRED"
-    reset = client.post("/api/v1/me/password-reset-requests", headers={CSRF_HEADER: csrf})
+    reset = client.post("/api/v2/me/password-reset-requests", headers={CSRF_HEADER: csrf})
     assert reset.status_code == 403
     assert reset.json()["error"]["code"] == "SETUP_REQUIRED"
-    me = client.get("/api/v1/me")
+    me = client.get("/api/v2/me")
     assert me.status_code == 200
     assert me.json()["setup_complete"] is False
 
@@ -461,12 +461,12 @@ def test_owner_reset_revokes_this_session_and_issues_none(client: TestClient) ->
     current = client.cookies.get(get_settings().session_cookie_name)
     assert current
     requested = client.post(
-        "/api/v1/me/password-reset-requests",
+        "/api/v2/me/password-reset-requests",
         headers={CSRF_HEADER: csrf},
     )
     assert requested.status_code == 202
     changed = client.post(
-        "/api/v1/auth/password-resets",
+        "/api/v2/auth/password-resets",
         json={
             "token": _reset_token(),
             "password": _NEXT,
@@ -476,10 +476,10 @@ def test_owner_reset_revokes_this_session_and_issues_none(client: TestClient) ->
     assert changed.status_code == 200
     set_cookie = changed.headers.get("set-cookie", "")
     assert "la_session=" not in set_cookie or "Max-Age=0" in set_cookie
-    assert client.get("/api/v1/me").status_code == 401
+    assert client.get("/api/v2/me").status_code == 401
     assert get_session_store().get(current) is None
     again = client.post(
-        "/api/v1/auth/login",
+        "/api/v2/auth/login",
         json={"email": "self@example.com", "password": _NEXT},
     )
     assert again.status_code == 200

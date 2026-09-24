@@ -7,6 +7,7 @@ requires-python = ">=3.12"
 dependencies = [
     "fastapi>=0.115.0,<0.116",
     "uvicorn[standard]>=0.32.0,<0.33",
+    "pydantic>=2.10,<3",
     "pydantic-settings>=2.6.0,<3",
     "httpx>=0.28.0,<0.29",
     "pyyaml>=6.0.3",
@@ -85,3 +86,15 @@ name = "Runtime must not depend on concrete HTTP"
 type = "forbidden"
 source_modules = ["app.runtime"]
 forbidden_modules = ["app.api", "fastapi", "starlette"]
+
+[[tool.importlinter.contracts]]
+name = "Runtime must not depend on classroom graph"
+type = "forbidden"
+source_modules = ["app.runtime"]
+forbidden_modules = ["app.agents.classroom"]
+
+[[tool.importlinter.contracts]]
+name = "Classroom domain must not depend on infrastructure"
+type = "forbidden"
+source_modules = ["app.modules.classroom.domain"]
+forbidden_modules = ["app.api", "app.adapters", "app.agents", "fastapi", "sqlalchemy", "langgraph"]

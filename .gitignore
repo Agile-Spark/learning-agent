@@ -27,7 +27,6 @@ frontend/coverage/
 # OS / IDE
 .DS_Store
 .idea/
-.vscode/
 *.swp
 
 # Local drill artifacts (T9.1 PG backup dumps / reports)

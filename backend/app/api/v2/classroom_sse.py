@@ -19,6 +19,7 @@ from app.adapters.redis.notify import wait_classroom_wake
 from app.core.redis_fault import is_notify_fault_active
 from app.modules.classroom.contracts import JournalEventView
 from app.modules.classroom.public import ClassroomV2Facade
+from app.modules.identity.public import SessionAuthenticator
 
 SSE_HEARTBEAT_SECONDS = 15.0
 SSE_POLL_SECONDS = 0.5
@@ -97,6 +98,7 @@ async def iter_classroom_v2_sse(
     thread_id: str,
     after_seq: int,
     request: Request | None = None,
+    session_id: str | None = None,
     heartbeat_seconds: float = SSE_HEARTBEAT_SECONDS,
     poll_seconds: float = SSE_POLL_SECONDS,
     max_live_seconds: float | None = None,
@@ -106,6 +108,14 @@ async def iter_classroom_v2_sse(
     N 通道（``redis_notify``）可丢：失败／演练 F2a 时仍 **PG／Memory journal 补读**；
     不断 session、不因 N 单独 not-ready。禁止用停整 Redis 冒充本路径。
     """
+    def session_active() -> bool:
+        if session_id is None:
+            return True
+        principal = SessionAuthenticator().resolve(session_id)
+        return principal is not None and principal.user_id == owner_user_id
+
+    if not session_active():
+        return
     yield format_sse("snapshot_hint", snapshot_hint_payload(thread_id))
 
     cursor = after_seq
@@ -116,6 +126,8 @@ async def iter_classroom_v2_sse(
         limit=500,
     )
     for event in page.events:
+        if not session_active():
+            return
         yield format_sse(event.type, journal_event_to_sse(event))
         cursor = max(cursor, event.seq)
 
@@ -135,6 +147,8 @@ async def iter_classroom_v2_sse(
     last_heartbeat = started
 
     while True:
+        if not session_active():
+            return
         if request is not None and await request.is_disconnected():
             return
         if live_limit is not None and (time.monotonic() - started) >= live_limit:
@@ -163,11 +177,15 @@ async def iter_classroom_v2_sse(
             limit=100,
         )
         for event in page.events:
+            if not session_active():
+                return
             yield format_sse(event.type, journal_event_to_sse(event))
             cursor = max(cursor, event.seq)
             last_heartbeat = time.monotonic()
 
         now = time.monotonic()
         if now - last_heartbeat >= heartbeat_seconds:
+            if not session_active():
+                return
             yield format_sse_comment("ping")
             last_heartbeat = now

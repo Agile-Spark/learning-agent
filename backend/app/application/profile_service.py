@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from typing import Any, Literal
 
 from app.adapters.llm.wiring import build_profile_chat_request, resolve_gateway
+from app.contracts.model_outputs import ProfileChatReplyV1, ProfileSummaryV1
 from app.core.data_rights import assert_user_writes_allowed
 from app.core.errors import AppError
 from app.core.profiles import ProfileRecord, ProfileStore, get_profile_store
@@ -229,10 +230,8 @@ class ProfileService:
             response = consume_model(resolve_gateway(), request)
         except GenerationCancelled:
             raise
-        assistant = str(
-            (response.structured or {}).get("assistant_message")
-            or ""
-        ).strip()
+        reply = ProfileChatReplyV1.model_validate(response.structured)
+        assistant = reply.assistant_message.strip()
         if not assistant:
             raise AppError(
                 code="UPSTREAM_MODEL_ERROR",
@@ -245,7 +244,9 @@ class ProfileService:
 
         turn_id = f"pturn_{secrets.token_urlsafe(8)}"
         suggested = parse_suggested_profile_updates(
-            (response.structured or {}).get("suggested_profile_updates")
+            reply.suggested_profile_updates.model_dump(mode="python")
+            if reply.suggested_profile_updates is not None
+            else None
         )
         pending_public: dict[str, Any] | None = None
         if suggested is not None and has_structured_draft(suggested):
@@ -316,9 +317,9 @@ class ProfileService:
             )
         role_label = record.custom_label or PRESET_LABELS.get(record.role, record.role)
         from app.application.model_call import call_json_role
-        from app.domain.plan.syllabus_v1 import parse_profile_summary
+        from app.contracts.model_outputs import ContractRef
 
-        structured = call_json_role(
+        summary_result = call_json_role(
             role="profile_summary",
             context={
                 "trusted": {"locale": loc},
@@ -332,11 +333,19 @@ class ProfileService:
                     }
                 },
             },
-            parse=lambda raw: parse_profile_summary(raw, locale=loc),
+            parse=ProfileSummaryV1.model_validate,
+            contract_ref=ContractRef(id="ProfileSummary", version="1"),
             timeout_ms=20_000,
             max_output_tokens=512,
         )
-        summary = str(structured["summary"])
+        if summary_result.locale != loc:
+            raise AppError(
+                code="MODEL_OUTPUT_REJECTED",
+                message="Profile summary locale did not match the request",
+                status_code=502,
+                details={"reason": "locale"},
+            )
+        summary = summary_result.summary
         from app.application.generation_gate import raise_if_cancelled
 
         raise_if_cancelled()

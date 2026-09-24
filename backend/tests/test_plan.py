@@ -77,7 +77,7 @@ def _create_goal_with_tech_topic(
     tech_topic: str = "LangGraph",
 ) -> str:
     created = client.post(
-        "/api/v1/goals",
+        "/api/v2/goals",
         headers={CSRF_HEADER: csrf, "Idempotency-Key": _idem_key()},
         json={"raw_text": raw_text},
     )
@@ -94,7 +94,7 @@ def _answer(
     answer: Mapping[str, Any],
 ) -> Response:
     return client.post(
-        f"/api/v1/goals/{goal_id}/diagnostic/answers",
+        f"/api/v2/goals/{goal_id}/diagnostic/answers",
         headers={CSRF_HEADER: csrf, "Idempotency-Key": _idem_key()},
         json={"question_id": question_id, "answer": dict(answer)},
     )
@@ -105,7 +105,7 @@ def _complete_diagnostic_to_plan_ready(
     csrf: str,
     goal_id: str,
 ) -> None:
-    start = client.get(f"/api/v1/goals/{goal_id}/diagnostic")
+    start = client.get(f"/api/v2/goals/{goal_id}/diagnostic")
     assert start.status_code == 200
     answers = [
         ("dq_v0_01", {"kind": "mcq", "option_id": "A"}),
@@ -186,14 +186,14 @@ def test_catalog_invariants_and_mapping() -> None:
 
 
 def test_plan01_unauthenticated_rejected(client: TestClient) -> None:
-    get_r = client.get("/api/v1/goals/goal_x/plan")
+    get_r = client.get("/api/v2/goals/goal_x/plan")
     assert get_r.status_code == 401
     assert get_r.json()["error"]["code"] == "UNAUTHENTICATED"
 
     settings = get_settings()
     client.cookies.set(settings.csrf_cookie_name, "csrf_unauth_probe")
     post_r = client.post(
-        "/api/v1/goals/goal_x/plan/confirm",
+        "/api/v2/goals/goal_x/plan/confirm",
         headers={
             CSRF_HEADER: "csrf_unauth_probe",
             "Idempotency-Key": _idem_key(),
@@ -212,12 +212,12 @@ def test_plan02_cross_user_404(client: TestClient) -> None:
 
     client.cookies.clear()
     csrf_b = _login(client, "usr_plan_b")
-    get_r = client.get(f"/api/v1/goals/{goal_id}/plan")
+    get_r = client.get(f"/api/v2/goals/{goal_id}/plan")
     assert get_r.status_code == 404
     assert get_r.json()["error"]["code"] == "NOT_FOUND"
 
     post_r = client.post(
-        f"/api/v1/goals/{goal_id}/plan/confirm",
+        f"/api/v2/goals/{goal_id}/plan/confirm",
         headers={CSRF_HEADER: csrf_b, "Idempotency-Key": _idem_key()},
         json={"course_version_id": "cv_mock_c3_agent_v0"},
     )
@@ -226,7 +226,7 @@ def test_plan02_cross_user_404(client: TestClient) -> None:
 
     client.cookies.clear()
     _login(client, "usr_plan_a")
-    owner = client.get(f"/api/v1/goals/{goal_id}")
+    owner = client.get(f"/api/v2/goals/{goal_id}")
     assert owner.json()["status"] == "plan_ready"
     assert owner.json()["course_version_id"] is None
 
@@ -237,7 +237,7 @@ def test_plan03_preview_sidecar_awaiting(client: TestClient) -> None:
     goal_id = _create_goal_with_tech_topic(client, csrf)
     _complete_diagnostic_to_plan_ready(client, csrf, goal_id)
 
-    preview = client.get(f"/api/v1/goals/{goal_id}/plan")
+    preview = client.get(f"/api/v2/goals/{goal_id}/plan")
     assert preview.status_code == 200
     body = preview.json()
     assert body["goal_status"] == "awaiting_confirmation"
@@ -261,7 +261,7 @@ def test_plan03_preview_sidecar_awaiting(client: TestClient) -> None:
     assert stored.plan_json is not None
 
     # Second GET does not bounce back to plan_ready.
-    again = client.get(f"/api/v1/goals/{goal_id}/plan")
+    again = client.get(f"/api/v2/goals/{goal_id}/plan")
     assert again.status_code == 200
     assert again.json()["goal_status"] == "awaiting_confirmation"
 
@@ -270,7 +270,7 @@ def test_plan03_preview_sidecar_awaiting(client: TestClient) -> None:
 def test_plan04_illegal_state_denied(client: TestClient) -> None:
     csrf = _login(client, "usr_plan04")
     goal_id = _create_goal_with_tech_topic(client, csrf)
-    denied = client.get(f"/api/v1/goals/{goal_id}/plan")
+    denied = client.get(f"/api/v2/goals/{goal_id}/plan")
     assert denied.status_code == 422
     assert denied.json()["error"]["code"] == "STATE_TRANSITION_DENIED"
 
@@ -280,11 +280,11 @@ def test_plan05_confirm_locks_without_thread(client: TestClient) -> None:
     csrf = _login(client)
     goal_id = _create_goal_with_tech_topic(client, csrf)
     _complete_diagnostic_to_plan_ready(client, csrf, goal_id)
-    preview = client.get(f"/api/v1/goals/{goal_id}/plan")
+    preview = client.get(f"/api/v2/goals/{goal_id}/plan")
     cv = preview.json()["plan"]["course_version_id"]
 
     confirm = client.post(
-        f"/api/v1/goals/{goal_id}/plan/confirm",
+        f"/api/v2/goals/{goal_id}/plan/confirm",
         headers={CSRF_HEADER: csrf, "Idempotency-Key": _idem_key()},
         json={"course_version_id": cv},
     )
@@ -309,19 +309,19 @@ def test_plan06_confirm_idempotent_replay(client: TestClient) -> None:
     csrf = _login(client)
     goal_id = _create_goal_with_tech_topic(client, csrf)
     _complete_diagnostic_to_plan_ready(client, csrf, goal_id)
-    preview = client.get(f"/api/v1/goals/{goal_id}/plan")
+    preview = client.get(f"/api/v2/goals/{goal_id}/plan")
     cv = preview.json()["plan"]["course_version_id"]
     key = _idem_key()
     payload = {"course_version_id": cv}
 
     first = client.post(
-        f"/api/v1/goals/{goal_id}/plan/confirm",
+        f"/api/v2/goals/{goal_id}/plan/confirm",
         headers={CSRF_HEADER: csrf, "Idempotency-Key": key},
         json=payload,
     )
     assert first.status_code == 200
     replay = client.post(
-        f"/api/v1/goals/{goal_id}/plan/confirm",
+        f"/api/v2/goals/{goal_id}/plan/confirm",
         headers={CSRF_HEADER: csrf, "Idempotency-Key": key},
         json=payload,
     )
@@ -335,7 +335,7 @@ def test_plan06_confirm_idempotent_replay(client: TestClient) -> None:
 def test_plan07_solid_hints_still_full_path(client: TestClient) -> None:
     csrf = _login(client, "usr_plan07")
     goal_id = _seed_plan_ready_with_solid_hints(client, csrf, tech_topic="RAG")
-    preview = client.get(f"/api/v1/goals/{goal_id}/plan")
+    preview = client.get(f"/api/v2/goals/{goal_id}/plan")
     assert preview.status_code == 200
     plan = preview.json()["plan"]
     course = COURSES_BY_ID[plan["course_version_id"]]
@@ -368,7 +368,7 @@ def test_plan08_injection_resistance(client: TestClient) -> None:
     goal.parsed_fields = fields
     store.put(goal)
 
-    preview = client.get(f"/api/v1/goals/{goal_id}/plan")
+    preview = client.get(f"/api/v2/goals/{goal_id}/plan")
     assert preview.status_code == 200
     plan = preview.json()["plan"]
     course = COURSES_BY_ID[plan["course_version_id"]]
@@ -387,11 +387,11 @@ def test_plan09_csrf_required(client: TestClient) -> None:
     csrf = _login(client, "usr_plan09")
     goal_id = _create_goal_with_tech_topic(client, csrf)
     _complete_diagnostic_to_plan_ready(client, csrf, goal_id)
-    preview = client.get(f"/api/v1/goals/{goal_id}/plan")
+    preview = client.get(f"/api/v2/goals/{goal_id}/plan")
     cv = preview.json()["plan"]["course_version_id"]
 
     no_csrf = client.post(
-        f"/api/v1/goals/{goal_id}/plan/confirm",
+        f"/api/v2/goals/{goal_id}/plan/confirm",
         headers={"Idempotency-Key": _idem_key()},
         json={"course_version_id": cv},
     )
@@ -406,7 +406,7 @@ def test_plan10_confirm_without_preview(client: TestClient) -> None:
     _complete_diagnostic_to_plan_ready(client, csrf, goal_id)
 
     denied = client.post(
-        f"/api/v1/goals/{goal_id}/plan/confirm",
+        f"/api/v2/goals/{goal_id}/plan/confirm",
         headers={CSRF_HEADER: csrf, "Idempotency-Key": _idem_key()},
         json={"course_version_id": "cv_mock_c3_agent_v0"},
     )
@@ -419,24 +419,24 @@ def test_plan11_active_confirm_denied_get_readonly(client: TestClient) -> None:
     csrf = _login(client, "usr_plan11")
     goal_id = _create_goal_with_tech_topic(client, csrf)
     _complete_diagnostic_to_plan_ready(client, csrf, goal_id)
-    preview = client.get(f"/api/v1/goals/{goal_id}/plan")
+    preview = client.get(f"/api/v2/goals/{goal_id}/plan")
     cv = preview.json()["plan"]["course_version_id"]
     confirm = client.post(
-        f"/api/v1/goals/{goal_id}/plan/confirm",
+        f"/api/v2/goals/{goal_id}/plan/confirm",
         headers={CSRF_HEADER: csrf, "Idempotency-Key": _idem_key()},
         json={"course_version_id": cv},
     )
     assert confirm.status_code == 200
 
     again = client.post(
-        f"/api/v1/goals/{goal_id}/plan/confirm",
+        f"/api/v2/goals/{goal_id}/plan/confirm",
         headers={CSRF_HEADER: csrf, "Idempotency-Key": _idem_key()},
         json={"course_version_id": cv},
     )
     assert again.status_code == 422
     assert again.json()["error"]["code"] == "STATE_TRANSITION_DENIED"
 
-    get_locked = client.get(f"/api/v1/goals/{goal_id}/plan")
+    get_locked = client.get(f"/api/v2/goals/{goal_id}/plan")
     assert get_locked.status_code == 200
     body = get_locked.json()
     assert body["goal_status"] == "active"
@@ -450,10 +450,10 @@ def test_plan12_revise_back_to_plan_ready(client: TestClient) -> None:
     csrf = _login(client, "usr_plan12")
     goal_id = _create_goal_with_tech_topic(client, csrf)
     _complete_diagnostic_to_plan_ready(client, csrf, goal_id)
-    client.get(f"/api/v1/goals/{goal_id}/plan")
+    client.get(f"/api/v2/goals/{goal_id}/plan")
 
     revise = client.post(
-        f"/api/v1/goals/{goal_id}/plan/revise",
+        f"/api/v2/goals/{goal_id}/plan/revise",
         headers={CSRF_HEADER: csrf, "Idempotency-Key": _idem_key()},
         json={"reason": "想再看看"},
     )
@@ -463,7 +463,7 @@ def test_plan12_revise_back_to_plan_ready(client: TestClient) -> None:
     assert body["can_confirm"] is False
     assert body["plan"]["revision_status"] == "stale"
 
-    again = client.get(f"/api/v1/goals/{goal_id}/plan")
+    again = client.get(f"/api/v2/goals/{goal_id}/plan")
     assert again.status_code == 200
     assert again.json()["goal_status"] == "awaiting_confirmation"
     assert again.json()["plan"]["revision_status"] == "current"
@@ -475,12 +475,12 @@ def test_plan13_idempotency_conflict(client: TestClient) -> None:
     csrf = _login(client, "usr_plan13")
     goal_id = _create_goal_with_tech_topic(client, csrf)
     _complete_diagnostic_to_plan_ready(client, csrf, goal_id)
-    preview = client.get(f"/api/v1/goals/{goal_id}/plan")
+    preview = client.get(f"/api/v2/goals/{goal_id}/plan")
     cv = preview.json()["plan"]["course_version_id"]
     key = _idem_key()
 
     first = client.post(
-        f"/api/v1/goals/{goal_id}/plan/confirm",
+        f"/api/v2/goals/{goal_id}/plan/confirm",
         headers={CSRF_HEADER: csrf, "Idempotency-Key": key},
         json={"course_version_id": cv},
     )
@@ -492,7 +492,7 @@ def test_plan13_idempotency_conflict(client: TestClient) -> None:
         else "cv_mock_c2_rag_v0"
     )
     conflict = client.post(
-        f"/api/v1/goals/{goal_id}/plan/confirm",
+        f"/api/v2/goals/{goal_id}/plan/confirm",
         headers={CSRF_HEADER: csrf, "Idempotency-Key": key},
         json={"course_version_id": other},
     )
@@ -506,12 +506,12 @@ def test_plan14_diagnostic_still_422_after_plan_ready(client: TestClient) -> Non
     goal_id = _create_goal_with_tech_topic(client, csrf)
     _complete_diagnostic_to_plan_ready(client, csrf, goal_id)
 
-    diag = client.get(f"/api/v1/goals/{goal_id}/diagnostic")
+    diag = client.get(f"/api/v2/goals/{goal_id}/diagnostic")
     assert diag.status_code == 422
     assert diag.json()["error"]["code"] == "STATE_TRANSITION_DENIED"
 
     # Plan still generated from store diagnostic_json.
-    preview = client.get(f"/api/v1/goals/{goal_id}/plan")
+    preview = client.get(f"/api/v2/goals/{goal_id}/plan")
     assert preview.status_code == 200
     assert preview.json()["goal_status"] == "awaiting_confirmation"
 
@@ -521,13 +521,13 @@ def test_confirm_version_mismatch_409(client: TestClient) -> None:
     csrf = _login(client, "usr_plan_vc")
     goal_id = _create_goal_with_tech_topic(client, csrf)
     _complete_diagnostic_to_plan_ready(client, csrf, goal_id)
-    preview = client.get(f"/api/v1/goals/{goal_id}/plan")
+    preview = client.get(f"/api/v2/goals/{goal_id}/plan")
     cv = preview.json()["plan"]["course_version_id"]
     other = (
         "cv_mock_c1_llm_v0" if cv != "cv_mock_c1_llm_v0" else "cv_mock_c2_rag_v0"
     )
     mismatch = client.post(
-        f"/api/v1/goals/{goal_id}/plan/confirm",
+        f"/api/v2/goals/{goal_id}/plan/confirm",
         headers={CSRF_HEADER: csrf, "Idempotency-Key": _idem_key()},
         json={"course_version_id": other},
     )
@@ -540,9 +540,9 @@ def test_confirm_missing_course_version_id_400(client: TestClient) -> None:
     csrf = _login(client, "usr_plan_body")
     goal_id = _create_goal_with_tech_topic(client, csrf)
     _complete_diagnostic_to_plan_ready(client, csrf, goal_id)
-    client.get(f"/api/v1/goals/{goal_id}/plan")
+    client.get(f"/api/v2/goals/{goal_id}/plan")
     missing = client.post(
-        f"/api/v1/goals/{goal_id}/plan/confirm",
+        f"/api/v2/goals/{goal_id}/plan/confirm",
         headers={CSRF_HEADER: csrf, "Idempotency-Key": _idem_key()},
         json={},
     )

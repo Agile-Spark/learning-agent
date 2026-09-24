@@ -8,16 +8,21 @@ async function sendTurn(page: Page, text: string) {
   await input.fill(text);
   const posted = page.waitForResponse(
     (response) =>
-      response.url().includes('/turns') &&
+      response.url().includes('/classroom/threads/') &&
+      response.url().endsWith('/runs') &&
       response.request().method() === 'POST' &&
       response.ok()
   );
   await page.getByRole('button', { name: '发送', exact: true }).click();
   await posted;
   await expect(
-    page.getByRole('list', { name: '课堂消息' }).getByText(text, { exact: true }).first()
+    page
+      .getByRole('list', { name: '课堂消息' })
+      .getByText(text, { exact: true })
+      .first()
   ).toBeVisible();
   await expect(input).toHaveValue('');
+  await expect(input).toBeEnabled({ timeout: 120_000 });
 }
 
 async function answerDiagnostic(page: Page) {
@@ -97,7 +102,7 @@ test('product main path', async ({ page }) => {
   await expect(page.getByText('掌握度')).toHaveCount(0);
 
   await page.getByRole('link', { name: '进入课堂' }).click();
-  await expect(page.getByRole('list', { name: '课堂消息' })).toBeVisible();
+  await expect(page.getByText('开始提问或打个招呼吧。')).toBeVisible();
   await sendTurn(page, TURN_A);
   await sendTurn(page, TURN_B);
   await expect(page.getByText('学到哪')).toBeVisible();
@@ -107,8 +112,12 @@ test('product main path', async ({ page }) => {
   await expect(page.getByText('学习进度')).toBeVisible();
   await page.getByRole('link', { name: '进入课堂' }).click();
   const messages = page.getByRole('list', { name: '课堂消息' });
-  await expect(messages.getByText(TURN_A, { exact: true }).first()).toBeVisible();
-  await expect(messages.getByText(TURN_B, { exact: true }).first()).toBeVisible();
+  await expect(
+    messages.getByText(TURN_A, { exact: true }).first()
+  ).toBeVisible();
+  await expect(
+    messages.getByText(TURN_B, { exact: true }).first()
+  ).toBeVisible();
   await expect(page.locator('#classroom-input')).toBeEnabled();
   await expect(page.getByText('无法恢复对话，请重试')).toHaveCount(0);
 

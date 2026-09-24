@@ -8,8 +8,7 @@
 
 | 版本 | 状态 | 入口 |
 | --- | --- | --- |
-| **RELEASE-1.0** | `in_progress`（需求评审已终签；阶段 ① 技术设计；≠ 编码准入） | [RELEASE-1.0](RELEASE-1.0/) · [STATUS](RELEASE-1.0/STATUS.md) |
-| MVP-5.6（归档指针） | 已迁正式目录 RELEASE-1.0 | [README stub](MVP-5.6/README.md) → [RELEASE-1.0](RELEASE-1.0/) |
+| **RELEASE-1.0** | `in_progress`（需求评审已通过；技术设计） | [RELEASE-1.0](RELEASE-1.0/) · [STATUS](RELEASE-1.0/STATUS.md) |
 | **MVP-5.5（指针）** | `shipped`（本地验证收口） | [README stub](MVP-5.5/README.md) → [release](../releases/MVP-5.5/README.md) |
 | **MVP-5.4（指针）** | `shipped`（本地验证补齐） | [README stub](MVP-5.4/README.md) → [release](../releases/MVP-5.4/README.md) |
 | **MVP-5.3（指针）** | `shipped`（本地验证补齐） | [README stub](MVP-5.3/README.md) → [release](../releases/MVP-5.3/README.md) |
@@ -18,4 +17,4 @@
 
 同时进行中的 initiative 建议 ≤ 2。新开下一版由北辰复制 `_template/`。
 
-> **命名说明：** 惯例为 `MVP-x.y`；`RELEASE-1.0` 为用户对本轮正式目录的显式指定（见该 initiative README）。
+> **命名说明：** 惯例为 `MVP-x.y`；`RELEASE-1.0` 为用户对本轮正式目录的显式指定（见该 initiative README）。旧称 MVP-5.6 未建立独立目录。

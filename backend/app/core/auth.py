@@ -11,6 +11,7 @@ from fastapi import Depends, Request, Response
 from starlette.responses import Response as StarletteResponse
 
 from app.core.config import Settings, get_settings
+from app.core.data_rights import get_data_rights_store
 from app.core.errors import AppError
 from app.core.session import (
     SessionRecord,
@@ -18,7 +19,7 @@ from app.core.session import (
     SessionStoreUnavailableError,
     get_session_store,
 )
-from app.core.users import UserRecord, UserRepository, get_user_store
+from app.core.users import USER_STATUS_ACTIVE, UserRecord, UserRepository, get_user_store
 
 CSRF_HEADER = "X-CSRF-Token"
 SameSite = Literal["lax", "strict", "none"]
@@ -140,11 +141,17 @@ def _load_principal(
     if session is None:
         return None
     user = users.get(session.user_id)
+    if user is None:
+        return None
+    if user.status != USER_STATUS_ACTIVE and not get_data_rights_store().is_deletion_in_progress(
+        session.user_id
+    ):
+        return None
     return Principal(
         user_id=session.user_id,
         session_id=session.session_id,
-        display_name=user.display_name if user else None,
-        email=user.email if user else None,
+        display_name=user.display_name,
+        email=user.email,
     )
 
 
