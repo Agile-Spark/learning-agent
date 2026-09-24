@@ -74,6 +74,7 @@ def build_thread_snapshot(
 
     # T05 notices：从已提交 journal 抽取 notice_code（骨架）
     notices: list[dict[str, Any]] = []
+    waiting: dict[str, Any] | None = None
     for event in journal:
         code = event.payload.get("notice_code")
         if code:
@@ -85,6 +86,16 @@ def build_thread_snapshot(
                     "event_type": event.event_type,
                 }
             )
+        if (
+            active is not None
+            and event.run_id == active.run_id
+            and event.event_type == "approval.requested"
+        ):
+            waiting = {
+                "kind": "approval",
+                "approval_id": event.payload.get("approval_id"),
+                "action_id": event.payload.get("action_id"),
+            }
 
     # IMP-18c：与 GET .../messages 同源投影（快照内嵌最近若干条）
     runs_by_id: dict[str, RunRecord] = {}
@@ -113,7 +124,7 @@ def build_thread_snapshot(
         messages=messages,
         notices=notices,
         draft=None,
-        waiting=None,
+        waiting=waiting,
         recent_events=recent,
     )
 

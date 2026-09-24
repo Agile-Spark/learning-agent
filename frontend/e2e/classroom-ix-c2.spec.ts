@@ -11,8 +11,11 @@ type MockState = {
   helpCalls: number;
   turnCalls: number;
   threadCalls: number;
+  sseCalls: number;
+  disconnectFirstSse: boolean;
   oldCalls: number;
   messages: Array<Record<string, unknown>>;
+  approval: { approvalId: string; version: number; status: string } | null;
 };
 
 function json(route: Route, body: unknown, status = 200) {
@@ -116,9 +119,50 @@ async function installMocks(page: Page, state: MockState) {
               cancel_requested: state.runStatus === 'cancel_requested',
             }
           : null,
+        waiting: state.approval
+          ? { kind: 'approval', approval_id: state.approval.approvalId }
+          : null,
         messages: [],
         notices: [],
         recent_events: [],
+      });
+    }
+    if (
+      path.includes('/classroom/runs/') &&
+      path.includes('/approvals/') &&
+      method === 'GET'
+    ) {
+      if (!state.approval) return json(route, { error: { code: 'NOT_FOUND' } }, 404);
+      return json(route, {
+        approval_id: state.approval.approvalId,
+        action_id: 'action_ix_c2',
+        snapshot_hash: 'sha256:fixed-snapshot',
+        parameter_hash: 'sha256:fixed-params',
+        expires_at: new Date(Date.now() + 60_000).toISOString(),
+        status: state.approval.status,
+        version: state.approval.version,
+      });
+    }
+    if (
+      path.includes('/classroom/runs/') &&
+      path.endsWith('/decision') &&
+      method === 'POST'
+    ) {
+      if (!state.approval) return json(route, { error: { code: 'NOT_FOUND' } }, 404);
+      const body = request.postDataJSON() as { decision: string; expected_version: number };
+      if (body.expected_version !== state.approval.version) {
+        return json(route, { error: { code: 'CONFLICT_REJECT' } }, 409);
+      }
+      state.approval.status = body.decision === 'approve' ? 'approved' : 'rejected';
+      state.approval.version += 1;
+      return json(route, {
+        approval_id: state.approval.approvalId,
+        action_id: 'action_ix_c2',
+        snapshot_hash: 'sha256:fixed-snapshot',
+        parameter_hash: 'sha256:fixed-params',
+        expires_at: new Date(Date.now() + 60_000).toISOString(),
+        status: state.approval.status,
+        version: state.approval.version,
       });
     }
     if (path.endsWith(`/threads/${THREAD_ID}/messages`) && method === 'GET') {
@@ -131,10 +175,19 @@ async function installMocks(page: Page, state: MockState) {
       });
     }
     if (path.endsWith(`/threads/${THREAD_ID}/events`) && method === 'GET') {
+      state.sseCalls += 1;
+      if (state.disconnectFirstSse && state.sseCalls === 1) {
+        return route.abort('failed');
+      }
       return route.fulfill({
         status: 200,
         headers: { 'Content-Type': 'text/event-stream' },
-        body: ': heartbeat\n\n',
+        body: `data: ${JSON.stringify({
+          event_id: `evt_sse_${state.sseCalls}`,
+          thread_id: THREAD_ID,
+          type: 'snapshot_hint',
+          seq: state.lastSeq,
+        })}\n\n`,
       });
     }
     if (path.endsWith(`/threads/${THREAD_ID}/runs`) && method === 'POST') {
@@ -157,6 +210,9 @@ async function installMocks(page: Page, state: MockState) {
       state.lastSeq += 1;
       state.activeRunId = `run_${state.lastSeq}`;
       state.runStatus = 'queued';
+      if (state.turnCalls === 1) {
+        await new Promise((resolve) => setTimeout(resolve, 250));
+      }
       return json(
         route,
         {
@@ -200,8 +256,11 @@ function createState(activeRunId: string | null): MockState {
     helpCalls: 0,
     turnCalls: 0,
     threadCalls: 0,
+    sseCalls: 0,
+    disconnectFirstSse: false,
     oldCalls: 0,
     messages: [],
+    approval: null,
   };
 }
 
@@ -243,4 +302,51 @@ test('stop then help accepts one help Run after terminal cancellation', async ({
   await expect(page.locator('#classroom-input')).toBeDisabled();
   expect(state.cancelCalls).toBe(1);
   expect(state.oldCalls).toBe(0);
+});
+
+test('SSE disconnect reconnects without cancelling the active Run', async ({
+  page,
+}) => {
+  const state = createState('run_active');
+  state.disconnectFirstSse = true;
+  await installMocks(page, state);
+  await page.goto(`/zh/goals/${GOAL_ID}/classroom`);
+
+  await expect(page.getByText('实时重连中…')).toBeVisible();
+  await expect.poll(() => state.sseCalls, { timeout: 5_000 }).toBeGreaterThan(1);
+  await expect(page.getByText('实时已连接')).toBeVisible();
+  await expect(page.locator('#classroom-input')).toBeDisabled();
+  expect(state.cancelCalls).toBe(0);
+  expect(state.oldCalls).toBe(0);
+});
+
+test('approval UI is keyboard reachable and submits one CAS decision', async ({
+  page,
+}) => {
+  const state = createState('run_waiting');
+  state.runStatus = 'waiting';
+  state.approval = { approvalId: 'approval_ix_c2', version: 1, status: 'pending' };
+  await installMocks(page, state);
+  await page.goto(`/zh/goals/${GOAL_ID}/classroom`);
+
+  const region = page.getByRole('region', { name: '课堂审批' });
+  await expect(region).toBeVisible();
+  await expect(region.getByText('等待你的决定')).toBeVisible();
+  const approve = region.getByRole('button', { name: '批准执行' });
+  await approve.focus();
+  await expect(approve).toBeFocused();
+  await approve.click();
+  await expect(region.getByText('已批准')).toBeVisible();
+  await expect(page.locator('#classroom-input')).toBeDisabled();
+});
+
+test('double click on send produces one accepted Run', async ({ page }) => {
+  const state = createState(null);
+  await installMocks(page, state);
+  await page.goto(`/zh/goals/${GOAL_ID}/classroom`);
+  const input = page.locator('#classroom-input');
+  await input.fill('只提交一次');
+  await page.getByRole('button', { name: '发送', exact: true }).click({ clickCount: 2, delay: 40 });
+  await expect.poll(() => state.turnCalls).toBe(1);
+  await expect(input).toBeDisabled();
 });

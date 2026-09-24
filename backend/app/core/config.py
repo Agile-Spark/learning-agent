@@ -168,7 +168,14 @@ class Settings(BaseSettings):
     e2b_api_key: str | None = None
     e2b_api_base_url: str = "https://api.e2b.app"
     e2b_template_id: str = "base"
+    sandbox_result_ingest_token: str | None = None
+    sandbox_result_ingest_base_url: str = "http://127.0.0.1:3001"
     sandbox_new_jobs_enabled: bool = False
+    sandbox_hard_limits_verified: bool = False
+    sandbox_cpu_limit_millicores: int | None = Field(default=None, ge=1, le=100_000)
+    sandbox_memory_limit_mb: int | None = Field(default=None, ge=16, le=1_000_000)
+    sandbox_disk_limit_mb: int | None = Field(default=None, ge=16, le=10_000_000)
+    sandbox_process_limit: int | None = Field(default=None, ge=1, le=10_000)
     sandbox_timeout_seconds: int = Field(default=30, ge=5, le=120)
     sandbox_output_max_chars: int = Field(default=2000, ge=256, le=65536)
     # None → True when backend is mock (preserve T6.2 sync 202); False for e2b.

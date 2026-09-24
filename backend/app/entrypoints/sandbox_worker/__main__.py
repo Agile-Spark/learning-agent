@@ -9,6 +9,9 @@ import time
 from app.core.config import get_settings
 from app.core.logging import configure_logging
 from app.entrypoints.secret_matrix import assert_process_secret_matrix
+from app.workers.handlers.classroom_sandbox_dispatch import (
+    drain_classroom_sandbox_dispatch,
+)
 from app.workers.handlers.sandbox_execute import drain_sandbox_jobs, new_worker_id
 
 logger = logging.getLogger(__name__)
@@ -26,6 +29,9 @@ def run(poll_interval_seconds: float | None = None) -> None:
     """Poll job store and process sandbox.execute leases only."""
     settings = get_settings()
     assert_process_secret_matrix(settings)
+    from app.adapters.db.engine import init_engine
+
+    init_engine(settings.database_url)
     interval = (
         poll_interval_seconds
         if poll_interval_seconds is not None
@@ -41,7 +47,8 @@ def run(poll_interval_seconds: float | None = None) -> None:
     )
     while not _shutdown:
         try:
-            n = drain_sandbox_jobs(worker_id=worker_id)
+            n = drain_classroom_sandbox_dispatch(worker_id=worker_id)
+            n += drain_sandbox_jobs(worker_id=worker_id)
             if n == 0:
                 time.sleep(interval)
         except Exception:  # noqa: BLE001

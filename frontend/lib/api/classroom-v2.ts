@@ -19,6 +19,8 @@ import {
   type ClassroomV2AcceptRunRequest,
   type ClassroomV2AcceptRunResponse,
   classroomV2AcceptRunResponseSchema,
+  type ClassroomV2Approval,
+  classroomV2ApprovalSchema,
   type ClassroomV2CancelResponse,
   classroomV2CancelResponseSchema,
   type ClassroomV2CreateThreadRequest,
@@ -156,6 +158,31 @@ export async function cancelClassroomV2Run(
       method: 'POST',
       body: {},
     }
+  );
+}
+
+export async function getClassroomV2Approval(
+  runId: string,
+  approvalId: string,
+  options: ApiFetchOptions = {}
+): Promise<ClassroomV2Approval> {
+  return apiFetch(
+    `${BASE}/runs/${encodeURIComponent(runId)}/approvals/${encodeURIComponent(approvalId)}`,
+    classroomV2ApprovalSchema,
+    options
+  );
+}
+
+export async function decideClassroomV2Approval(
+  runId: string,
+  approvalId: string,
+  body: { decision: 'approve' | 'reject'; expected_version: number },
+  options: ApiFetchOptions = {}
+): Promise<ClassroomV2Approval> {
+  return apiFetch(
+    `${BASE}/runs/${encodeURIComponent(runId)}/approvals/${encodeURIComponent(approvalId)}/decision`,
+    classroomV2ApprovalSchema,
+    { ...options, method: 'POST', body }
   );
 }
 

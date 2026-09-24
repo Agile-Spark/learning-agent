@@ -19,6 +19,7 @@ from app.adapters.db.models import (
     LearningGoal,
     UserAccount,
 )
+from app.adapters.db.transaction import PgModuleTransaction
 
 __all__ = [
     "Base",
@@ -29,6 +30,7 @@ __all__ = [
     "LearningEventRow",
     "LearningGoal",
     "UserAccount",
+    "PgModuleTransaction",
     "alembic_current_revision",
     "check_database",
     "get_engine",

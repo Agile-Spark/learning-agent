@@ -482,6 +482,26 @@ class PracticeService:
             language=snapshot.language,
         )
 
+    def read_fixed_snapshot_content(
+        self,
+        *,
+        owner_user_id: str,
+        practice_id: str,
+        snapshot_id: str,
+        snapshot_hash: str,
+    ) -> str:
+        """Worker-only content read after the exact metadata/hash check."""
+        self.resolve_fixed_snapshot(
+            owner_user_id=owner_user_id,
+            practice_id=practice_id,
+            snapshot_id=snapshot_id,
+            snapshot_hash=snapshot_hash,
+        )
+        snapshot = self._store.get_snapshot(snapshot_id)
+        if snapshot is None:
+            raise AppError(code="NOT_FOUND", message="Resource not found", status_code=404)
+        return snapshot.content
+
     def submit_run(
         self,
         principal: Principal,

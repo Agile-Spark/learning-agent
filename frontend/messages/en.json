@@ -495,6 +495,19 @@
       "recovering": "Recovering",
       "reconnecting": "Reconnecting",
       "degraded": "Degraded"
+    },
+    "approvalRegion": "Classroom approval",
+    "approvalTitle": "Approval required before execution",
+    "approvalBody": "Confirm the fixed code snapshot before submitting one execution.",
+    "approvalHash": "Snapshot checksum: {hash}",
+    "approvalApprove": "Approve execution",
+    "approvalReject": "Reject execution",
+    "approvalStatus": {
+      "pending": "Waiting for your decision",
+      "approved": "Approved",
+      "rejected": "Rejected",
+      "expired": "Expired",
+      "consumed": "Consumed"
     }
   },
   "practices": {

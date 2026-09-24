@@ -30,14 +30,19 @@ class PgDependencyJobStore:
     def begin(self) -> DependencyJobUnitOfWork:
         return _PgUoW(self._session_factory())
 
+    def begin_in_session(self, session: Session) -> DependencyJobUnitOfWork:
+        """Join a caller-owned transaction shared with another module."""
+        return _PgUoW(session, owns_session=False)
+
     def reset(self) -> None:
         """测试辅助：无进程内缓存可清；保留接口与 Memory 对齐。"""
         return None
 
 
 class _PgUoW:
-    def __init__(self, session: Session) -> None:
+    def __init__(self, session: Session, *, owns_session: bool = True) -> None:
         self._session = session
+        self._owns_session = owns_session
         self._closed = False
 
     def get_resource(self, resource_id: str) -> CurriculumResourceRecord | None:
@@ -113,6 +118,9 @@ class _PgUoW:
     def commit(self) -> None:
         if self._closed:
             return
+        if not self._owns_session:
+            self._session.flush()
+            return
         try:
             self._session.commit()
         except Exception:
@@ -125,12 +133,15 @@ class _PgUoW:
     def rollback(self) -> None:
         if self._closed:
             return
+        if not self._owns_session:
+            self._session.rollback()
+            return
         self._session.rollback()
         self._session.close()
         self._closed = True
 
     def __del__(self) -> None:
-        if not self._closed:
+        if self._owns_session and not self._closed:
             try:
                 self.rollback()
             except Exception:

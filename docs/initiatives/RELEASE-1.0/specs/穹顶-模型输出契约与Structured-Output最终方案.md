@@ -147,6 +147,8 @@ DeepSeek 等 OpenAI-compatible Provider 的 `json_schema + strict` 能力必须�
 
 当前本地证据（2026-09-24）：配置默认 `strict_json_schema=false`、`json_object=true`、`streaming_structured=false`；已覆盖编译、拒绝不支持格式和流式能力缺失的自动化测试。尚未对真实 DeepSeek 账号执行能力探针，因此不得打开 strict JSON Schema 或结构化流式配置。
 
+能力探针脚本为 `backend/scripts/probe_model_provider.py`。默认运行只打印探针计划，不访问网络；只有显式传入 `--execute`，并提供 `MODEL_BASE_URL`、`MODEL_NAME` 与 API Key 环境变量后才发送请求。脚本只输出状态码和能力结论，不输出密钥或模型响应原文。探针结果需人工复核后，才能更新 Provider 能力配置。
+
 ## 6. 流式与修复
 
 - 需要业务副作用或状态写入的结构化结果必须完整缓冲、解析、校验后才进入 application。

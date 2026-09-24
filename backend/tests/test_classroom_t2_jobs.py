@@ -12,17 +12,26 @@ from types import SimpleNamespace
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, delete, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from app.adapters.db.base import Base
 from app.adapters.db.models import ClassroomThreadRow
+from app.adapters.db.transaction import PgModuleTransaction
+from app.adapters.sandbox.mock_sandbox import MockSandboxAdapter
 from app.application.practice_service import PracticeService
+from app.core.config import Settings
 from app.core.errors import AppError
 from app.core.practice import CodeSnapshot, PracticeSession, PracticeStore
 from app.main import app
 from app.modules.classroom.adapters.memory import MemoryClassroomV2Store
-from app.modules.classroom.adapters.orm import ClassroomOutboxRow, ClassroomRunJobRow
+from app.modules.classroom.adapters.orm import (
+    AgentRunRow,
+    ClassroomEventJournalRow,
+    ClassroomOutboxRow,
+    ClassroomRunJobRow,
+)
 from app.modules.classroom.adapters.pg_uow import PgClassroomV2Store
 from app.modules.classroom.contracts import (
     AcceptRunCommand,
@@ -30,11 +39,22 @@ from app.modules.classroom.contracts import (
     ApprovalView,
     CreateThreadCommand,
 )
-from app.modules.classroom.ports import ClassroomV2StoreFactory, ThreadRecord
+from app.modules.classroom.ports import (
+    AttemptRecord,
+    ClassroomV2StoreFactory,
+    JournalEventRecord,
+    RunJobRecord,
+    RunRecord,
+    ThreadRecord,
+)
 from app.modules.classroom.ports.teach_graph import TeachGraphResult
 from app.modules.classroom.public import ClassroomV2Facade, reset_classroom_v2_facade
+from app.modules.dependency_job.adapters.orm import CurriculumResourceRow, DependencyJobRow
+from app.modules.dependency_job.adapters.pg_uow import PgDependencyJobStore
+from app.modules.dependency_job.ports import CurriculumResourceRecord, DependencyJobRecord
 from app.modules.identity.public import IdentityService
 from app.modules.practice.public import RESOURCE_POLICY_VERSION
+from app.workers.handlers.classroom_sandbox_dispatch import drain_classroom_sandbox_dispatch
 from tests.helpers.auth import login_as
 
 
@@ -190,6 +210,174 @@ def test_accept_persists_job_and_outbox_in_sqlite() -> None:
     engine.dispose()
 
 
+def test_pg_uow_rolls_back_cross_entity_runtime_write_set() -> None:
+    engine = create_engine("sqlite+pysqlite:///:memory:", poolclass=StaticPool)
+    Base.metadata.create_all(engine)
+    store = PgClassroomV2Store(sessionmaker(bind=engine))
+    facade = ClassroomV2Facade(store)
+    thread = facade.create_thread(
+        owner_user_id="usr_rollback",
+        command=CreateThreadCommand(goal_id="goal_rollback", curriculum_version="cv"),
+        thread_id="cth_rollback",
+    )
+
+    uow = store.begin()
+    run = RunRecord(
+        run_id="run_rollback",
+        thread_id=thread.thread_id,
+        owner_user_id="usr_rollback",
+        intent="user_turn",
+        status="queued",
+        active_attempt=1,
+    )
+    uow.save_run(run)
+    uow.save_attempt(
+        AttemptRecord(
+            attempt_id="att_rollback",
+            run_id=run.run_id,
+            attempt_no=1,
+        )
+    )
+    uow.save_job(RunJobRecord(run_id=run.run_id))
+    event = JournalEventRecord(
+        event_id="evt_rollback",
+        thread_id=thread.thread_id,
+        seq=1,
+        event_type="run.accepted",
+        payload={"run_id": run.run_id},
+        run_id=run.run_id,
+    )
+    uow.append_journal(event)
+    uow.append_journal(event)
+    uow.append_outbox(
+        event_id=event.event_id,
+        run_id=run.run_id,
+        event_type=event.event_type,
+    )
+    with pytest.raises(IntegrityError):
+        uow.commit()
+
+    with sessionmaker(bind=engine)() as session:
+        assert session.get(AgentRunRow, run.run_id) is None
+        assert session.get(ClassroomRunJobRow, run.run_id) is None
+        assert session.get(ClassroomOutboxRow, event.event_id) is None
+        assert session.get(ClassroomEventJournalRow, event.event_id) is None
+        row = session.get(ClassroomThreadRow, thread.thread_id)
+        assert row is not None and row.event_head == 0
+    engine.dispose()
+
+
+def test_shared_pg_transaction_rolls_back_classroom_and_dependency_modules() -> None:
+    engine = create_engine("sqlite+pysqlite:///:memory:", poolclass=StaticPool)
+    Base.metadata.create_all(engine)
+    session_factory = sessionmaker(bind=engine)
+    classroom_store = PgClassroomV2Store(session_factory)
+    dependency_store = PgDependencyJobStore(session_factory)
+    facade = ClassroomV2Facade(classroom_store)
+    thread = facade.create_thread(
+        owner_user_id="usr_cross_module",
+        command=CreateThreadCommand(goal_id="goal_cross_module", curriculum_version="cv"),
+        thread_id="cth_cross_module",
+    )
+
+    transaction = PgModuleTransaction(session_factory)
+    classroom_uow = classroom_store.begin_in_session(transaction.session)
+    dependency_uow = dependency_store.begin_in_session(transaction.session)
+    run = RunRecord(
+        run_id="run_cross_module",
+        thread_id=thread.thread_id,
+        owner_user_id="usr_cross_module",
+        intent="user_turn",
+        status="queued",
+        active_attempt=1,
+    )
+    classroom_uow.save_run(run)
+    classroom_uow.append_journal(
+        JournalEventRecord(
+            event_id="evt_cross_module",
+            thread_id=thread.thread_id,
+            seq=1,
+            event_type="run.accepted",
+            payload={},
+            run_id=run.run_id,
+        )
+    )
+    classroom_uow.append_journal(
+        JournalEventRecord(
+            event_id="evt_cross_module",
+            thread_id=thread.thread_id,
+            seq=2,
+            event_type="run.duplicate",
+            payload={},
+            run_id=run.run_id,
+        )
+    )
+    with transaction.session.no_autoflush:
+        dependency_uow.save_resource(
+            CurriculumResourceRecord(
+                resource_id="resource_cross_module",
+                owner_user_id="usr_cross_module",
+            )
+        )
+        dependency_uow.save_job(
+            DependencyJobRecord(
+                job_id="job_cross_module",
+                task_type="curriculum.plan",
+                idempotency_key="idem_cross_module",
+                owner_user_id="usr_cross_module",
+                resource_id="resource_cross_module",
+                input_snapshot_ref="snapshot_cross_module",
+                expected_resource_version=1,
+                concurrency_policy="reject_if_active",
+                timeout_seconds=120,
+            )
+        )
+    with pytest.raises(IntegrityError):
+        transaction.commit()
+
+    with session_factory() as session:
+        assert session.get(AgentRunRow, run.run_id) is None
+        assert session.get(ClassroomEventJournalRow, "evt_cross_module") is None
+        assert session.get(CurriculumResourceRow, "resource_cross_module") is None
+        assert session.get(DependencyJobRow, "job_cross_module") is None
+    engine.dispose()
+
+
+def test_sandbox_dispatch_outbox_claim_lease_and_ack(
+    classroom_store: ClassroomV2StoreFactory,
+) -> None:
+    facade, run_id = _accepted(classroom_store)
+    thread = facade.get_thread(owner_user_id="usr_t2", thread_id="cth_t2")
+    assert thread is not None
+    uow = classroom_store.begin()
+    event_id = "evt_dispatch_claim"
+    uow.append_journal(
+        JournalEventRecord(
+            event_id=event_id,
+            thread_id=thread.thread_id,
+            seq=thread.event_head + 1,
+            event_type="sandbox.dispatch_requested",
+            payload={"action_id": "act_claim"},
+            run_id=run_id,
+        )
+    )
+    uow.append_outbox(
+        event_id=event_id, run_id=run_id, event_type="sandbox.dispatch_requested"
+    )
+    uow.commit()
+
+    claim = classroom_store.begin()
+    first = claim.claim_sandbox_dispatch(worker_id="sandbox-a")
+    claim.commit()
+    assert first is not None and first.payload["action_id"] == "act_claim"
+    second = classroom_store.begin().claim_sandbox_dispatch(worker_id="sandbox-b")
+    assert second is None
+    ack = classroom_store.begin()
+    ack.ack_sandbox_dispatch(event_id=event_id, worker_id="sandbox-a", delivered=True)
+    ack.commit()
+    assert classroom_store.begin().claim_sandbox_dispatch(worker_id="sandbox-b") is None
+
+
 def _pending_approval(
     store: ClassroomV2StoreFactory,
 ) -> tuple[ClassroomV2Facade, str, ApprovalView]:
@@ -256,6 +444,186 @@ def test_approval_decision_cas_and_replay(
             idempotency_key="other-key", authorization_version="auth-1",
         )
     assert conflict.value.code == "CONFLICT_REJECT"
+
+
+def test_approved_snapshot_consumes_once_and_ingests_bounded_result(
+    classroom_store: ClassroomV2StoreFactory,
+) -> None:
+    facade, run_id, approval = _pending_approval(classroom_store)
+    facade.decide_approval(
+        owner_user_id="usr_t2",
+        run_id=run_id,
+        approval_id=approval.approval_id,
+        command=ApprovalDecisionCommand(decision="approve", expected_version=1),
+        idempotency_key="approve-for-dispatch",
+        authorization_version="auth-1",
+    )
+    settings = Settings(
+        app_env="test",
+        sandbox_new_jobs_enabled=True,
+        sandbox_hard_limits_verified=True,
+        sandbox_cpu_limit_millicores=500,
+        sandbox_memory_limit_mb=512,
+        sandbox_disk_limit_mb=128,
+        sandbox_process_limit=32,
+    )
+    intent = facade.consume_approval_for_dispatch(
+        approval_id=approval.approval_id,
+        authorization_version="auth-1",
+        settings=settings,
+    )
+    replay = facade.consume_approval_for_dispatch(
+        approval_id=approval.approval_id,
+        authorization_version="auth-1",
+        settings=settings,
+    )
+    assert replay == intent
+    assert intent.execution_token.startswith("etok_")
+
+    with pytest.raises(AppError) as bad_token:
+        facade.ingest_sandbox_result(
+            action_id=intent.action_id,
+            execution_token="etok_wrong",
+            result_payload={"status": "succeeded"},
+            idempotency_key="result-1",
+        )
+    assert bad_token.value.code == "TOOL_TOKEN_REJECT"
+
+    receipt = facade.ingest_sandbox_result(
+        action_id=intent.action_id,
+        execution_token=intent.execution_token,
+        result_payload={
+            "status": "succeeded",
+            "stdout": "x" * 5000,
+            "test_results": [{"test_id": "t1", "passed": True}],
+        },
+        idempotency_key="result-1",
+    )
+    assert receipt.status == "succeeded"
+    assert receipt.replayed is False
+    result_replay = facade.ingest_sandbox_result(
+        action_id=intent.action_id,
+        execution_token=intent.execution_token,
+        result_payload={"status": "failed"},
+        idempotency_key="result-1",
+    )
+    assert result_replay.replayed is True
+    assert result_replay.status == "succeeded"
+
+    action = classroom_store.begin().get_action(intent.action_id)
+    assert action is not None
+    assert action.status == "succeeded"
+    assert len(action.result_payload["stdout"]) == 2000
+
+
+def test_approved_snapshot_does_not_consume_when_hard_limits_are_unverified(
+    classroom_store: ClassroomV2StoreFactory,
+) -> None:
+    facade, run_id, approval = _pending_approval(classroom_store)
+    facade.decide_approval(
+        owner_user_id="usr_t2",
+        run_id=run_id,
+        approval_id=approval.approval_id,
+        command=ApprovalDecisionCommand(decision="approve", expected_version=1),
+        idempotency_key="approve-unverified",
+        authorization_version="auth-1",
+    )
+    with pytest.raises(AppError) as error:
+        facade.consume_approval_for_dispatch(
+            approval_id=approval.approval_id,
+            authorization_version="auth-1",
+        )
+    assert error.value.code == "SANDBOX_UNAVAILABLE"
+    assert facade.get_approval(
+        owner_user_id="usr_t2", run_id=run_id, approval_id=approval.approval_id
+    ).status == "approved"
+
+
+def test_sandbox_worker_consumes_classroom_dispatch_outbox(
+    classroom_store: ClassroomV2StoreFactory,
+) -> None:
+    facade, run_id, approval = _pending_approval(classroom_store)
+    facade.decide_approval(
+        owner_user_id="usr_t2",
+        run_id=run_id,
+        approval_id=approval.approval_id,
+        command=ApprovalDecisionCommand(decision="approve", expected_version=1),
+        idempotency_key="approve-worker",
+        authorization_version="auth-1",
+    )
+    settings = Settings(
+        app_env="test",
+        sandbox_new_jobs_enabled=True,
+        sandbox_hard_limits_verified=True,
+        sandbox_cpu_limit_millicores=500,
+        sandbox_memory_limit_mb=512,
+        sandbox_disk_limit_mb=128,
+        sandbox_process_limit=32,
+    )
+    intent = facade.consume_approval_for_dispatch(
+        approval_id=approval.approval_id,
+        authorization_version="auth-1",
+        settings=settings,
+    )
+    processed = drain_classroom_sandbox_dispatch(
+        worker_id="sandbox-worker-test",
+        sandbox=MockSandboxAdapter(),
+        store_factory=classroom_store,
+        snapshot_port=facade._snapshot_port,
+    )
+    assert processed == 1
+    action = classroom_store.begin().get_action(intent.action_id)
+    assert action is not None and action.status == "failed"
+
+
+def test_outbox_failure_releases_lease_for_next_worker_without_spin(
+    classroom_store: ClassroomV2StoreFactory,
+) -> None:
+    facade, run_id, approval = _pending_approval(classroom_store)
+    facade.decide_approval(
+        owner_user_id="usr_t2",
+        run_id=run_id,
+        approval_id=approval.approval_id,
+        command=ApprovalDecisionCommand(decision="approve", expected_version=1),
+        idempotency_key="approve-retry",
+        authorization_version="auth-1",
+    )
+    settings = Settings(
+        app_env="test",
+        sandbox_new_jobs_enabled=True,
+        sandbox_hard_limits_verified=True,
+        sandbox_cpu_limit_millicores=500,
+        sandbox_memory_limit_mb=512,
+        sandbox_disk_limit_mb=128,
+        sandbox_process_limit=32,
+    )
+    facade.consume_approval_for_dispatch(
+        approval_id=approval.approval_id,
+        authorization_version="auth-1",
+        settings=settings,
+    )
+    sink_calls: list[str] = []
+
+    def failing_sink(**kwargs: object) -> None:
+        sink_calls.append(str(kwargs["action_id"]))
+        raise RuntimeError("internal result endpoint unavailable")
+
+    processed = drain_classroom_sandbox_dispatch(
+        max_jobs=16,
+        worker_id="sandbox-worker-a",
+        sandbox=MockSandboxAdapter(),
+        store_factory=classroom_store,
+        snapshot_port=facade._snapshot_port,
+        result_sink=failing_sink,
+    )
+    assert processed == 1
+    assert len(sink_calls) == 1
+
+    takeover = classroom_store.begin()
+    reclaimed = takeover.claim_sandbox_dispatch(worker_id="sandbox-worker-b")
+    takeover.rollback()
+    assert reclaimed is not None
+    assert reclaimed.attempts == 2
 
 
 def test_approval_rejects_changed_binding_and_other_owner(

@@ -303,7 +303,10 @@ bash .cursor/hooks/backend-quality.sh
 | `SANDBOX_BACKEND` | `e2b`（产品默认）/ `mock`（仅测试夹具） | `e2b` |
 | `SANDBOX_PROVIDER` | 同上别名 | 未设置 |
 | `E2B_API_KEY` | E2B Token（空则 e2b 不可用） | 空 |
-| `SANDBOX_NEW_JOBS_ENABLED` | 是否允许新入队 | `true` |
+| `SANDBOX_NEW_JOBS_ENABLED` | 是否允许新入队 | `false`（硬限制验收前保持关闭） |
+| `SANDBOX_HARD_LIMITS_VERIFIED` | 是否已验证 CPU/内存/磁盘/进程硬限制 | `false` |
+| `SANDBOX_RESULT_INGEST_TOKEN` | Sandbox Worker 结果摄取凭证 | 空 |
+| `SANDBOX_RESULT_INGEST_BASE_URL` | Sandbox Worker 内部结果摄取 API 地址 | `http://127.0.0.1:3001` |
 | `SANDBOX_INLINE_WORKER` | API 内同步 drain | mock 默认 true |
 | `SANDBOX_QUOTA_USER_RUNS_PER_DAY` | 每用户日配额 | `50` |
 | `SANDBOX_QUOTA_GLOBAL_RUNS_PER_DAY` | 全局日配额 | `500` |

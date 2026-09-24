@@ -78,6 +78,23 @@ export const classroomV2SnapshotSchema = z.object({
 
 export type ClassroomV2Snapshot = z.infer<typeof classroomV2SnapshotSchema>;
 
+export const classroomV2ApprovalSchema = z.object({
+  approval_id: z.string().min(1),
+  action_id: z.string().min(1),
+  snapshot_hash: z.string().min(1),
+  parameter_hash: z.string().min(1),
+  expires_at: z.string().datetime(),
+  status: z.enum(['pending', 'approved', 'rejected', 'expired', 'consumed']),
+  version: z.number().int().positive(),
+});
+
+export type ClassroomV2Approval = z.infer<typeof classroomV2ApprovalSchema>;
+
+export const classroomV2ApprovalDecisionSchema = z.object({
+  decision: z.enum(['approve', 'reject']),
+  expected_version: z.number().int().positive(),
+});
+
 export const classroomV2JournalPageSchema = z.object({
   thread_id: z.string(),
   last_seq: z.number().int().nonnegative(),

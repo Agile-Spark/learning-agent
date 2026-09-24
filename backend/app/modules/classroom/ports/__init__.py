@@ -72,6 +72,14 @@ class ActionRecord:
     resource_policy_version: str
     status: str = "proposed"
     version: int = 1
+    execution_token: str | None = None
+    execution_audience: str = "sandbox-worker"
+    execution_nonce: str | None = None
+    execution_expires_at: datetime | None = None
+    result_idempotency_key: str | None = None
+    result_status: str | None = None
+    result_payload: dict[str, Any] = field(default_factory=dict)
+    result_received_at: datetime | None = None
 
 
 @dataclass
@@ -104,6 +112,20 @@ class JournalEventRecord:
     payload: dict[str, Any]
     run_id: str | None = None
     schema_version: int = 1
+
+
+@dataclass
+class SandboxDispatchOutboxRecord:
+    """跨进程 Sandbox 派发 outbox 的一次租约。"""
+
+    event_id: str
+    run_id: str
+    event_type: str
+    payload: dict[str, Any]
+    attempts: int = 0
+    lease_owner: str | None = None
+    lease_until: datetime | None = None
+    delivered_at: datetime | None = None
 
 
 class ClassroomV2UnitOfWork(Protocol):
@@ -146,7 +168,17 @@ class ClassroomV2UnitOfWork(Protocol):
 
     def append_outbox(self, *, event_id: str, run_id: str, event_type: str) -> None: ...
 
+    def claim_sandbox_dispatch(
+        self, *, worker_id: str, lease_seconds: int = 60
+    ) -> SandboxDispatchOutboxRecord | None: ...
+
+    def ack_sandbox_dispatch(
+        self, *, event_id: str, worker_id: str, delivered: bool
+    ) -> None: ...
+
     def get_action(self, action_id: str) -> ActionRecord | None: ...
+
+    def lock_action(self, action_id: str) -> ActionRecord | None: ...
 
     def find_action_by_slot(self, *, run_id: str, semantic_slot: str) -> ActionRecord | None: ...
 

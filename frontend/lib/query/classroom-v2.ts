@@ -4,6 +4,8 @@ import {
   acceptClassroomV2Run,
   cancelClassroomV2Run,
   createClassroomV2Thread,
+  decideClassroomV2Approval,
+  getClassroomV2Approval,
   getClassroomV2Snapshot,
   listClassroomV2Messages,
 } from '@/lib/api/classroom-v2';
@@ -90,6 +92,61 @@ export function useClassroomV2CancelRun(threadId: string | null) {
         await queryClient.invalidateQueries({
           queryKey: queryKeys.classroomThread(threadId),
         });
+      }
+    },
+  });
+}
+
+export function useClassroomV2Approval(
+  runId: string | null,
+  approvalId: string | null
+) {
+  return useQuery({
+    queryKey: ['classroom-v2-approval', runId ?? '', approvalId ?? ''],
+    queryFn: ({ signal }) =>
+      getClassroomV2Approval(runId!, approvalId!, { signal }),
+    enabled: Boolean(runId && approvalId),
+    retry: shouldRetryQuery,
+    refetchInterval: 30_000,
+  });
+}
+
+export function useClassroomV2ApprovalDecision(
+  threadId: string | null,
+  runId: string | null,
+  approvalId: string | null
+) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      decision,
+      expectedVersion,
+    }: {
+      decision: 'approve' | 'reject';
+      expectedVersion: number;
+    }) =>
+      decideClassroomV2Approval(
+        runId!,
+        approvalId!,
+        { decision, expected_version: expectedVersion },
+        { signal: AbortSignal.timeout(15_000) }
+      ),
+    onSuccess: (data) => {
+      queryClient.setQueryData(
+        ['classroom-v2-approval', runId ?? '', approvalId ?? ''],
+        data
+      );
+    },
+    onSettled: async () => {
+      if (threadId) {
+        await Promise.all([
+          queryClient.invalidateQueries({
+            queryKey: queryKeys.classroomThread(threadId),
+          }),
+          queryClient.invalidateQueries({
+            queryKey: queryKeys.classroomHistory(threadId),
+          }),
+        ]);
       }
     },
   });

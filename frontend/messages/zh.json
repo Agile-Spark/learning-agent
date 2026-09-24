@@ -495,6 +495,19 @@
       "recovering": "恢复中",
       "reconnecting": "重新连接",
       "degraded": "降级"
+    },
+    "approvalRegion": "课堂审批",
+    "approvalTitle": "需要确认后执行",
+    "approvalBody": "请确认固定代码快照后，系统才会提交一次执行。",
+    "approvalHash": "快照校验和：{hash}",
+    "approvalApprove": "批准执行",
+    "approvalReject": "拒绝执行",
+    "approvalStatus": {
+      "pending": "等待你的决定",
+      "approved": "已批准",
+      "rejected": "已拒绝",
+      "expired": "已过期",
+      "consumed": "已消费"
     }
   },
   "practices": {

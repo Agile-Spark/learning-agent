@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from app.core.config import Settings
 from app.core.errors import AppError
 from app.modules.classroom.adapters import (
     MemoryClassroomV2Store,
@@ -13,8 +14,12 @@ from app.modules.classroom.adapters import (
 from app.modules.classroom.adapters.teach_graph_skeleton import get_default_teach_graph
 from app.modules.classroom.application.accept_run import accept_run, create_thread
 from app.modules.classroom.application.approval import (
+    SandboxDispatchIntent,
+    SandboxResultReceipt,
+    consume_approved_action,
     decide_approval,
     get_approval,
+    ingest_sandbox_result,
     register_fixed_snapshot_approval,
 )
 from app.modules.classroom.application.cancel_run import request_cancel
@@ -159,6 +164,37 @@ class ClassroomV2Facade:
             command=command,
             idempotency_key=idempotency_key,
             authorization_version=authorization_version,
+        )
+
+    def consume_approval_for_dispatch(
+        self,
+        *,
+        approval_id: str,
+        authorization_version: str,
+        settings: Settings | None = None,
+    ) -> SandboxDispatchIntent:
+        return consume_approved_action(
+            self._store_factory.begin(),
+            snapshot_port=self._snapshot_port or get_practice_snapshot_port(),
+            approval_id=approval_id,
+            authorization_version=authorization_version,
+            settings=settings,
+        )
+
+    def ingest_sandbox_result(
+        self,
+        *,
+        action_id: str,
+        execution_token: str,
+        result_payload: dict[str, Any],
+        idempotency_key: str,
+    ) -> SandboxResultReceipt:
+        return ingest_sandbox_result(
+            self._store_factory.begin(),
+            action_id=action_id,
+            execution_token=execution_token,
+            result_payload=result_payload,
+            idempotency_key=idempotency_key,
         )
 
     def register_fixed_snapshot_approval(

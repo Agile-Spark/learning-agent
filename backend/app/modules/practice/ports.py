@@ -24,3 +24,16 @@ class PracticeSnapshotPort(Protocol):
         snapshot_id: str,
         snapshot_hash: str,
     ) -> FixedSnapshot: ...
+
+
+class PracticeSnapshotContentPort(Protocol):
+    """受信任 Worker 使用的固定快照内容读取能力。"""
+
+    def read_fixed_snapshot_content(
+        self,
+        *,
+        owner_user_id: str,
+        practice_id: str,
+        snapshot_id: str,
+        snapshot_hash: str,
+    ) -> str: ...

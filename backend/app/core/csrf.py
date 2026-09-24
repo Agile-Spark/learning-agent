@@ -33,6 +33,8 @@ _CSRF_EXEMPT_SUFFIXES = (
 def _is_exempt(path: str) -> bool:
     if path in {"/metrics", "/openapi.json", "/docs", "/redoc", "/favicon.ico"}:
         return True
+    if path.startswith("/api/v2/internal/classroom/"):
+        return True
     return any(path.endswith(suffix) for suffix in _CSRF_EXEMPT_SUFFIXES)
 
 

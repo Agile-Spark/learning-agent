@@ -14,6 +14,7 @@ from app.modules.classroom.ports import (
     JournalEventRecord,
     RunJobRecord,
     RunRecord,
+    SandboxDispatchOutboxRecord,
     ThreadRecord,
 )
 
@@ -26,7 +27,7 @@ class _MemoryState:
     journal: dict[str, list[JournalEventRecord]] = field(default_factory=dict)
     idempotency: dict[tuple[str, str], str] = field(default_factory=dict)
     jobs: dict[str, RunJobRecord] = field(default_factory=dict)
-    outbox: dict[str, tuple[str, str]] = field(default_factory=dict)
+    outbox: dict[str, SandboxDispatchOutboxRecord] = field(default_factory=dict)
     actions: dict[str, ActionRecord] = field(default_factory=dict)
     approvals: dict[str, ApprovalRecord] = field(default_factory=dict)
 
@@ -55,7 +56,7 @@ class _MemoryUoW:
         self._journal_appends: list[JournalEventRecord] = []
         self._idem: dict[tuple[str, str], str] = {}
         self._jobs: dict[str, RunJobRecord] = {}
-        self._outbox: dict[str, tuple[str, str]] = {}
+        self._outbox: dict[str, SandboxDispatchOutboxRecord] = {}
         self._actions: dict[str, ActionRecord] = {}
         self._approvals: dict[str, ApprovalRecord] = {}
         self._seq_bump: dict[str, int] = {}
@@ -157,13 +158,64 @@ class _MemoryUoW:
         ][:limit]
 
     def append_outbox(self, *, event_id: str, run_id: str, event_type: str) -> None:
-        self._outbox[event_id] = (run_id, event_type)
+        self._outbox[event_id] = SandboxDispatchOutboxRecord(
+            event_id=event_id, run_id=run_id, event_type=event_type, payload={}
+        )
+
+    def claim_sandbox_dispatch(
+        self, *, worker_id: str, lease_seconds: int = 60
+    ) -> SandboxDispatchOutboxRecord | None:
+        from datetime import UTC, datetime, timedelta
+
+        now = datetime.now(UTC)
+        with self._store._lock:
+            for event_id in sorted(self._store._state.outbox):
+                row = self._store._state.outbox[event_id]
+                if row.event_type != "sandbox.dispatch_requested" or row.delivered_at:
+                    continue
+                if row.lease_until is not None and row.lease_until > now:
+                    continue
+                journal = next(
+                    (
+                        event
+                        for events in self._store._state.journal.values()
+                        for event in events
+                        if event.event_id == event_id
+                    ),
+                    None,
+                )
+                if journal is None:
+                    continue
+                row.lease_owner = worker_id
+                row.lease_until = now + timedelta(seconds=lease_seconds)
+                row.attempts += 1
+                claimed = deepcopy(row)
+                claimed.payload = dict(journal.payload)
+                return claimed
+        return None
+
+    def ack_sandbox_dispatch(
+        self, *, event_id: str, worker_id: str, delivered: bool
+    ) -> None:
+        from datetime import UTC, datetime
+
+        with self._store._lock:
+            row = self._store._state.outbox.get(event_id)
+            if row is None or row.lease_owner != worker_id:
+                return
+            row.lease_owner = None
+            row.lease_until = None
+            if delivered:
+                row.delivered_at = datetime.now(UTC)
 
     def get_action(self, action_id: str) -> ActionRecord | None:
         if action_id in self._actions:
             return deepcopy(self._actions[action_id])
         with self._store._lock:
             return deepcopy(self._store._state.actions.get(action_id))
+
+    def lock_action(self, action_id: str) -> ActionRecord | None:
+        return self.get_action(action_id)
 
     def find_action_by_slot(self, *, run_id: str, semantic_slot: str) -> ActionRecord | None:
         with self._store._lock:

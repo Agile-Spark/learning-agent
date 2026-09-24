@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { AuthGateActions } from '@/components/auth/auth-gate-actions';
+import { ApprovalPanel } from '@/components/classroom/approval-panel';
 import { ClassroomComposer } from '@/components/classroom/composer';
 import { MessageList } from '@/components/classroom/message-list';
 import { StopHelpDialog } from '@/components/classroom/stop-help-dialog';
@@ -30,6 +31,8 @@ import {
 } from '@/lib/classroom/v2-map';
 import {
   useClassroomV2AcceptRun,
+  useClassroomV2Approval,
+  useClassroomV2ApprovalDecision,
   useClassroomV2CancelRun,
   useClassroomV2Messages,
   useClassroomV2Snapshot,
@@ -77,6 +80,19 @@ export function ClassroomPage({ goalId }: { goalId: string }) {
   const messagesQuery = useClassroomV2Messages(threadId);
   const acceptRun = useClassroomV2AcceptRun(threadId);
   const cancelRun = useClassroomV2CancelRun(threadId);
+  const approvalId =
+    typeof snapshotQuery.data?.waiting?.approval_id === 'string'
+      ? snapshotQuery.data.waiting.approval_id
+      : null;
+  const approval = useClassroomV2Approval(
+    snapshotQuery.data?.active_run?.run_id ?? null,
+    approvalId
+  );
+  const decideApproval = useClassroomV2ApprovalDecision(
+    threadId,
+    snapshotQuery.data?.active_run?.run_id ?? null,
+    approvalId
+  );
   const planQuery = usePlanQuery(goalId, mayEnter);
   const [session, setSession] = useState(() =>
     createInitialSessionState({ hydration: 'restoring' })
@@ -326,6 +342,19 @@ export function ClassroomPage({ goalId }: { goalId: string }) {
     }
   };
 
+  const onApprovalDecision = async (decision: 'approve' | 'reject') => {
+    if (!approval.data) return;
+    try {
+      await decideApproval.mutateAsync({
+        decision,
+        expectedVersion: approval.data.version,
+      });
+      await refreshAuthority();
+    } catch (error) {
+      showToast(apiErrorMessage(error));
+    }
+  };
+
   const onHelp = () => {
     if (hasActiveSlot(session)) {
       setHelpFlow('guide');
@@ -461,6 +490,13 @@ export function ClassroomPage({ goalId }: { goalId: string }) {
                 {lesson.lesson_script}
               </p>
             </section>
+          ) : null}
+          {approval.data ? (
+            <ApprovalPanel
+              approval={approval.data}
+              busy={decideApproval.isPending}
+              onDecide={(decision) => void onApprovalDecision(decision)}
+            />
           ) : null}
           {restoring ? (
             <p className="la-card-lg" role="status" aria-busy="true">

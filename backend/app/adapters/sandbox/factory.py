@@ -107,6 +107,7 @@ def build_sandbox_adapter(
         template_id=cfg.e2b_template_id,
         timeout_seconds=cfg.sandbox_timeout_seconds,
         output_max_chars=cfg.sandbox_output_max_chars,
+        memory_mb=cfg.sandbox_memory_limit_mb or 512,
         transport=e2b_transport,
     )
 

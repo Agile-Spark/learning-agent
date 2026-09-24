@@ -8,7 +8,7 @@ SQLite／其他方言回退为普通 SELECT（测试骨架；生产须 PG）。
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import func, select
@@ -33,6 +33,7 @@ from app.modules.classroom.ports import (
     JournalEventRecord,
     RunJobRecord,
     RunRecord,
+    SandboxDispatchOutboxRecord,
     ThreadRecord,
 )
 
@@ -52,14 +53,19 @@ class PgClassroomV2Store:
     def begin(self) -> ClassroomV2UnitOfWork:
         return _PgUoW(self._session_factory())
 
+    def begin_in_session(self, session: Session) -> ClassroomV2UnitOfWork:
+        """Join a caller-owned transaction shared with another module."""
+        return _PgUoW(session, owns_session=False)
+
     def reset(self) -> None:
         """测试辅助：无进程内缓存可清；保留接口与 Memory 对齐。"""
         return None
 
 
 class _PgUoW:
-    def __init__(self, session: Session) -> None:
+    def __init__(self, session: Session, *, owns_session: bool = True) -> None:
         self._session = session
+        self._owns_session = owns_session
         self._closed = False
 
     # --- Thread ---
@@ -256,8 +262,64 @@ class _PgUoW:
     def append_outbox(self, *, event_id: str, run_id: str, event_type: str) -> None:
         self._session.add(ClassroomOutboxRow(id=event_id, run_id=run_id, event_type=event_type))
 
+    def claim_sandbox_dispatch(
+        self, *, worker_id: str, lease_seconds: int = 60
+    ) -> SandboxDispatchOutboxRecord | None:
+        now = datetime.now(UTC)
+        stmt = (
+            select(ClassroomOutboxRow)
+            .where(
+                ClassroomOutboxRow.event_type == "sandbox.dispatch_requested",
+                ClassroomOutboxRow.delivered_at.is_(None),
+                (ClassroomOutboxRow.lease_until.is_(None))
+                | (ClassroomOutboxRow.lease_until < now),
+            )
+            .order_by(ClassroomOutboxRow.created_at.asc(), ClassroomOutboxRow.id.asc())
+            .limit(1)
+            .with_for_update(skip_locked=True)
+        )
+        row = self._session.scalars(stmt).first()
+        if row is None:
+            return None
+        journal = self._session.get(ClassroomEventJournalRow, row.id)
+        if journal is None:
+            return None
+        row.lease_owner = worker_id
+        row.lease_until = now + timedelta(seconds=lease_seconds)
+        row.attempts = int(row.attempts or 0) + 1
+        return SandboxDispatchOutboxRecord(
+            event_id=row.id,
+            run_id=row.run_id,
+            event_type=row.event_type,
+            payload=dict(journal.payload or {}),
+            attempts=int(row.attempts),
+            lease_owner=worker_id,
+            lease_until=_as_utc(row.lease_until),
+            delivered_at=_as_utc(row.delivered_at),
+        )
+
+    def ack_sandbox_dispatch(
+        self, *, event_id: str, worker_id: str, delivered: bool
+    ) -> None:
+        row = self._session.get(ClassroomOutboxRow, event_id)
+        if row is None or row.lease_owner != worker_id:
+            return
+        row.lease_owner = None
+        row.lease_until = None
+        if delivered:
+            row.delivered_at = datetime.now(UTC)
+
     def get_action(self, action_id: str) -> ActionRecord | None:
         row = self._session.get(AgentActionRow, action_id)
+        return _action_from_row(row) if row is not None else None
+
+    def lock_action(self, action_id: str) -> ActionRecord | None:
+        row = self._session.scalars(
+            select(AgentActionRow)
+            .where(AgentActionRow.id == action_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        ).first()
         return _action_from_row(row) if row is not None else None
 
     def find_action_by_slot(self, *, run_id: str, semantic_slot: str) -> ActionRecord | None:
@@ -277,8 +339,14 @@ class _PgUoW:
         for name in (
             "run_id", "owner_user_id", "semantic_slot", "practice_id", "snapshot_id",
             "snapshot_hash", "parameter_hash", "resource_policy_version", "status", "version",
+            "execution_token", "execution_audience", "execution_nonce", "execution_expires_at",
+            "result_idempotency_key",
+            "result_status", "result_payload", "result_received_at",
         ):
-            setattr(row, name, getattr(action, name))
+            value = getattr(action, name)
+            if name == "result_payload":
+                value = dict(value or {})
+            setattr(row, name, value)
 
     def get_approval(self, approval_id: str) -> ApprovalRecord | None:
         row = self._session.get(AgentApprovalRow, approval_id)
@@ -378,6 +446,9 @@ class _PgUoW:
     def commit(self) -> None:
         if self._closed:
             return
+        if not self._owns_session:
+            self._session.flush()
+            return
         try:
             self._session.commit()
         except Exception:
@@ -390,12 +461,15 @@ class _PgUoW:
     def rollback(self) -> None:
         if self._closed:
             return
+        if not self._owns_session:
+            self._session.rollback()
+            return
         self._session.rollback()
         self._session.close()
         self._closed = True
 
     def __del__(self) -> None:
-        if not self._closed:
+        if self._owns_session and not self._closed:
             try:
                 self.rollback()
             except Exception:
@@ -472,6 +546,14 @@ def _action_from_row(row: AgentActionRow) -> ActionRecord:
         resource_policy_version=row.resource_policy_version,
         status=row.status,
         version=int(row.version),
+        execution_token=row.execution_token,
+        execution_audience=row.execution_audience or "sandbox-worker",
+        execution_nonce=row.execution_nonce,
+        execution_expires_at=_as_utc(row.execution_expires_at),
+        result_idempotency_key=row.result_idempotency_key,
+        result_status=row.result_status,
+        result_payload=dict(row.result_payload or {}),
+        result_received_at=_as_utc(row.result_received_at),
     )
 
 
