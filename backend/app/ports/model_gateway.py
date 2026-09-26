@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from dataclasses import dataclass, field
-from typing import Any, Protocol
+from typing import Any, Literal, Protocol, runtime_checkable
+from uuid import uuid4
 
 from app.contracts.model_outputs import ContractRef, ValidatedOutput
+
+StreamingMode = Literal["disabled", "provider_stream", "validated_projection"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -45,6 +49,8 @@ class ModelRequest:
     fallback_model_policy_ref: str | None = None
     max_cost_usd_per_request: float | None = None
     output_contract_ref: ContractRef | None = None
+    streaming_mode: StreamingMode = "disabled"
+    request_id: str = field(default_factory=lambda: uuid4().hex)
 
 
 @dataclass
@@ -59,3 +65,8 @@ class ModelResponse:
 
 class ModelGateway(Protocol):
     def complete(self, request: ModelRequest) -> ModelResponse: ...
+
+
+@runtime_checkable
+class StreamingModelGateway(ModelGateway, Protocol):
+    def stream(self, request: ModelRequest) -> Iterator[Any]: ...

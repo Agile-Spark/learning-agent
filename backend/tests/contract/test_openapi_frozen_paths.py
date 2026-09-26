@@ -48,6 +48,22 @@ def test_error_response_schema_frozen_in_openapi(openapi_bundle: dict[str, Any])
         assert True  # shape present at top level
 
 
+def test_openapi_error_code_enum_includes_llm_transport_codes(
+    openapi_bundle: dict[str, Any],
+) -> None:
+    schemas = (openapi_bundle["spec"].get("components") or {}).get("schemas") or {}
+    error_code = schemas.get("ErrorCode")
+    assert isinstance(error_code, dict)
+    values = set(error_code.get("enum") or [])
+    assert {
+        "MODEL_CAPABILITY_UNAVAILABLE",
+        "MODEL_STRUCTURED_OUTPUT_UNSUPPORTED",
+        "MODEL_STREAMING_UNSUPPORTED",
+        "PROVIDER_RESPONSE_INVALID",
+        "UPSTREAM_CONNECTION_ERROR",
+    } <= values
+
+
 
 @pytest.mark.parametrize(
     ("method", "path"),

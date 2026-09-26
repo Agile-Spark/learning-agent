@@ -97,7 +97,11 @@ class Settings(BaseSettings):
     # --- Model / LLM gateway (MVP-5.1 T-AI-1) ---
     # None → local/development → live; APP_ENV=test → fake. Never silent Fake under live.
     model_gateway_mode: str | None = None
-    model_provider: str = "openai_compatible"
+    model_transport: str = "litellm"
+    litellm_local_model_cost_map: bool = True
+    local_direct_model_access: bool = False
+    model_provider: str = "openai"
+    model_output_enforcement: Literal["strict", "json_object"] = "strict"
     model_strict_json_schema: bool = False
     model_json_object: bool = True
     model_tool_call: bool = False
@@ -116,9 +120,10 @@ class Settings(BaseSettings):
     model_timeout_ms_teaching_reply: int | None = Field(default=30_000)
     model_max_output_tokens: int = Field(default=1024, ge=16, le=32_768)
     model_max_retries: int = Field(default=1, ge=0, le=5)
-    model_fallback_name: str | None = None
     model_daily_user_budget_usd: float | None = None
     model_max_cost_usd_per_request: float | None = None
+    model_prompt_cost_usd_per_1k: float | None = Field(default=None, ge=0)
+    model_completion_cost_usd_per_1k: float | None = Field(default=None, ge=0)
     model_log_prompt_preview: bool = False
 
     # --- Classroom admit gates (M7 / AC-M7-01; 云舟阶段②冻结 §6) ---
@@ -227,7 +232,22 @@ class Settings(BaseSettings):
     def _normalize_model_provider(cls, value: object) -> object:
         if isinstance(value, str):
             stripped = value.strip().lower()
-            return stripped or "openai_compatible"
+            return stripped or "openai"
+        return value
+
+    @field_validator("model_transport", mode="before")
+    @classmethod
+    def _normalize_model_transport(cls, value: object) -> object:
+        if isinstance(value, str):
+            stripped = value.strip().lower()
+            return stripped or "litellm"
+        return value
+
+    @field_validator("model_output_enforcement", mode="before")
+    @classmethod
+    def _normalize_model_output_enforcement(cls, value: object) -> object:
+        if isinstance(value, str):
+            return value.strip().lower() or "strict"
         return value
 
     @field_validator("la_drill_redis_fault", mode="before")

@@ -6,7 +6,7 @@ import logging
 import signal
 import time
 
-from app.core.config import get_settings
+from app.core.config import Settings, get_settings
 from app.core.logging import configure_logging
 from app.entrypoints.agent_worker.classroom_drain import drain_classroom_v2_runs
 from app.entrypoints.agent_worker.dependency_drain import drain_dependency_jobs
@@ -36,11 +36,42 @@ def _bootstrap_persistence(database_url: str | None) -> None:
     init_engine(database_url)
 
 
+def _assert_litellm_ready(settings: Settings) -> None:
+    """Refuse worker startup when the LiteLLM prerequisites are incomplete."""
+
+    from app.adapters.db.llm_ledger import SqlAlchemyCapabilitySnapshotStore
+    from app.adapters.llm.litellm_transport import LiteLLMTransport
+    from app.application.litellm_readiness import evaluate_litellm_readiness
+    from app.ports.model_capabilities import endpoint_fingerprint
+
+    if settings.effective_model_gateway_mode != "live":
+        return
+
+    model = settings.model_name_for_role("profile_chat")
+    key = (
+        settings.model_provider,
+        model,
+        endpoint_fingerprint(settings.model_base_url or ""),
+        "litellm",
+        LiteLLMTransport.litellm_version,
+    )
+    try:
+        snapshot = SqlAlchemyCapabilitySnapshotStore().get(key)
+    except Exception as exc:  # noqa: BLE001
+        raise RuntimeError("LiteLLM capability store is unavailable") from exc
+    checks = evaluate_litellm_readiness(settings, snapshot)
+    failed = [check for check in checks if check.status == "failed"]
+    if failed:
+        reasons = "; ".join(f"{check.name}: {check.reason}" for check in failed)
+        raise RuntimeError(f"LiteLLM readiness failed: {reasons}")
+
+
 def run(poll_interval_seconds: float | None = None) -> None:
     """Drain model-bearing jobs (plan_generate + Classroom v2 + dependency_model)."""
     settings = get_settings()
     assert_process_secret_matrix(settings)
     _bootstrap_persistence(settings.database_url)
+    _assert_litellm_ready(settings)
     from app.core.drill_fault import get_effective_drill_fault_mode, log_armed_if_active
 
     _ = get_effective_drill_fault_mode(settings)
@@ -61,18 +92,23 @@ def run(poll_interval_seconds: float | None = None) -> None:
         settings.service_name,
         settings.effective_model_gateway_mode,
     )
-    while not _shutdown:
-        try:
-            from app.workers.handlers.plan_generate import drain_plan_jobs
+    try:
+        while not _shutdown:
+            try:
+                from app.workers.handlers.plan_generate import drain_plan_jobs
 
-            n = drain_plan_jobs(worker_id=worker_id)
-            n += drain_classroom_v2_runs(worker_id=worker_id, teach_graph=teach_graph)
-            n += drain_dependency_jobs(worker_id=worker_id)
-            if n == 0:
+                n = drain_plan_jobs(worker_id=worker_id)
+                n += drain_classroom_v2_runs(worker_id=worker_id, teach_graph=teach_graph)
+                n += drain_dependency_jobs(worker_id=worker_id)
+                if n == 0:
+                    time.sleep(interval)
+            except Exception:  # noqa: BLE001
+                logger.exception("agent_worker_loop_error")
                 time.sleep(interval)
-        except Exception:  # noqa: BLE001
-            logger.exception("agent_worker_loop_error")
-            time.sleep(interval)
+    finally:
+        from app.adapters.llm.factory import close_model_gateway
+
+        close_model_gateway()
     logger.info("agent_worker stopped worker_id=%s", worker_id)
 
 

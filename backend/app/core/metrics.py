@@ -7,6 +7,8 @@ from __future__ import annotations
 
 from prometheus_client import CONTENT_TYPE_LATEST, Counter, Histogram, generate_latest
 
+from app.ports.model_transport import AttemptMeta
+
 HTTP_REQUESTS_TOTAL = Counter(
     "http_requests_total",
     "Total HTTP requests",
@@ -50,6 +52,37 @@ ADMIT_REJECTED_TOTAL = Counter(
     labelnames=("admit_gate",),
 )
 
+LLM_ATTEMPTS_TOTAL = Counter(
+    "llm_attempts_total",
+    "Provider model attempts by terminal dispatch state",
+    labelnames=("role", "transport", "model", "dispatch_state", "terminal_status"),
+)
+
+LLM_TOKENS_TOTAL = Counter(
+    "llm_tokens_total",
+    "Provider model tokens reported by usage type",
+    labelnames=("role", "transport", "model", "token_type"),
+)
+
+LLM_COST_USD_TOTAL = Counter(
+    "llm_cost_usd_total",
+    "Provider model cost reservations and settlements in USD",
+    labelnames=("role", "transport", "model", "cost_type"),
+)
+
+LLM_REQUEST_DURATION_SECONDS = Histogram(
+    "llm_request_duration_seconds",
+    "Provider model request duration by terminal attempt",
+    labelnames=("role", "transport", "model"),
+    buckets=(0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0, 10.0, 30.0, 60.0),
+)
+
+LLM_ERRORS_TOTAL = Counter(
+    "llm_errors_total",
+    "Provider model attempts ending in a non-success terminal state",
+    labelnames=("role", "transport", "model", "error_type"),
+)
+
 METRICS_CONTENT_TYPE = CONTENT_TYPE_LATEST
 
 
@@ -73,6 +106,54 @@ def observe_drill_fault(*, scene: str, drill_id: str, reason: str) -> None:
 def observe_admit_rejected(*, admit_gate: str) -> None:
     """Increment scrapable ``admit_gate=v2_thread|execution_commands`` counter."""
     ADMIT_REJECTED_TOTAL.labels(admit_gate=admit_gate).inc()
+
+
+def observe_model_attempt(
+    *,
+    role: str,
+    attempt: AttemptMeta,
+    latency_seconds: float | None = None,
+) -> None:
+    """Record safe, low-cardinality model attempt and usage metrics."""
+
+    labels = {
+        "role": role,
+        "transport": attempt.transport,
+        "model": attempt.model,
+        "dispatch_state": attempt.dispatch_state,
+        "terminal_status": attempt.terminal_status,
+    }
+    LLM_ATTEMPTS_TOTAL.labels(**labels).inc()
+    request_labels = {
+        "role": role,
+        "transport": attempt.transport,
+        "model": attempt.model,
+    }
+    if latency_seconds is not None:
+        LLM_REQUEST_DURATION_SECONDS.labels(**request_labels).observe(latency_seconds)
+    if attempt.terminal_status != "completed":
+        LLM_ERRORS_TOTAL.labels(
+            error_type=attempt.terminal_status,
+            **request_labels,
+        ).inc()
+    if attempt.usage is not None:
+        LLM_TOKENS_TOTAL.labels(token_type="prompt", **request_labels).inc(
+            attempt.usage.prompt_tokens
+        )
+        LLM_TOKENS_TOTAL.labels(token_type="completion", **request_labels).inc(
+            attempt.usage.completion_tokens
+        )
+        LLM_TOKENS_TOTAL.labels(token_type="total", **request_labels).inc(
+            attempt.usage.total_tokens
+        )
+    if attempt.cost_reserved is not None:
+        LLM_COST_USD_TOTAL.labels(cost_type="reserved", **request_labels).inc(
+            float(attempt.cost_reserved)
+        )
+    if attempt.cost_actual is not None:
+        LLM_COST_USD_TOTAL.labels(cost_type="actual", **request_labels).inc(
+            float(attempt.cost_actual)
+        )
 
 
 def observe_request(

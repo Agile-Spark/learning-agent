@@ -175,6 +175,18 @@ def test_runtime_strict_schema_compilation_and_validation() -> None:
     assert validated.model_dump()["nodes"][0]["order"] == 1
 
 
+def test_registry_exposes_explicit_json_object_variant() -> None:
+    registry = build_default_registry()
+    definition = registry.resolve("DiagnosticFollowup", "1.json_object")
+
+    assert definition.enforcement == "json_object"
+    assert definition.compile_response_format(ProviderCapabilities(json_object=True)) == {
+        "type": "json_object"
+    }
+    with pytest.raises(ModelStructuredOutputUnsupported):
+        definition.compile_response_format(ProviderCapabilities(strict_json_schema=True))
+
+
 def test_syllabus_generate_runtime_uses_discriminator_schema() -> None:
     definition = build_default_registry().resolve("SyllabusGenerate", "1")
     assert definition.schema()["discriminator"]["propertyName"] == "result_type"

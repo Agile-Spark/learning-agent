@@ -279,12 +279,12 @@ bash .cursor/hooks/backend-quality.sh
 | `REDIS_URL` | Redis 会话（本地主路径必填） | Compose → `127.0.0.1:6379` |
 | `PERSISTENCE_STRICT` | 禁止静默 Memory / ready 假绿 | 本地 `true`；CI `false` |
 | `MODEL_GATEWAY_MODE` | `live` \| `fake` \| `recorded` | 本地 `live`；CI `fake` |
-| `MODEL_PROVIDER` | LLM Provider | `openai_compatible` |
+| `MODEL_PROVIDER` | LiteLLM Provider | `openai` |
 | `MODEL_BASE_URL` / `MODEL_API_KEY` / `MODEL_NAME` | live 必填（本地填，勿提交） | 空 → 业务懒失败 `503 MODEL_CONFIG_MISSING` |
 
 ### 真 LLM 狗粮（本地）
 
-- **无 key**：`MODEL_GATEWAY_MODE=live` 且缺 `MODEL_*` → 画像/课堂调用返回 **503 `MODEL_CONFIG_MISSING`**（禁止静默 Fake）。自动化：`uv run pytest tests/test_model_gateway_t_ai1.py -q`。
+- **无 key**：`MODEL_GATEWAY_MODE=live` 且缺 `MODEL_*` → 画像/课堂调用返回 **503 `MODEL_CONFIG_MISSING`**（禁止静默 Fake）。
 - **有 key**：配齐 `.env` 中 `MODEL_BASE_URL` / `MODEL_API_KEY` / `MODEL_NAME` 后按 [玄武-MVP-5.1-W3-真LLM狗粮步骤](../docs/initiatives/MVP-5.1/specs/玄武-MVP-5.1-W3-真LLM狗粮步骤.md) 跑 DF-01..05。
 - CI / 单测强制 Fake：`MODEL_GATEWAY_MODE=fake`（`tests/conftest.py` 已设）。
 

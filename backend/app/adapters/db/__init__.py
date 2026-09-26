@@ -10,6 +10,11 @@ from app.adapters.db.engine import (
     reset_engine_for_tests,
     session_scope,
 )
+from app.adapters.db.llm_ledger import (
+    SqlAlchemyAttemptLedger,
+    SqlAlchemyBudgetLedger,
+    SqlAlchemyCapabilitySnapshotStore,
+)
 from app.adapters.db.models import (
     ClassroomCheckpoint,
     ClassroomThreadRow,
@@ -31,6 +36,9 @@ __all__ = [
     "LearningGoal",
     "UserAccount",
     "PgModuleTransaction",
+    "SqlAlchemyAttemptLedger",
+    "SqlAlchemyBudgetLedger",
+    "SqlAlchemyCapabilitySnapshotStore",
     "alembic_current_revision",
     "check_database",
     "get_engine",

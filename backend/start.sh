@@ -179,6 +179,7 @@ if [[ "$LOCAL_DIRECT_MODEL_ACCESS" == "1" ]]; then
   start_service "api" env \
     SERVICE_NAME=api \
     OTEL_SERVICE_NAME=learningagent-api \
+    LOCAL_DIRECT_MODEL_ACCESS=1 \
     LA_SKIP_SECRET_MATRIX=1 \
     E2B_API_KEY= \
     "${api_cmd[@]}"

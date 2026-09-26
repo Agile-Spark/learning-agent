@@ -18,15 +18,27 @@ os.environ["PERSISTENCE_STRICT"] = "false"
 # not isolated execution. Mock here is a fixture only, not the dogfood default.
 os.environ["SANDBOX_BACKEND"] = "mock"
 # Avoid coupling unit tests to a developer’s local Compose URLs.
-os.environ.pop("REDIS_URL", None)
-os.environ.pop("DATABASE_URL", None)
+os.environ["REDIS_URL"] = ""
+os.environ["DATABASE_URL"] = ""
+# Pin model routing defaults for tests even when pydantic-settings has already
+# cached a dotenv source before this conftest is imported.
+os.environ["MODEL_TRANSPORT"] = "litellm"
 # L1 matrix: even if host .env leaked keys into the process, Settings under
 # APP_ENV=test skips file load; also clear vendor keys so APP_ENV=local
 # sub-tests that rebuild Settings do not trip create_app gates.
-os.environ.pop("MODEL_API_KEY", None)
-os.environ.pop("E2B_API_KEY", None)
+os.environ["MODEL_API_KEY"] = ""
+os.environ["E2B_API_KEY"] = ""
+os.environ["LANGCHAIN_TRACING_V2"] = "false"
+os.environ["LANGSMITH_TRACING"] = "false"
+os.environ["LANGCHAIN_API_KEY"] = ""
+os.environ["LANGSMITH_API_KEY"] = ""
+os.environ["LANGCHAIN_ENDPOINT"] = ""
 # Allow fixture create_app(APP_ENV=development) without tripping L1 on host .env.
 os.environ["LA_SKIP_SECRET_MATRIX"] = "1"
+
+from app.core.config import Settings
+
+Settings.model_config["env_file"] = None
 
 
 @pytest.fixture(autouse=True)

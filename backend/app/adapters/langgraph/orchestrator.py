@@ -82,6 +82,7 @@ class ClassroomGraphOrchestrator:
                 fallback_model_policy_ref=None,
                 max_cost_usd_per_request=None,
                 output_contract_ref=ContractRef(id="TeachingReply", version="1"),
+                streaming_mode="validated_projection",
             )
         )
         # Reply must not rewrite committed intensity / dial / proposed_transition.

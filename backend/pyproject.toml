@@ -25,6 +25,7 @@ dependencies = [
     "langgraph>=0.2,<1",
     # P4-D1：与 langgraph 0.6.x 联合钉扎；禁止无上界漂移
     "langgraph-checkpoint-postgres>=3.0.5,<4",
+    "litellm==1.102.1",
 ]
 
 [dependency-groups]

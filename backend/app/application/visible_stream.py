@@ -12,7 +12,12 @@ from typing import Any
 
 from app.application.generation_gate import emit_delta, raise_if_cancelled
 from app.core.errors import AppError
-from app.ports.model_gateway import ModelRequest, ModelResponse
+from app.ports.model_gateway import (
+    ModelGateway,
+    ModelRequest,
+    ModelResponse,
+    StreamingModelGateway,
+)
 
 USER_VISIBLE_ROLES = frozenset(
     {
@@ -176,23 +181,54 @@ def _unescape(ch: str) -> str:
     return {"n": "\n", "t": "\t", "r": "\r", '"': '"', "\\": "\\"}.get(ch, ch)
 
 
-def consume_model(gateway: Any, request: ModelRequest) -> ModelResponse:
-    """Read a gateway stream (or complete + projected deltas) and return the final object."""
-    final: ModelResponse | None = None
-    stream = getattr(gateway, "stream", None)
-    iterator: Iterator[StreamDelta | ModelResponse]
-    if callable(stream):
-        iterator = stream(request)
-    else:
-        response = gateway.complete(request)
-        iterator = project_stream(request.role, response)
-    for item in iterator:
+def consume_model(gateway: ModelGateway, request: ModelRequest) -> ModelResponse:
+    """Route one model call through an explicit streaming mode."""
+    if request.streaming_mode == "disabled":
         raise_if_cancelled()
-        if isinstance(item, StreamDelta):
-            emit_delta(item.field, item.text)
-            continue
-        final = item
-        break
+        response = gateway.complete(request)
+        raise_if_cancelled()
+        return response
+
+    if request.streaming_mode == "validated_projection":
+        response = gateway.complete(request)
+        iterator: Iterator[StreamDelta | ModelResponse] = project_stream(request.role, response)
+    elif request.streaming_mode == "provider_stream":
+        if not isinstance(gateway, StreamingModelGateway):
+            raise AppError(
+                code="MODEL_STREAMING_UNSUPPORTED",
+                message="Model gateway does not support provider streaming",
+                status_code=502,
+                details={"role": request.role, "streaming_mode": request.streaming_mode},
+            )
+        iterator = gateway.stream(request)
+    else:
+        raise AppError(
+            code="MODEL_STREAMING_MODE_INVALID",
+            message="Unsupported model streaming mode",
+            status_code=500,
+            details={"role": request.role},
+        )
+
+    final: ModelResponse | None = None
+    try:
+        for item in iterator:
+            raise_if_cancelled()
+            if isinstance(item, StreamDelta):
+                emit_delta(item.field, item.text)
+                continue
+            if isinstance(item, ModelResponse):
+                final = item
+                break
+            raise AppError(
+                code="UPSTREAM_MODEL_ERROR",
+                message="Model stream produced an invalid terminal result",
+                status_code=502,
+                details={"role": request.role},
+            )
+    finally:
+        close = getattr(iterator, "close", None)
+        if callable(close):
+            close()
     if final is None:
         raise AppError(
             code="UPSTREAM_MODEL_ERROR",

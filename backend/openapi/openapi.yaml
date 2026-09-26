@@ -5496,6 +5496,114 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+  /api/v2/internal/classroom/actions/{action_id}/result:
+    post:
+      tags:
+      - classroom-internal
+      summary: Ingest one bounded sandbox result
+      operationId: ingest_result_api_v2_internal_classroom_actions__action_id__result_post
+      parameters:
+      - name: action_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Action Id
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          title: Idempotency-Key
+      - name: X-Sandbox-Worker-Token
+        in: header
+        required: true
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: X-Sandbox-Worker-Token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SandboxResultRequest'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SandboxResultResponse'
+        '401':
+          description: Sandbox worker authentication failed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden (`FORBIDDEN`) or CSRF validation failed (`CSRF_FAILED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Not found or not visible to subject (`NOT_FOUND`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Action state or idempotency conflict.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: State transition denied (`STATE_TRANSITION_DENIED`) or learner
+            role missing (`ROLE_REQUIRED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Rate limited (`RATE_LIMITED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '502':
+          description: Upstream model failure (`UPSTREAM_MODEL_ERROR`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: Model gateway not configured (`MODEL_CONFIG_MISSING`) or dependency
+            unavailable (`REDIS_UNAVAILABLE` / `SANDBOX_UNAVAILABLE`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '504':
+          description: Upstream timeout (`UPSTREAM_TIMEOUT`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '501':
+          description: Contract stub not implemented (`NOT_IMPLEMENTED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '400':
+          description: Validation failed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /api/v2/dependency-jobs/resources:
     post:
       tags:
@@ -8945,6 +9053,50 @@ components:
       - attempt_no
       - cancel_requested
       title: RunResponse
+    SandboxResultRequest:
+      properties:
+        execution_token:
+          type: string
+          maxLength: 512
+          minLength: 1
+          title: Execution Token
+        result:
+          additionalProperties: true
+          type: object
+          title: Result
+      type: object
+      required:
+      - execution_token
+      title: SandboxResultRequest
+    SandboxResultResponse:
+      properties:
+        action_id:
+          type: string
+          title: Action Id
+        run_id:
+          type: string
+          title: Run Id
+        status:
+          type: string
+          title: Status
+        received_at:
+          type: string
+          title: Received At
+        late:
+          type: boolean
+          title: Late
+        replayed:
+          type: boolean
+          title: Replayed
+      type: object
+      required:
+      - action_id
+      - run_id
+      - status
+      - received_at
+      - late
+      - replayed
+      title: SandboxResultResponse
     SentResponse:
       properties:
         sent:
@@ -9182,9 +9334,27 @@ components:
       - MAIL_UNAVAILABLE
       - REDIS_UNAVAILABLE
       - MODEL_CONFIG_MISSING
+      - MODEL_GRAY_DISABLED
+      - MODEL_BUDGET_CONFIG_MISSING
       - MODEL_BUDGET_EXCEEDED
+      - MODEL_CAPABILITY_UNAVAILABLE
+      - MODEL_STRUCTURED_OUTPUT_UNSUPPORTED
+      - MODEL_OUTPUT_INVALID
+      - MODEL_OUTPUT_TRUNCATED
+      - MODEL_CONTRACT_MISMATCH
+      - MODEL_CONTRACT_UNKNOWN
+      - MODEL_REPAIR_EXHAUSTED
+      - MODEL_STREAMING_MODE_INVALID
+      - MODEL_STREAMING_UNSUPPORTED
+      - MODEL_STREAM_CANCELLED
       - UPSTREAM_MODEL_ERROR
+      - UPSTREAM_BAD_REQUEST
+      - UPSTREAM_AUTH_ERROR
+      - UPSTREAM_RATE_LIMITED
+      - UPSTREAM_CONNECTION_ERROR
       - SANDBOX_UNAVAILABLE
+      - PROVIDER_NOT_SENT
+      - PROVIDER_RESPONSE_INVALID
       - ADMIT_REJECTED
       - PLAN_INCOMPLETE
       - PLAN_NOT_CONFIRMABLE

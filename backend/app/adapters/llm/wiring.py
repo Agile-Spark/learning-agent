@@ -65,6 +65,7 @@ def build_profile_chat_request(
         fallback_model_policy_ref=None,
         max_cost_usd_per_request=cfg.model_max_cost_usd_per_request,
         output_contract_ref=ContractRef(id="ProfileChatReply", version="1"),
+        streaming_mode="validated_projection",
     )
 
 

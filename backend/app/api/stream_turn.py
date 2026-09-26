@@ -74,20 +74,31 @@ def iter_generation_sse(
     worker = threading.Thread(target=copied.run, args=(run,), daemon=True)
     worker.start()
     finished = False
+    partial_output_seen = False
     try:
         while True:
             kind, payload = events.get()
             if kind == "delta":
+                partial_output_seen = True
                 yield format_sse("delta", payload)
             elif kind == "ok":
                 finished = True
                 yield format_sse("done", {"snapshot": snapshot(payload)})
             elif kind == "error":
                 finished = True
-                yield format_sse("error", payload)
+                yield format_sse(
+                    "error",
+                    {
+                        **payload,
+                        "partial_output_discarded": partial_output_seen,
+                    },
+                )
             elif kind == "cancelled":
                 finished = True
-                return
+                yield format_sse(
+                    "cancelled",
+                    {"partial_output_discarded": partial_output_seen},
+                )
             elif kind == "end":
                 return
     finally:

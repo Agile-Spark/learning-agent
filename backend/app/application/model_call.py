@@ -5,17 +5,36 @@ from __future__ import annotations
 import time
 from collections.abc import Callable
 from typing import Any
+from uuid import uuid4
 
 from app.adapters.llm.factory import get_model_gateway
 from app.adapters.llm.prompt_registry import policy_ref_for, prompt_ref_for
+from app.application.fallback_policy import (
+    FallbackAction,
+    default_fallback_resolver,
+)
 from app.application.generation_gate import GenerationCancelled
 from app.contracts.model_outputs import ContractRef
 from app.core.config import Settings, get_settings
 from app.core.errors import AppError
 from app.core.logging import get_logger
 from app.ports.model_gateway import ModelGateway, ModelRequest
+from app.ports.model_transport import DispatchState
+
+_PROJECTED_STREAM_ROLES = frozenset(
+    {
+        "profile_chat",
+        "profile_summary",
+        "diagnostic_followup",
+        "syllabus_generate",
+        "syllabus_optimize",
+        "teaching_reply",
+    }
+)
+
 
 logger = get_logger("learningagent.model_call")
+
 
 def call_json_role(
     *,
@@ -33,6 +52,7 @@ def call_json_role(
     model = gateway or get_model_gateway()
     mode = cfg.effective_model_gateway_mode
     policy = policy_ref_for(role, mode if mode in {"live", "fake", "recorded"} else "live")
+    request_id = uuid4().hex
     started = time.perf_counter()
     try:
         try:
@@ -44,12 +64,21 @@ def call_json_role(
                 timeout_ms=timeout_ms,
                 max_output_tokens=max_output_tokens,
                 contract_ref=contract_ref,
+                request_id=request_id,
             )
         except AppError as exc:
             if contract_ref is None or exc.code not in {
                 "MODEL_OUTPUT_INVALID",
                 "MODEL_CONTRACT_MISMATCH",
             }:
+                raise
+            repair_decision = default_fallback_resolver.resolve_ref(
+                "structured_output_recovery_v1",
+                error_code=exc.code,
+                dispatch_state=DispatchState.COMPLETED,
+                attempt_count=1,
+            )
+            if repair_decision.action is not FallbackAction.REPAIR:
                 raise
             repair_ctx = _repair_context(context, exc.code)
             try:
@@ -62,6 +91,8 @@ def call_json_role(
                     max_output_tokens=max_output_tokens,
                     repair_reason=exc.code,
                     contract_ref=contract_ref,
+                    fallback_model_policy_ref="structured_output_recovery_v1",
+                    request_id=request_id,
                 )
             except AppError as again:
                 raise AppError(
@@ -99,6 +130,8 @@ def _complete(
     max_output_tokens: int,
     repair_reason: str | None = None,
     contract_ref: ContractRef | None = None,
+    fallback_model_policy_ref: str | None = None,
+    request_id: str,
 ) -> dict[str, Any]:
     from app.application.visible_stream import consume_model
 
@@ -118,8 +151,12 @@ def _complete(
             timeout_ms=timeout_ms,
             max_output_tokens=max_output_tokens,
             max_retries=0,
-            fallback_model_policy_ref=None,
+            fallback_model_policy_ref=fallback_model_policy_ref,
             output_contract_ref=contract_ref,
+            streaming_mode=(
+                "validated_projection" if role in _PROJECTED_STREAM_ROLES else "disabled"
+            ),
+            request_id=request_id,
         ),
     )
     structured = response.structured
