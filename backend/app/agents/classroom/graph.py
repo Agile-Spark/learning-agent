@@ -198,6 +198,8 @@ class ClassroomTeachGraph:
             initial["owner_user_id"] = owner.strip()
         if "fake_candidate_parts" in fixed_input:
             initial["fake_candidate_parts"] = list(fixed_input["fake_candidate_parts"])
+        if "model_candidate_parts" in fixed_input:
+            initial["model_candidate_parts"] = list(fixed_input["model_candidate_parts"])
         if "fake_plan" in fixed_input:
             initial["fake_plan"] = cast(PlanProposal, dict(fixed_input["fake_plan"]))
         if "fake_observation" in fixed_input:

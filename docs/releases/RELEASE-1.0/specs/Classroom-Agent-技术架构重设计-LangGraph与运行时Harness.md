@@ -4,7 +4,7 @@
 | --- | --- |
 | 文档性质 | 全新技术方案；initiative 讨论稿，不是已批准的实施基线 |
 | 日期 / 版本 | 2026-09-22 / 0.1 |
-| 保存位置 | `docs/initiatives/RELEASE-1.0/specs/`（正式目录名由用户指定；相对惯例 `MVP-x.y` 的例外） |
+| 保存位置 | `docs/releases/RELEASE-1.0/specs/`（正式目录名由用户指定；相对惯例 `MVP-x.y` 的例外） |
 | 设计输入 | 用户要求：旧信息仅作参考；重新设计承载当前业务的专业 Classroom Agent，考虑前端、FastAPI 网关、统一鉴权、LangGraph 编排与 harness |
 | 术语说明 | 用户提到的 `langgraphql` 在本文按 **LangGraph** 理解，不引入 GraphQL |
 | 与旧方案关系 | 独立方案，不以旧方案的 useChat、双通道、decide/reply、checkpoint 或阶段划分为前提；不覆盖旧文档 |

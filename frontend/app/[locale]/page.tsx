@@ -1,5 +1,5 @@
 import { cookies } from 'next/headers';
-import { PersonalCenter } from '@/components/me/personal-center';
+import { GoalsDashboard } from '@/components/goals/goals-dashborad';
 import { Shell } from '@/components/shell';
 import { getQueryClient } from '@/lib/query/get-query-client';
 import {
@@ -42,7 +42,7 @@ export default async function Home() {
   return (
     <HydrationBoundary state={dehydrate(queryClient)}>
       <Shell>
-        <PersonalCenter />
+        <GoalsDashboard />
       </Shell>
     </HydrationBoundary>
   );

@@ -542,6 +542,11 @@ class ClassroomV2Facade:
         fixed = dict(run.fixed_input)
         fixed["run_id"] = active.run_id
         fixed["owner_user_id"] = run.owner_user_id
+        thread = self.get_thread(owner_user_id=run.owner_user_id, thread_id=active.thread_id)
+        if thread is None:
+            raise AppError(code="NOT_FOUND", message="Thread not found", status_code=404)
+        fixed["goal_id"] = thread.goal_id
+        fixed["curriculum_version"] = thread.curriculum_version
         if run.task_semantics and "task_semantics" not in fixed:
             fixed["task_semantics"] = run.task_semantics
         request = TeachGraphRequest(
@@ -554,6 +559,10 @@ class ClassroomV2Facade:
             fixed_input=fixed,
         )
         result = _invoke_teach_graph(graph, request)
+        if result.stream_visible_reply and result.terminal_status == "succeeded" and result.message:
+            from app.modules.classroom.application.reply_projection import project_reply
+
+            project_reply(self, claim=active, text=result.message)
         self.finalize_run(claim=active, result=result)
         # IMP-15b／DRILL-F1-c：权威 journal／Run 已提交后，ckpt 写路径失败。
         # 禁止在此之前注入（否则权威未落却勾选 MAP-07）；失败不得二次 finalize。

@@ -181,6 +181,7 @@ export type ClassroomChatMessage = {
   id: string;
   role: ClassroomChatRole;
   text: string;
+  runId?: string | null;
   occurredAt?: string;
   /** N-01 B2/B3 — only from Turn REST (or history payload), never inferred from bubble count. */
   contextMeta?: ContextMeta | null;

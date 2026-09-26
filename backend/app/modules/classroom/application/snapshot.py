@@ -9,6 +9,7 @@ from typing import Any
 
 from app.core.errors import AppError
 from app.modules.classroom.application.messages import project_message_views
+from app.modules.classroom.application.reply_projection import active_reply_draft
 from app.modules.classroom.contracts import (
     ActiveRunSnapshot,
     JournalEventView,
@@ -123,7 +124,15 @@ def build_thread_snapshot(
         active_run=active,
         messages=messages,
         notices=notices,
-        draft=None,
+        draft=(
+            active_reply_draft(
+                journal,
+                run_id=active.run_id,
+                attempt_no=active.attempt_no,
+            )
+            if active is not None
+            else None
+        ),
         waiting=waiting,
         recent_events=recent,
     )

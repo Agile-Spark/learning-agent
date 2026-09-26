@@ -110,7 +110,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
       </header>
       <main
         className={
-          pathname === '/goals'
+          pathname === '/'
             ? 'mx-auto flex min-h-0 w-full max-w-7xl flex-1 flex-col overflow-hidden px-4 pb-0 sm:px-6'
             : 'mx-auto min-h-0 w-full max-w-7xl flex-1 overflow-y-auto px-4 pb-16 sm:px-6'
         }

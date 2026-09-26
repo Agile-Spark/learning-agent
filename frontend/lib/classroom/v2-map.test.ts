@@ -84,6 +84,7 @@ describe('classroom v2 map · IMP-5d 短注', () => {
           event_id: 'evt_3',
           type: 'message.committed',
           role: 'assistant',
+          run_id: 'run_1',
           content: 'Hint only',
         },
       ],
@@ -91,7 +92,7 @@ describe('classroom v2 map · IMP-5d 短注', () => {
     expect(messageViewsToMessages(page.messages, 'Help requested')).toEqual([
       { id: 'evt_1', role: 'user', text: 'hello' },
       { id: 'evt_2', role: 'system', text: 'Help requested' },
-      { id: 'evt_3', role: 'assistant', text: 'Hint only' },
+      { id: 'evt_3', role: 'assistant', text: 'Hint only', runId: 'run_1' },
     ]);
   });
 

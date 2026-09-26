@@ -2,7 +2,9 @@
 
 import { useState } from 'react';
 import { useTranslations } from 'next-intl';
+import { AnimatedReply } from '@/components/classroom/animated-reply';
 import { LiveText, StreamFailure } from '@/components/stream/live-text';
+import type { ReplyDraft } from '@/lib/classroom/reply-draft';
 import type {
   ClassroomChatMessage,
   ContextMeta,
@@ -13,7 +15,8 @@ const CITATION_PREVIEW_LIMIT = 3;
 type Props = {
   messages: ClassroomChatMessage[];
   turnPending?: boolean;
-  draftReply?: string | null;
+  draftReply?: ReplyDraft | null;
+  onDraftFinished?: (runId: string, messageId: string) => void;
   emptyLabel?: string;
   onRetryTurn?: (text: string) => void;
 };
@@ -68,12 +71,28 @@ export function MessageList({
   messages,
   turnPending = false,
   draftReply = null,
+  onDraftFinished,
   emptyLabel,
   onRetryTurn,
 }: Props) {
   const t = useTranslations('classroom');
+  const committedVisible = Boolean(
+    draftReply?.completed &&
+    draftReply.revealed &&
+    messages.some(
+      (message) =>
+        message.role === 'assistant' && message.runId === draftReply.runId
+    )
+  );
+  const showDraft = draftReply !== null && !committedVisible;
+  const visibleMessages = showDraft
+    ? messages.filter(
+        (message) =>
+          message.role !== 'assistant' || message.runId !== draftReply.runId
+      )
+    : messages;
 
-  if (messages.length === 0 && !turnPending) {
+  if (visibleMessages.length === 0 && !turnPending && !showDraft) {
     return (
       <div className="la-card-lg text-center text-[var(--slate)]" role="status">
         {emptyLabel ?? t('messagesEmpty')}
@@ -87,7 +106,7 @@ export function MessageList({
       aria-label={t('messagesRegion')}
       aria-live="polite"
     >
-      {messages.map((msg) => {
+      {visibleMessages.map((msg) => {
         const isUser = msg.role === 'user';
         const isSystem = msg.role === 'system';
         const isNotice = msg.role === 'notice';
@@ -164,10 +183,18 @@ export function MessageList({
           </li>
         );
       })}
-      {draftReply !== null ? (
-        <li className="la-bubble-assistant" aria-busy="true">
+      {showDraft ? (
+        <li
+          className="la-bubble-assistant"
+          aria-busy={!draftReply.revealed}
+          aria-live="off"
+        >
           <p className="mb-1 text-xs text-[var(--slate)]">{t('teacher')}</p>
-          <LiveText text={draftReply} active />
+          <AnimatedReply
+            key={draftReply.messageId}
+            draft={draftReply}
+            onFinished={onDraftFinished ?? (() => {})}
+          />
         </li>
       ) : turnPending ? (
         <li className="la-bubble-assistant" aria-busy="true" role="status">

@@ -49,6 +49,13 @@ def project_message_views(
         payload = dict(event.payload)
 
         if et.startswith(_MESSAGE_EVENT_PREFIX):
+            if et in {
+                "message.started",
+                "message.part.delta",
+                "message.aborted",
+                "message.draft.reset",
+            }:
+                continue
             role_raw = payload.get("role")
             role: str | None = role_raw if isinstance(role_raw, str) else None
             if role is None:

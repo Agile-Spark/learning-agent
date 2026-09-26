@@ -22,10 +22,10 @@
 | `docs/baseline/product/北辰-MVP-5.5-产品决议.md` | “要做”第 2～3 项 / 现行 | 请求内流式及未保存不补写；仅已受理课堂 Run 的新语义待批 |
 | `docs/baseline/product/AI Learning Agent MVP 需求拆解与优先级.md` | §2～4 / 现行 | 用户范围、课堂求助和掌握等产品约束 |
 | `docs/baseline/architecture/OPEN-ITEMS.md` | “工程债”“若未来对外灰度” / 现行 | 开放项与公开灰度阻断；不自动关闭 |
-| `docs/initiatives/RELEASE-1.0/product/北辰-RELEASE-1.0-需求收集草案.md` | `draft-2026-09-23-0.4` / 已获评审通过 | 技术设计实施权威：R10-01～R10-11；R10-09 为 Out |
-| `docs/initiatives/RELEASE-1.0/specs/穹顶-RELEASE-1.0-技术设计任务卡与ADR.md` | 设计稿 / 三方已复核 | ADR-01～04、T1～T6 | T1～T6 有条件开发准入；AC 和发布未验收 |
-| `docs/initiatives/RELEASE-1.0/specs/Classroom-Agent-技术架构重设计-LangGraph与运行时Harness.md` | §1～2、§5、§12、§20～21 / 0.1 讨论稿 | 候选技术路径；与获批需求冲突处须重写，不直接实施 |
-| `docs/initiatives/RELEASE-1.0/specs/项目代码模块化与依赖隔离方案.md` | §1～2、§4～9 / 0.1 讨论稿 | 渐进隔离候选；未获整体批准 |
+| `docs/releases/RELEASE-1.0/product/北辰-RELEASE-1.0-需求收集草案.md` | `draft-2026-09-23-0.4` / 已获评审通过 | 技术设计实施权威：R10-01～R10-11；R10-09 为 Out |
+| `docs/releases/RELEASE-1.0/specs/穹顶-RELEASE-1.0-技术设计任务卡与ADR.md` | 设计稿 / 三方已复核 | ADR-01～04、T1～T6 | T1～T6 有条件开发准入；AC 和发布未验收 |
+| `docs/releases/RELEASE-1.0/specs/Classroom-Agent-技术架构重设计-LangGraph与运行时Harness.md` | §1～2、§5、§12、§20～21 / 0.1 讨论稿 | 候选技术路径；与获批需求冲突处须重写，不直接实施 |
+| `docs/releases/RELEASE-1.0/specs/项目代码模块化与依赖隔离方案.md` | §1～2、§4～9 / 0.1 讨论稿 | 渐进隔离候选；未获整体批准 |
 | `backend/app/api/v2/classroom.py`、`backend/app/entrypoints/agent_worker/` | 当前工作代码 | v2 命令/读面与 Worker 骨架的静态证据 |
 | `frontend/components/classroom/classroom-page.tsx` | 当前工作代码，发送/快照/取消相关段 | 课堂发送、快照、SSE、取消均走 v2；无 v1 fallback |
 

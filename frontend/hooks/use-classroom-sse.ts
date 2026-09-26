@@ -53,7 +53,6 @@ export function useClassroomSse({
     let attempt = 0;
     let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
     let activeAbort: AbortController | null = null;
-    afterSeqRef.current = afterSeq ?? null;
 
     const clearReconnect = () => {
       if (reconnectTimer) {
@@ -83,7 +82,7 @@ export function useClassroomSse({
         typeof event.seq === 'number' &&
         Number.isFinite(event.seq)
       ) {
-        afterSeqRef.current = event.seq;
+        afterSeqRef.current = Math.max(afterSeqRef.current ?? 0, event.seq);
       }
       onEventRef.current(event);
     };
@@ -122,5 +121,5 @@ export function useClassroomSse({
       clearReconnect();
       activeAbort?.abort();
     };
-  }, [threadId, enabled, afterSeq]);
+  }, [threadId, enabled]);
 }

@@ -38,7 +38,8 @@ export function useClassroomV2Snapshot(threadId: string | null) {
     queryFn: ({ signal }) => getClassroomV2Snapshot(threadId!, { signal }),
     enabled: Boolean(threadId),
     retry: shouldRetryQuery,
-    refetchInterval: 30_000,
+    refetchInterval: (query) => (query.state.data?.active_run ? 2_000 : 10_000),
+    refetchIntervalInBackground: true,
   });
 }
 

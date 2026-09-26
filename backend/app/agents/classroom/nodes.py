@@ -246,6 +246,13 @@ def reply_node(state: TeachingGraphState) -> dict[str, Any]:
             "route_trace": _trace(state, "reply:fake"),
         }
 
+    model_parts = state.get("model_candidate_parts")
+    if model_parts is not None:
+        return {
+            "candidate_parts": list(model_parts),
+            "route_trace": _trace(state, "reply:model"),
+        }
+
     parts: list[CandidatePart]
     if mode == "safe":
         parts = [{"kind": "safe_notice", "text": "authority_unavailable"}]

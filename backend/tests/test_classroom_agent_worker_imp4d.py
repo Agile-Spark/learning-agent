@@ -156,6 +156,31 @@ def test_drain_failure_writes_run_failed() -> None:
     assert "run.failed" in types
 
 
+def test_app_error_log_omits_provider_validation_details(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    class InvalidModelGraph:
+        async def ainvoke(self, request: TeachGraphRequest) -> TeachGraphResult:
+            try:
+                raise ValueError("private learner input")
+            except ValueError as validation_error:
+                raise AppError(
+                    code="MODEL_REPAIR_EXHAUSTED",
+                    message="Model output repair failed",
+                    status_code=502,
+                ) from validation_error
+
+    facade, run_id = _accept_queued(thread_id="cth_model_error")
+    assert drain_classroom_v2_runs(
+        worker_id="w_model_error", teach_graph=InvalidModelGraph()
+    ) == 1
+    run = facade.get_run(run_id)
+    assert run is not None
+    assert run.status == "failed"
+    assert "MODEL_REPAIR_EXHAUSTED" in caplog.text
+    assert "private learner input" not in caplog.text
+
+
 def test_stale_fencing_rejects_finalize() -> None:
     facade, run_id = _accept_queued(thread_id="cth_fence")
     claim = facade.claim_run(worker_id="w1")

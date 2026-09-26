@@ -288,6 +288,14 @@ export function applySnapshot(
   state: ClassroomSessionState,
   snap: SessionSnapshotInput
 ): ClassroomSessionState {
+  if (
+    state.threadId === snap.threadId &&
+    state.lastSeq !== null &&
+    snap.lastSeq != null &&
+    snap.lastSeq < state.lastSeq
+  ) {
+    return state;
+  }
   const runStatus = normalizeRunStatus(snap.runStatus ?? undefined);
   const activeRunId = snap.activeRunId ?? null;
   const released =
@@ -322,6 +330,13 @@ export function applySessionEvent(
   state: ClassroomSessionState,
   event: SessionEventInput
 ): ClassroomSessionState {
+  if (
+    typeof event.seq === 'number' &&
+    state.lastSeq !== null &&
+    event.seq <= state.lastSeq
+  ) {
+    return state;
+  }
   const next = { ...state };
   if (event.event_id && !event.event_id.startsWith('hint_')) {
     next.lastEventId = event.event_id;

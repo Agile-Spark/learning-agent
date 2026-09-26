@@ -8,12 +8,14 @@ const apiInternalUrl = process.env.API_INTERNAL_URL || 'http://127.0.0.1:3001';
 const nextConfig: NextConfig = {
   allowedDevOrigins: ['127.0.0.1'],
   async rewrites() {
-    return [
-      {
-        source: '/api/backend/:path*',
-        destination: `${apiInternalUrl}/api/v2/:path*`,
-      },
-    ];
+    return {
+      fallback: [
+        {
+          source: '/api/backend/:path*',
+          destination: `${apiInternalUrl}/api/v2/:path*`,
+        },
+      ],
+    };
   },
 };
 

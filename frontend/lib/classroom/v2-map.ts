@@ -35,6 +35,7 @@ export function messageViewsToMessages(
         id: view.event_id,
         role: view.role === 'notice' ? ('notice' as const) : view.role,
         text,
+        ...(view.run_id ? { runId: view.run_id } : {}),
       },
     ];
   });

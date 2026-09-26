@@ -39,6 +39,35 @@ class LearningService:
     def get_goal(self, principal: Principal, goal_id: str) -> GoalEntity:
         return self.goals.get_goal(principal, goal_id)
 
+    def current_classroom_node(
+        self, *, owner_user_id: str, goal_id: str, curriculum_version: str
+    ) -> dict[str, object]:
+        goal = self.get_goal(Principal(user_id=owner_user_id, session_id="worker"), goal_id)
+        document = goal.plan_json or {}
+        draft = document.get("draft")
+        nodes = draft.get("nodes") if isinstance(draft, dict) else None
+        if (
+            goal.status != GoalStatus.active
+            or goal.course_version_id != curriculum_version
+            or document.get("phase") != "locked"
+            or document.get("locked") is not True
+            or not isinstance(nodes, list)
+        ):
+            raise ValueError("Classroom curriculum is unavailable")
+        for node in nodes:
+            if (
+                isinstance(node, dict)
+                and node.get("node_id") == document.get("current_node_id")
+                and isinstance(node.get("lesson_script"), str)
+                and node["lesson_script"].strip()
+            ):
+                return {
+                    "node_id": node["node_id"],
+                    "title": node.get("title"),
+                    "lesson_script": node["lesson_script"],
+                }
+        raise ValueError("Classroom current node is unavailable")
+
     def classroom_progress(self, goal: GoalEntity) -> dict[str, object] | None:
         if goal.status != GoalStatus.active or not goal.course_version_id:
             return None

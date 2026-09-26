@@ -25,7 +25,7 @@ def append_journal_event(
 
     seq 单调：由 ``next_journal_seq`` 在同一 UoW 内分配。
     """
-    thread_for_owner = uow.get_thread(thread_id)
+    thread_for_owner = uow.lock_thread(thread_id)
     if thread_for_owner is not None:
         assert_v2_writes_allowed(thread_for_owner.owner_user_id, surface="journal")
 
@@ -83,10 +83,9 @@ def append_journal_event(
         run_id=run_id,
         schema_version=1,
     )
-    thread = uow.get_thread(thread_id)
-    if thread is not None:
-        thread.event_head = seq
-        uow.save_thread(thread)
+    if thread_for_owner is not None:
+        thread_for_owner.event_head = seq
+        uow.save_thread(thread_for_owner)
     uow.append_journal(event)
     uow.commit()
     return event

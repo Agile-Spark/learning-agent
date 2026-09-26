@@ -3,7 +3,7 @@
 | 项目 | 内容 |
 | --- | --- |
 | 现行收口版本 | **MVP-5.5**（本地验证收口；**不**对外公开灰度；**不**宣称工程 `ready_to_ship` 或生产身份） |
-| 进行中 initiative | **RELEASE-1.0**（`draft`，需求收集中；[STATUS](../../initiatives/RELEASE-1.0/STATUS.md)） |
+| RELEASE-1.0 归档 | `accepted`；本地 dev 已验收，本次不发布；[DELIVERY](../../releases/RELEASE-1.0/DELIVERY.md) · [STATUS](../../releases/RELEASE-1.0/STATUS.md) |
 | 交付结论（5.5） | [DELIVERY](../../releases/MVP-5.5/DELIVERY.md) |
 | 交付结论（5.4） | [DELIVERY](../../releases/MVP-5.4/DELIVERY.md) |
 | 交付结论（5.3） | [DELIVERY](../../releases/MVP-5.3/DELIVERY.md) |

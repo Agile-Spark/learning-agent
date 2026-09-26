@@ -41,6 +41,7 @@ class TeachGraphResult:
     event_type: Literal["run.completed", "run.failed", "run.cancelled"] = "run.completed"
     notice_code: str | None = None
     message: str | None = None
+    stream_visible_reply: bool = False
     extras: dict[str, Any] = field(default_factory=dict)
 
 

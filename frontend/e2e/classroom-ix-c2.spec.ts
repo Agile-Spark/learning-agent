@@ -2,6 +2,8 @@ import { expect, type Page, type Route, test } from '@playwright/test';
 
 const GOAL_ID = 'goal_ix_c2';
 const THREAD_ID = 'cth_ix_c2';
+const SMOOTH_REPLY =
+  '这一节先认识 HTTP 请求，再用 requests.get 发送 GET 请求。'.repeat(3);
 
 type MockState = {
   activeRunId: string | null;
@@ -13,7 +15,9 @@ type MockState = {
   threadCalls: number;
   sseCalls: number;
   disconnectFirstSse: boolean;
+  completeBeforeResponse: boolean;
   oldCalls: number;
+  smoothReply: boolean;
   messages: Array<Record<string, unknown>>;
   approval: { approvalId: string; version: number; status: string } | null;
 };
@@ -122,7 +126,7 @@ async function installMocks(page: Page, state: MockState) {
         waiting: state.approval
           ? { kind: 'approval', approval_id: state.approval.approvalId }
           : null,
-        messages: [],
+        messages: state.messages,
         notices: [],
         recent_events: [],
       });
@@ -176,6 +180,56 @@ async function installMocks(page: Page, state: MockState) {
     }
     if (path.endsWith(`/threads/${THREAD_ID}/events`) && method === 'GET') {
       state.sseCalls += 1;
+      if (state.smoothReply && state.sseCalls === 1) {
+        const runId = state.activeRunId;
+        const first = SMOOTH_REPLY.slice(0, 36);
+        const second = SMOOTH_REPLY.slice(36);
+        const payloads = [
+          {
+            type: 'message.started',
+            seq: 3,
+            data: { message_id: 'msg_smooth', attempt_no: 0 },
+          },
+          {
+            type: 'message.part.delta',
+            seq: 4,
+            data: {
+              message_id: 'msg_smooth',
+              attempt_no: 0,
+              offset: 0,
+              delta: first,
+            },
+          },
+          {
+            type: 'message.part.delta',
+            seq: 5,
+            data: {
+              message_id: 'msg_smooth',
+              attempt_no: 0,
+              offset: new TextEncoder().encode(first).length,
+              delta: second,
+            },
+          },
+          { type: 'run.completed', seq: 6, data: { message: SMOOTH_REPLY } },
+        ];
+        return route.fulfill({
+          status: 200,
+          headers: { 'Content-Type': 'text/event-stream' },
+          body: payloads
+            .map(
+              ({ type, seq, data }) =>
+                `id: ${seq}\nevent: ${type}\ndata: ${JSON.stringify({
+                  event_id: `evt_smooth_${seq}`,
+                  thread_id: THREAD_ID,
+                  run_id: runId,
+                  type,
+                  seq,
+                  data,
+                })}\n\n`
+            )
+            .join(''),
+        });
+      }
       if (state.disconnectFirstSse && state.sseCalls === 1) {
         return route.abort('failed');
       }
@@ -209,14 +263,19 @@ async function installMocks(page: Page, state: MockState) {
       }
       state.lastSeq += 1;
       state.activeRunId = `run_${state.lastSeq}`;
+      const acceptedRunId = state.activeRunId;
       state.runStatus = 'queued';
+      if (state.completeBeforeResponse) {
+        state.activeRunId = null;
+        state.lastSeq += 2;
+      }
       if (state.turnCalls === 1) {
         await new Promise((resolve) => setTimeout(resolve, 250));
       }
       return json(
         route,
         {
-          run_id: state.activeRunId,
+          run_id: acceptedRunId,
           thread_id: THREAD_ID,
           status: 'queued',
           task_semantics: 'general_tutor',
@@ -258,11 +317,48 @@ function createState(activeRunId: string | null): MockState {
     threadCalls: 0,
     sseCalls: 0,
     disconnectFirstSse: false,
+    completeBeforeResponse: false,
     oldCalls: 0,
+    smoothReply: false,
     messages: [],
     approval: null,
   };
 }
+
+test('validated reply renders character by character before committed message replaces it', async ({
+  page,
+}) => {
+  const state = createState('run_smooth');
+  state.smoothReply = true;
+  await installMocks(page, state);
+  await page.goto(`/zh/goals/${GOAL_ID}/classroom`);
+
+  await page.waitForFunction(
+    (fullText) => {
+      const text =
+        document.querySelector('li.la-bubble-assistant p.text-base')
+          ?.textContent ?? '';
+      return text.length > 0 && text.length < fullText.length;
+    },
+    SMOOTH_REPLY,
+    { timeout: 15_000 }
+  );
+  await expect(page.locator('li.la-bubble-assistant')).toHaveCount(1);
+  state.activeRunId = null;
+  state.lastSeq = 6;
+  state.messages.push({
+    seq: 6,
+    event_id: 'evt_smooth_6',
+    type: 'message.committed',
+    role: 'assistant',
+    run_id: 'run_smooth',
+    content: SMOOTH_REPLY,
+  });
+  await expect(page.locator('li.la-bubble-assistant')).toContainText(
+    SMOOTH_REPLY
+  );
+  await expect(page.locator('li.la-bubble-assistant')).toHaveCount(1);
+});
 
 test('reentry restores the active Run; explicit stop releases the slot', async ({
   page,
@@ -349,4 +445,18 @@ test('double click on send produces one accepted Run', async ({ page }) => {
   await page.getByRole('button', { name: '发送', exact: true }).click({ clickCount: 2, delay: 40 });
   await expect.poll(() => state.turnCalls).toBe(1);
   await expect(input).toBeDisabled();
+});
+
+test('completed Run does not remain queued when accept response arrives late', async ({ page }) => {
+  const state = createState(null);
+  state.completeBeforeResponse = true;
+  await installMocks(page, state);
+  await page.goto(`/zh/goals/${GOAL_ID}/classroom`);
+
+  const input = page.locator('#classroom-input');
+  await input.fill('快速完成的回合');
+  await page.getByRole('button', { name: '发送', exact: true }).click();
+  await expect.poll(() => state.turnCalls).toBe(1);
+  await expect(input).toBeEnabled();
+  await expect(page.getByText('排队中')).toHaveCount(0);
 });

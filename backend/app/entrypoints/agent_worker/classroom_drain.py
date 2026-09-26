@@ -125,7 +125,7 @@ def drain_classroom_v2_runs(
                     exc.details,
                 )
             else:
-                logger.exception(
+                logger.error(
                     "classroom_v2_run_app_error run_id=%s code=%s",
                     claim.run_id,
                     exc.code,

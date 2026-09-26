@@ -16,6 +16,11 @@ import {
   shouldShowLeaveTip,
 } from '@/lib/classroom/leave-tip';
 import {
+  applyDraftEvent,
+  draftFromSnapshot,
+  type ReplyDraft,
+} from '@/lib/classroom/reply-draft';
+import {
   applySessionEvent,
   applySnapshot,
   createInitialSessionState,
@@ -98,6 +103,7 @@ export function ClassroomPage({ goalId }: { goalId: string }) {
     createInitialSessionState({ hydration: 'restoring' })
   );
   const [sseAfterSeq, setSseAfterSeq] = useState<number | null>(null);
+  const [draftReply, setDraftReply] = useState<ReplyDraft | null>(null);
   const [helpFlow, setHelpFlow] = useState<HelpFlow>('idle');
   const helpFlowRef = useRef(helpFlow);
   helpFlowRef.current = helpFlow;
@@ -111,9 +117,21 @@ export function ClassroomPage({ goalId }: { goalId: string }) {
     window.setTimeout(() => setToast(null), 4000);
   }, []);
 
+  const onDraftFinished = useCallback((runId: string, messageId: string) => {
+    setDraftReply((previous) =>
+      previous?.runId === runId &&
+      previous.messageId === messageId &&
+      previous.completed &&
+      !previous.revealed
+        ? { ...previous, revealed: true }
+        : previous
+    );
+  }, []);
+
   useEffect(() => {
+    setSseAfterSeq(null);
+    setDraftReply(null);
     if (!threadId) {
-      setSseAfterSeq(null);
       return;
     }
     setSession(createInitialSessionState({ threadId, hydration: 'restoring' }));
@@ -125,11 +143,31 @@ export function ClassroomPage({ goalId }: { goalId: string }) {
     if (!snapshotQuery.data) {
       return;
     }
+    setDraftReply((previous) =>
+      draftFromSnapshot(previous, snapshotQuery.data)
+    );
     setSession((previous) =>
       applySnapshot(previous, snapshotToSessionInput(snapshotQuery.data))
     );
-    setSseAfterSeq(snapshotQuery.data.last_seq);
-  }, [snapshotQuery.data]);
+    setSseAfterSeq((current) =>
+      current === null
+        ? snapshotQuery.data.last_seq
+        : Math.max(current, snapshotQuery.data.last_seq)
+    );
+  }, [snapshotQuery.data, snapshotQuery.dataUpdatedAt]);
+
+  const snapshotLastSeq = snapshotQuery.data?.last_seq;
+  const messagesLastSeq = messagesQuery.data?.last_seq;
+  const refetchMessages = messagesQuery.refetch;
+  useEffect(() => {
+    if (
+      snapshotLastSeq !== undefined &&
+      messagesLastSeq !== undefined &&
+      messagesLastSeq < snapshotLastSeq
+    ) {
+      void refetchMessages();
+    }
+  }, [snapshotLastSeq, messagesLastSeq, refetchMessages]);
 
   useEffect(() => {
     if (snapshotQuery.isError || messagesQuery.isError) {
@@ -189,6 +227,7 @@ export function ClassroomPage({ goalId }: { goalId: string }) {
           mapV2RunStatusToStore(result.status)
         )
       );
+      void refreshAuthority();
       setHelpFlow('idle');
       showToast(t('helpDone'));
     } catch (error) {
@@ -202,6 +241,7 @@ export function ClassroomPage({ goalId }: { goalId: string }) {
 
   const onSseEvent = useCallback(
     (event: ClassroomSseEnvelope) => {
+      setDraftReply((previous) => applyDraftEvent(previous, event));
       setSession((previous) =>
         event.type === 'snapshot_hint'
           ? { ...previous, sseConnection: 'live' }
@@ -221,7 +261,8 @@ export function ClassroomPage({ goalId }: { goalId: string }) {
       if (
         event.type === 'snapshot_hint' ||
         event.type.startsWith('run.') ||
-        event.type.startsWith('message.') ||
+        event.type === 'message.committed' ||
+        event.type === 'message.aborted' ||
         event.type.startsWith('approval.')
       ) {
         void refreshAuthority();
@@ -299,6 +340,7 @@ export function ClassroomPage({ goalId }: { goalId: string }) {
           mapV2RunStatusToStore(result.status)
         )
       );
+      void refreshAuthority();
       return true;
     } catch (error) {
       showToast(
@@ -510,7 +552,13 @@ export function ClassroomPage({ goalId }: { goalId: string }) {
             />
           ) : null}
           {!restoring && !restoreFailed ? (
-            <MessageList messages={messages} emptyLabel={t('messagesEmpty')} />
+            <MessageList
+              messages={messages}
+              draftReply={draftReply}
+              onDraftFinished={onDraftFinished}
+              turnPending={hasActiveSlot(session)}
+              emptyLabel={t('messagesEmpty')}
+            />
           ) : null}
           <ClassroomComposer
             capabilities={capabilities}

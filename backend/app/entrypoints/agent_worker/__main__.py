@@ -32,8 +32,10 @@ def _bootstrap_persistence(database_url: str | None) -> None:
     导致 API（PG）与 worker（Memory）权威分裂。无 URL 时跳过（测／CI）。
     """
     from app.adapters.db.engine import init_engine
+    from app.core.goals import init_goal_store
 
     init_engine(database_url)
+    init_goal_store(database_url=database_url)
 
 
 def _assert_litellm_ready(settings: Settings) -> None:

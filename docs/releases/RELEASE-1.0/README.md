@@ -1,6 +1,6 @@
 # RELEASE-1.0
 
-当前为 `accepted`：用户于 2026-09-25 确认本地 dev 需求验收完成，本次不发布。授权与历史实施记录见 STATUS；不标记为 `shipped`，暂保留 initiative 目录。
+当前为 `accepted`：用户已确认本地 dev 需求验收完成，并于 2026-09-26 授权归档。本次不发布，不标记为 `shipped`。本目录为冻结快照，交付范围与 Git 指针见 [DELIVERY](./DELIVERY.md)。
 
 | 入口 | 用途 |
 | --- | --- |

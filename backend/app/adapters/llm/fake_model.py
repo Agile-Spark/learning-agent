@@ -226,7 +226,7 @@ class FakeModelGateway:
         }
         return ModelResponse(
             structured=structured,
-            prompt_ref=PromptRef(id="teaching_reply", version="0.4.0"),
+            prompt_ref=PromptRef(id="teaching_reply", version="0.4.1"),
             usage=TokenUsage(0, 0, 0),
             raw_model_ref="fake://teaching_reply",
         )

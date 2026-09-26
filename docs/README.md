@@ -14,7 +14,7 @@
 | [`initiatives/`](initiatives/) | 待评审 / 进行中的需求版本 | 收口后迁入 releases 并清理 |
 | [`releases/`](releases/) | 已完成版本冻结快照 + commit 指针 | **只增不改** |
 
-版本命名：**MVP-x.y**（惯例）。模板见 [`initiatives/_template/`](initiatives/_template/)。本轮命名例外：用户指定 [`initiatives/RELEASE-1.0/`](initiatives/RELEASE-1.0/)。
+版本命名：**MVP-x.y**（惯例）。模板见 [`initiatives/_template/`](initiatives/_template/)。命名例外：用户指定的 [RELEASE-1.0](releases/RELEASE-1.0/README.md) 已归档。
 
 ## 快速入口
 
@@ -27,6 +27,7 @@
 
 ### releases
 
+- [RELEASE-1.0](releases/RELEASE-1.0/README.md)（本地 dev 已验收并归档；本次不发布） · [交付说明](releases/RELEASE-1.0/DELIVERY.md)
 - [MVP-5.5](releases/MVP-5.5/README.md)（现行收口 · 账号 / 流式 / 视觉）
 - [MVP-5.4](releases/MVP-5.4/README.md)（诊断 / 课纲 / 真执行）
 - [MVP-5.3](releases/MVP-5.3/README.md)（N-05～N-08）
@@ -36,7 +37,7 @@
 
 ### initiatives
 
-- **技术设计（`in_progress`）**：[RELEASE-1.0](initiatives/RELEASE-1.0/) · [STATUS](initiatives/RELEASE-1.0/STATUS.md) · [需求草案](initiatives/RELEASE-1.0/product/北辰-RELEASE-1.0-需求收集草案.md)（需求评审已通过；Classroom Agent、Practice/Learning 模块迁移与全站 v1 移除）
+- 已归档：[RELEASE-1.0](releases/RELEASE-1.0/README.md)（`accepted`；本次不发布）
 - 已收口指针：[MVP-5.5](initiatives/MVP-5.5/README.md) → [release](releases/MVP-5.5/README.md)
 - 已收口指针：[MVP-5.4](initiatives/MVP-5.4/README.md) → [release](releases/MVP-5.4/README.md)
 - 已收口指针：[MVP-5.3](initiatives/MVP-5.3/README.md) → [release](releases/MVP-5.3/README.md)

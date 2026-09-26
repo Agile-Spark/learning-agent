@@ -165,10 +165,9 @@ def accept_run(
         "input": command.input,
         "context_refs": [r.model_dump() for r in command.context_refs],
         "expected_resource_version": command.expected_resource_version,
-        # 版本钉扎占位；灵枢波次填真实 graph/policy/prompt
-        "graph_version": "classroom.teach.v2.skeleton",
-        "policy_version": "policy.skeleton",
-        "prompt_version": "prompt.skeleton",
+        "graph_version": "teach_graph_v1",
+        "policy_version": "policy.v1",
+        "prompt_version": "teaching_reply@0.4.1",
     }
     run = RunRecord(
         run_id=run_id,

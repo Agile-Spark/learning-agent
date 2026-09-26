@@ -111,6 +111,68 @@ describe('classroom session store · M8 / IX-C1', () => {
     expect(deriveComposerCapabilities(state).canSend).toBe(false);
   });
 
+  it('旧快照不能把已完成的 Run 恢复为排队中', () => {
+    let state = applySnapshot(createInitialSessionState(), {
+      threadId: 'thr_1',
+      activeRunId: 'run_1',
+      runStatus: 'queued',
+      canSend: false,
+      lastSeq: 1,
+    });
+    state = applySessionEvent(state, {
+      type: 'run.completed',
+      seq: 3,
+      data: { run_id: 'run_1' },
+    });
+    state = applySnapshot(state, {
+      threadId: 'thr_1',
+      activeRunId: 'run_1',
+      runStatus: 'queued',
+      canSend: false,
+      lastSeq: 1,
+    });
+    expect(state.activeRunId).toBeNull();
+    expect(deriveComposerCapabilities(state).canSend).toBe(true);
+  });
+
+  it('旧 SSE 事件不能把已完成的 Run 恢复为排队中', () => {
+    const state = applySnapshot(createInitialSessionState(), {
+      threadId: 'thr_1',
+      activeRunId: null,
+      runStatus: 'idle',
+      canSend: true,
+      lastSeq: 3,
+    });
+    const replayed = applySessionEvent(state, {
+      type: 'run.accepted',
+      seq: 1,
+      data: { run_id: 'run_1' },
+    });
+    expect(replayed).toBe(state);
+    expect(replayed.lastSeq).toBe(3);
+    expect(deriveComposerCapabilities(replayed).canSend).toBe(true);
+  });
+
+  it('同水位的权威快照能清除延迟响应留下的排队状态', () => {
+    let state = applySnapshot(createInitialSessionState(), {
+      threadId: 'thr_1',
+      activeRunId: null,
+      runStatus: 'idle',
+      canSend: true,
+      lastSeq: 3,
+    });
+    state = lockFromAcceptedRun(state, 'run_1', 'queued');
+    state = applySnapshot(state, {
+      threadId: 'thr_1',
+      activeRunId: null,
+      runStatus: 'idle',
+      canSend: true,
+      lastSeq: 3,
+    });
+    expect(state.activeRunId).toBeNull();
+    expect(deriveComposerCapabilities(state).canSend).toBe(true);
+  });
+
   it('T05-B outcome 在释放后投影 degraded pill，不禁止发送', () => {
     let state = applySnapshot(createInitialSessionState(), {
       threadId: 'thr_1',

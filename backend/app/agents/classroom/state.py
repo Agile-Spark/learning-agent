@@ -30,6 +30,7 @@ class TeachingGraphState(TypedDict):
     owner_user_id: NotRequired[str]
     # Fake／Recorded：注入候选；生产由 Reply 节点生成
     fake_candidate_parts: NotRequired[list[CandidatePart]]
+    model_candidate_parts: NotRequired[list[CandidatePart]]
     fake_plan: NotRequired[PlanProposal]
     fake_observation: NotRequired[dict[str, Any]]
     # Fake／Recorded：授权工具副作用记录 → observe 发 status=executed（≠改名 observed）
