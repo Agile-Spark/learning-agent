@@ -1,12 +1,14 @@
 'use client';
 
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { AuthGateActions } from '@/components/auth/auth-gate-actions';
 import { Link, usePathname } from '@/i18n/navigation';
+import { ApiError } from '@/lib/api/errors';
 import { useApiErrorMessage } from '@/lib/api/use-api-error-message';
 import {
   useCreateGoalMutation,
+  useDeleteGoalMutation,
   useGoalsListQuery,
   useMeQuery,
 } from '@/lib/query/hooks';
@@ -19,11 +21,43 @@ export function GoalsListPage() {
   const apiErrorMessage = useApiErrorMessage();
   const pathname = usePathname();
   const [draft, setDraft] = useState('');
-  const [toast, setToast] = useState<string | null>(null);
+  const [toast, setToast] = useState<{
+    message: string;
+    kind: 'success' | 'error' | 'info';
+  } | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
+  const dialogRef = useRef<HTMLDialogElement>(null);
 
-  const showToast = useCallback((text: string) => {
-    setToast(text);
-    window.setTimeout(() => setToast(null), 2800);
+  const showToast = useCallback(
+    (message: string, kind: 'success' | 'error' | 'info' = 'info') => {
+      if (toastTimerRef.current) {
+        window.clearTimeout(toastTimerRef.current);
+      }
+      setToast({ message, kind });
+      toastTimerRef.current = window.setTimeout(() => setToast(null), 6000);
+    },
+    []
+  );
+
+  const deleteErrorMessage = (error: unknown) => {
+    if (error instanceof ApiError && error.code === 'DELETE_NOT_READY') {
+      return t('deleteBlocked');
+    }
+    if (
+      error instanceof ApiError &&
+      error.code === 'RESOURCE_PREPARE_UNAVAILABLE'
+    ) {
+      return t('deleteUnavailable');
+    }
+    return apiErrorMessage(error);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) {
+        window.clearTimeout(toastTimerRef.current);
+      }
+    };
   }, []);
 
   const statusLabel = useCallback(
@@ -38,6 +72,18 @@ export function GoalsListPage() {
   const authenticated = meQuery.isSuccess;
   const goalsQuery = useGoalsListQuery(authenticated);
   const createMutation = useCreateGoalMutation();
+  const deleteMutation = useDeleteGoalMutation();
+  const [pendingDelete, setPendingDelete] = useState<{
+    id: string;
+    text: string;
+  } | null>(null);
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (pendingDelete && dialog && !dialog.open) {
+      dialog.showModal();
+    }
+  }, [pendingDelete]);
 
   const onCreate = () => {
     const text = draft.trim();
@@ -53,7 +99,7 @@ export function GoalsListPage() {
           showToast(t('dashboard.createdAck', { text: goal.raw_text }));
         },
         onError: (err) => {
-          showToast(apiErrorMessage(err));
+          showToast(apiErrorMessage(err), 'error');
         },
       }
     );
@@ -96,7 +142,7 @@ export function GoalsListPage() {
         <AuthGateActions returnPath={pathname} className="mt-8" />
         {toast ? (
           <p className="mt-6 text-sm text-[var(--muted)]" role="status">
-            {toast}
+            {toast.message}
           </p>
         ) : null}
       </section>
@@ -165,31 +211,137 @@ export function GoalsListPage() {
         </div>
       </form>
 
-      {toast ? (
-        <p className="mt-3 text-sm text-[var(--muted)]" role="status">
-          {toast}
-        </p>
-      ) : null}
-
       {items.length === 0 ? (
         <p className="mt-8 text-sm text-[var(--slate)]">{t('empty')}</p>
       ) : (
         <ul className="mt-8" aria-label={t('historyLabel')}>
           {items.map((goal) => (
-            <li key={goal.id} className="border-b border-[var(--bone)]">
+            <li
+              key={goal.id}
+              className="flex items-center gap-4 border-b border-[var(--bone)]"
+            >
               <Link
                 href={`/goals/${goal.id}`}
-                className="flex items-center justify-between gap-4 py-3 text-sm"
+                className="flex min-w-0 flex-1 items-center justify-between gap-4 py-3 text-sm"
               >
                 <span className="truncate">{goal.raw_text}</span>
                 <span className="shrink-0 text-xs text-[var(--slate)]">
                   {statusLabel(goal.status)}
                 </span>
               </Link>
+              <button
+                type="button"
+                className="la-delete-action ml-auto shrink-0"
+                onClick={() =>
+                  setPendingDelete({ id: goal.id, text: goal.raw_text })
+                }
+                disabled={deleteMutation.isPending}
+                aria-label={`${t('deleteGoal')}：${goal.raw_text}`}
+              >
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 20 20"
+                  fill="none"
+                  width="16"
+                  height="16"
+                >
+                  <path
+                    d="M3.5 5.5h13M8 3.5h4M5.5 5.5l.7 10h7.6l.7-10M8 8v5M12 8v5"
+                    stroke="currentColor"
+                    strokeWidth="1.5"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+                {t('deleteGoal')}
+              </button>
             </li>
           ))}
         </ul>
       )}
+      {toast ? (
+        <div
+          className="la-goal-notice"
+          role={toast.kind === 'error' ? 'alert' : 'status'}
+        >
+          <span>{toast.message}</span>
+          <button
+            type="button"
+            onClick={() => setToast(null)}
+            aria-label={t('dismissNotice')}
+          >
+            ×
+          </button>
+        </div>
+      ) : null}
+      {pendingDelete ? (
+        <dialog
+          ref={dialogRef}
+          className="la-delete-dialog"
+          role="alertdialog"
+          aria-modal="true"
+          aria-labelledby="delete-goal-title"
+          aria-describedby="delete-goal-description"
+          onCancel={(event) => {
+            if (deleteMutation.isPending) {
+              event.preventDefault();
+            } else {
+              setPendingDelete(null);
+            }
+          }}
+        >
+          <div className="p-6 sm:p-8">
+            <div className="la-delete-dialog-icon" aria-hidden="true">
+              !
+            </div>
+            <h2 id="delete-goal-title" className="mt-5">
+              {t('deleteGoalTitle')}
+            </h2>
+            <p
+              id="delete-goal-description"
+              className="mt-3 text-sm leading-6 text-[var(--slate)]"
+            >
+              {t('deleteGoalBody', { text: pendingDelete.text })}
+            </p>
+            <div className="mt-7 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              <button
+                type="button"
+                className="la-btn-secondary"
+                onClick={() => setPendingDelete(null)}
+                disabled={deleteMutation.isPending}
+              >
+                {t('deleteCancel')}
+              </button>
+              <button
+                type="button"
+                className="la-btn-danger"
+                onClick={() => {
+                  setPendingDelete(null);
+                  showToast(t('deleteWorking'));
+                  deleteMutation.mutate(pendingDelete.id, {
+                    onSuccess: (result) => {
+                      showToast(
+                        result.status === 'deleted'
+                          ? t('deleteSuccess')
+                          : t('deleteProcessing'),
+                        result.status === 'deleted' ? 'success' : 'info'
+                      );
+                    },
+                    onError: (error) => {
+                      showToast(deleteErrorMessage(error), 'error');
+                    },
+                  });
+                }}
+                disabled={deleteMutation.isPending}
+              >
+                {deleteMutation.isPending
+                  ? t('deleteWorking')
+                  : t('deleteConfirm')}
+              </button>
+            </div>
+          </div>
+        </dialog>
+      ) : null}
     </section>
   );
 }

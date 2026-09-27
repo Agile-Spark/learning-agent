@@ -31,6 +31,8 @@
   --mint        : #6ee7b7;
   --muted       : #646464;
   --accent      : #202020;
+  --danger      : #9f2630;
+  --danger-soft : #fff3f3;
   --font-display: "Plus Jakarta Sans", "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", system-ui, sans-serif;
   --font-body   : "Inter", "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", system-ui, sans-serif;
   --font-mono   : "JetBrains Mono", ui-monospace, monospace;
@@ -219,6 +221,121 @@ h2 {
 .la-btn-secondary:disabled {
   color : var(--ash);
   cursor: not-allowed;
+}
+
+.la-delete-action {
+  display        : inline-flex;
+  align-items    : center;
+  justify-content: center;
+  gap            : 6px;
+  min-width      : 72px;
+  min-height     : 44px;
+  padding        : 0 12px;
+  border         : 0;
+  border-radius  : 10px;
+  background     : transparent;
+  color          : var(--danger);
+  font-size      : 13px;
+  font-weight    : 600;
+  cursor         : pointer;
+}
+
+.la-delete-action:hover {
+  background: var(--danger-soft);
+}
+
+.la-delete-action:disabled {
+  color : var(--ash);
+  cursor: not-allowed;
+}
+
+.la-delete-dialog {
+  position     : fixed;
+  inset        : 0;
+  width        : min(calc(100vw - 32px), 440px);
+  max-height   : calc(100dvh - 32px);
+  margin       : auto;
+  overflow     : auto;
+  border       : 1px solid var(--bone);
+  border-radius: 20px;
+  background   : var(--background);
+  color        : var(--ink);
+  box-shadow   : 0 24px 80px rgb(9 12 29 / 24%);
+}
+
+.la-delete-dialog::backdrop {
+  background: rgb(9 12 29 / 48%);
+}
+
+.la-delete-dialog-icon {
+  display        : flex;
+  align-items    : center;
+  justify-content: center;
+  width          : 40px;
+  height         : 40px;
+  border-radius  : 12px;
+  background     : var(--danger-soft);
+  color          : var(--danger);
+  font-family    : var(--font-display);
+  font-size      : 20px;
+  font-weight    : 700;
+}
+
+.la-btn-danger {
+  display        : inline-flex;
+  align-items    : center;
+  justify-content: center;
+  min-height     : 44px;
+  padding        : 10px 20px;
+  border         : 0;
+  border-radius  : 9999px;
+  background     : var(--danger);
+  color          : #fff;
+  font-family    : var(--font-display);
+  font-size      : 14px;
+  font-weight    : 700;
+  cursor         : pointer;
+}
+
+.la-btn-danger:hover {
+  background: #842029;
+}
+
+.la-btn-danger:disabled {
+  opacity: 0.6;
+  cursor : not-allowed;
+}
+
+.la-goal-notice {
+  position     : fixed;
+  z-index      : 60;
+  right        : 24px;
+  bottom       : 24px;
+  left         : 24px;
+  display      : flex;
+  align-items  : center;
+  justify-content: space-between;
+  gap         : 16px;
+  max-width   : 440px;
+  margin-left : auto;
+  padding     : 14px 16px;
+  border      : 1px solid var(--bone);
+  border-radius: 12px;
+  background  : var(--background);
+  box-shadow  : 0 12px 40px rgb(9 12 29 / 14%);
+  color       : var(--ink);
+  font-size   : 14px;
+}
+
+.la-goal-notice button {
+  flex-shrink: 0;
+  width      : 28px;
+  height     : 28px;
+  border     : 0;
+  background : transparent;
+  color      : var(--slate);
+  font-size  : 20px;
+  cursor     : pointer;
 }
 
 .la-btn-nav {

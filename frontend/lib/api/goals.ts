@@ -13,8 +13,12 @@ import {
   type GoalClarifyResponse,
   goalClarifyResponseSchema,
   type GoalCreateRequest,
+  type GoalDeletionResponse,
+  goalDeletionResponseSchema,
   type GoalListResponse,
   goalListResponseSchema,
+  type GoalProfileResponse,
+  goalProfileResponseSchema,
   goalResponseSchema,
   type PlanConfirmRequest,
   type PlanConfirmResponse,
@@ -54,6 +58,28 @@ export async function getGoal(
     `${BASE}/goals/${encodeURIComponent(goalId)}`,
     goalResponseSchema,
     options
+  );
+}
+
+export async function getGoalProfile(
+  goalId: string,
+  options: ApiFetchOptions = {}
+): Promise<GoalProfileResponse> {
+  return apiFetch(
+    `${BASE}/goals/${encodeURIComponent(goalId)}/profile`,
+    goalProfileResponseSchema,
+    options
+  );
+}
+
+export async function deleteGoal(
+  goalId: string,
+  options: ApiFetchOptions = {}
+): Promise<GoalDeletionResponse> {
+  return apiFetch(
+    `${BASE}/goals/${encodeURIComponent(goalId)}`,
+    goalDeletionResponseSchema,
+    { ...options, method: 'DELETE', body: {} }
   );
 }
 

@@ -10,6 +10,7 @@ from app.core.auth import Principal, ensure_owner
 from app.core.data_rights import assert_user_writes_allowed
 from app.core.errors import AppError
 from app.core.goals import (
+    DeletionRequest,
     GoalStore,
     IdempotencyRecord,
     get_goal_store,
@@ -39,6 +40,7 @@ CLARIFY_ROUTE = "POST /goals/{goal_id}/clarify"
 DIAGNOSTIC_ANSWER_ROUTE = "POST /goals/{goal_id}/diagnostic/answers"
 PLAN_CONFIRM_ROUTE = "goal_plan_confirm"
 PLAN_REVISE_ROUTE = "goal_plan_revise"
+DELETE_ROUTE = "DELETE /goals/{goal_id}"
 
 DIAGNOSTIC_MODEL_META: dict[str, Any] = {
     "gateway_role": "diagnostic",
@@ -217,9 +219,29 @@ class GoalService:
             updated_at=now,
         )
         from app.application.mvp54_goal import attach_opening
+        from app.core.goal_profiles import get_goal_profile_store
+        from app.core.profiles import get_profile_store
 
         attach_opening(goal, text)
         stored = self._store.put(goal)
+        profile = get_profile_store().get_or_empty(principal.user_id)
+        get_goal_profile_store().initialize(
+            user_id=principal.user_id,
+            goal_id=stored.id,
+            profile_version=profile.profile_version,
+            payload={
+                "role": profile.role,
+                "custom_label": profile.custom_label,
+                "tech_basics": dict(profile.tech_basics),
+                "preferences": dict(profile.preferences),
+                "profile_json": dict(profile.profile_json),
+                "skill_prior_snapshot": {
+                    "match_stage": "coarse",
+                    "skills": [],
+                    "source_user_profile_version": profile.profile_version,
+                },
+            },
+        )
         self._store.put_idempotency(
             IdempotencyRecord(
                 owner_user_id=principal.user_id,
@@ -235,7 +257,103 @@ class GoalService:
     def list_goals(self, principal: Principal) -> list[GoalEntity]:
         return self._store.list_for_owner(principal.user_id)
 
-    def get_goal(self, principal: Principal, goal_id: str) -> GoalEntity:
+    def delete_goal(
+        self, principal: Principal, goal_id: str, *, idempotency_key: str
+    ) -> tuple[DeletionRequest, int]:
+        assert_user_writes_allowed(principal.user_id)
+        key = idempotency_key.strip()
+        if not key:
+            raise AppError(
+                code="VALIDATION_ERROR",
+                message="Idempotency-Key must be a non-empty string",
+                status_code=400,
+                details={"header": "Idempotency-Key"},
+            )
+        existing = self._store.get_deletion_by_key(principal.user_id, key)
+        if existing is not None:
+            if existing.goal_id != goal_id:
+                raise AppError(
+                    code="IDEMPOTENCY_CONFLICT",
+                    message="Idempotency-Key reused for a different goal",
+                    status_code=409,
+                )
+            return existing, 200 if existing.status == "deleted" else 202
+        goal = self.get_goal(principal, goal_id, allow_deleting=True)
+        try:
+            request, created = self._store.begin_deletion(principal.user_id, goal.id, key)
+        except KeyError as exc:
+            raise AppError(code="NOT_FOUND", message="Resource not found", status_code=404) from exc
+        except RuntimeError as exc:
+            raise AppError(
+                code="DELETION_IN_PROGRESS",
+                message="Goal deletion already in progress",
+                status_code=409,
+            ) from exc
+        if not created:
+            return request, 200 if request.status == "deleted" else 202
+        committed = False
+        try:
+            deleted = self._store.delete_goal(goal.id, principal.user_id)
+            if not deleted:
+                raise AppError(code="NOT_FOUND", message="Resource not found", status_code=404)
+            committed = True
+            from app.core.classroom import get_thread_store
+            from app.core.evidence import get_evidence_store
+            from app.core.mastery import get_mastery_unit
+            from app.core.practice import get_practice_store
+            from app.core.project import get_project_store
+
+            for store in (get_thread_store(), get_evidence_store(), get_practice_store()):
+                delete_for_goal = getattr(store, "delete_for_goal", None)
+                if delete_for_goal is not None:
+                    delete_for_goal(goal.id)
+            get_project_store().delete_for_goal(goal.id)
+            mastery_unit = get_mastery_unit()
+            for mastery_store in (
+                getattr(mastery_unit, "evidence", None),
+                getattr(mastery_unit, "projections", None),
+                getattr(mastery_unit, "review_items", None),
+            ):
+                delete_for_goal = getattr(mastery_store, "delete_for_goal", None)
+                if delete_for_goal is not None:
+                    delete_for_goal(goal.id)
+            from app.core.goal_profiles import get_goal_profile_store
+
+            get_goal_profile_store().delete_for_goal(goal.id)
+            request = self._store.finish_deletion(request.request_id, status="deleted")
+            return request, 202
+        except AppError as exc:
+            self._store.finish_deletion(
+                request.request_id,
+                status="purge_pending" if committed else "delete_failed",
+                error_code=exc.code,
+            )
+            raise
+        except Exception as exc:
+            self._store.finish_deletion(
+                request.request_id,
+                status="purge_pending" if committed else "delete_failed",
+                error_code="DELETE_FAILED",
+            )
+            raise AppError(
+                code="DELETE_FAILED",
+                message="Goal deletion did not complete; check the deletion request status",
+                status_code=409,
+            ) from exc
+
+    def get_deletion(self, principal: Principal, request_id: str) -> DeletionRequest:
+        request = self._store.get_deletion(request_id, principal.user_id)
+        if request is None:
+            raise AppError(code="NOT_FOUND", message="Resource not found", status_code=404)
+        return request
+
+    def get_goal(
+        self,
+        principal: Principal,
+        goal_id: str,
+        *,
+        allow_deleting: bool = False,
+    ) -> GoalEntity:
         goal = self._store.get(goal_id)
         if goal is None:
             raise AppError(
@@ -244,6 +362,12 @@ class GoalService:
                 status_code=404,
             )
         ensure_owner(goal.owner_user_id, principal)
+        if not allow_deleting and goal.lifecycle_status != "active":
+            raise AppError(
+                code="DELETION_IN_PROGRESS",
+                message="Goal is unavailable while deletion is in progress",
+                status_code=409,
+            )
         return goal
 
     def clarify(
@@ -397,6 +521,37 @@ class GoalService:
             locale=locale,
         )
         stored = payload["goal"]
+        from app.core.goal_profiles import get_goal_profile_store
+
+        profile_store = get_goal_profile_store()
+        try:
+            profile_store.update_from_material(
+                user_id=principal.user_id,
+                goal_id=stored.id,
+                material_cursor=f"diagnostic:{stored.id}:{stored.updated_at.isoformat()}",
+                material={
+                    "type": "diagnostic_answer",
+                    "question_id": question_id,
+                    "answer_hash": hash_request_body(answer),
+                },
+            )
+        except KeyError:
+            profile_store.initialize(
+                user_id=principal.user_id,
+                goal_id=stored.id,
+                profile_version=0,
+                payload={},
+            )
+            profile_store.update_from_material(
+                user_id=principal.user_id,
+                goal_id=stored.id,
+                material_cursor=f"diagnostic:{stored.id}:{stored.updated_at.isoformat()}",
+                material={
+                    "type": "diagnostic_answer",
+                    "question_id": question_id,
+                    "answer_hash": hash_request_body(answer),
+                },
+            )
         session_status = str(payload["session_status"])
         snapshot = DiagnosticSnapshot(
             bank_ref="",
@@ -469,6 +624,21 @@ class GoalService:
             idempotency_key=idempotency_key,
             client_confirm_id=client_confirm_id,
         )
+        from app.core.goal_profiles import get_goal_profile_store
+
+        profile_store = get_goal_profile_store()
+        profile = profile_store.get(principal.user_id, stored.id)
+        if profile is not None:
+            snapshot = dict(profile.payload.get("skill_prior_snapshot") or {})
+            snapshot["match_stage"] = "precise"
+            snapshot["course_version_id"] = stored.course_version_id
+            snapshot["plan_version"] = draft.get("plan_version")
+            profile_store.update_from_material(
+                user_id=principal.user_id,
+                goal_id=stored.id,
+                material_cursor=f"plan:{stored.id}:{draft.get('plan_version', 0)}",
+                material={"type": "plan_skill_match", "snapshot": snapshot},
+            )
         return PlanConfirmView(goal=stored, plan=draft, classroom_thread_id=None), status
 
     def revise_plan(

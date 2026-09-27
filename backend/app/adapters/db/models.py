@@ -71,6 +71,59 @@ class LearningGoal(Base, TimestampMixin):
     parsed_fields: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
     plan_json: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
     diagnostic_json: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
+    lifecycle_status: Mapped[str] = mapped_column(Text, nullable=False, default="active")
+    fencing_version: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    deletion_request_id: Mapped[str | None] = mapped_column(Text, nullable=True, index=True)
+
+
+class GoalDeletionRequest(Base, TimestampMixin):
+    """Durable goal deletion tombstone and idempotency state."""
+
+    __tablename__ = "goal_deletion_request"
+    __table_args__ = (
+        UniqueConstraint(
+            "owner_user_id", "idempotency_key", name="uq_goal_deletion_owner_key"
+        ),
+    )
+
+    request_id: Mapped[str] = mapped_column(Text, primary_key=True)
+    owner_user_id: Mapped[str] = mapped_column(Text, nullable=False, index=True)
+    goal_id: Mapped[str] = mapped_column(Text, nullable=False, index=True)
+    idempotency_key: Mapped[str] = mapped_column(Text, nullable=False)
+    status: Mapped[str] = mapped_column(Text, nullable=False, default="processing")
+    error_code: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+
+class GoalProfileRow(Base, TimestampMixin):
+    """目标级画像快照及其材料游标。"""
+
+    __tablename__ = "goal_profile"
+    __table_args__ = (UniqueConstraint("user_id", "goal_id", name="uq_goal_profile_user_goal"),)
+
+    user_id: Mapped[str] = mapped_column(Text, primary_key=True)
+    goal_id: Mapped[str] = mapped_column(Text, primary_key=True)
+    profile_version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    source_user_profile_version: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    source_material_cursor: Mapped[str | None] = mapped_column(Text, nullable=True)
+    status: Mapped[str] = mapped_column(Text, nullable=False, default="active")
+    payload: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
+
+
+class GoalProfileMaterialRow(Base):
+    __tablename__ = "goal_profile_material"
+    __table_args__ = (
+        UniqueConstraint(
+            "goal_id", "material_id", "material_version", name="uq_goal_profile_material"
+        ),
+    )
+
+    goal_id: Mapped[str] = mapped_column(Text, primary_key=True)
+    material_id: Mapped[str] = mapped_column(Text, primary_key=True)
+    material_version: Mapped[int] = mapped_column(Integer, primary_key=True)
+    source_type: Mapped[str] = mapped_column(Text, nullable=False)
+    source_ref: Mapped[str] = mapped_column(Text, nullable=False)
+    summary_hash: Mapped[str] = mapped_column(Text, nullable=False)
+    visibility: Mapped[str] = mapped_column(Text, nullable=False, default="goal")
 
 
 class ClassroomThreadRow(Base, TimestampMixin):
@@ -188,6 +241,9 @@ __all__ = [
     "UserAccount",
     "LearnerProfile",
     "LearningGoal",
+    "GoalDeletionRequest",
+    "GoalProfileRow",
+    "GoalProfileMaterialRow",
     "ClassroomThreadRow",
     "LearningEventRow",
     "IdempotencyRecordRow",

@@ -105,6 +105,18 @@ class ThreadStore:
                 del self._idempotency[k]
             return len(thread_ids)
 
+    def delete_for_goal(self, goal_id: str) -> int:
+        with self._lock:
+            thread_ids = [tid for tid, thread in self._threads.items() if thread.goal_id == goal_id]
+            for tid in thread_ids:
+                thread = self._threads.pop(tid)
+                self._by_goal.pop(thread.goal_id, None)
+                self._in_flight.discard(tid)
+                self._subscribers.pop(tid, None)
+                for event_id in thread.event_ids:
+                    self._events.pop(event_id, None)
+            return len(thread_ids)
+
     def append_event(self, event: LearningEvent) -> LearningEvent:
         """Persist event, then notify SSE subscribers (post-commit equivalent)."""
         with self._lock:

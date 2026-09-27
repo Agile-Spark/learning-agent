@@ -84,7 +84,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
               <div className="invisible absolute top-full right-0 z-20 pt-2 group-focus-within:visible group-hover:visible">
                 <div className="la-menu" role="menu">
                   {setupIncomplete ? null : (
-                    <Link href="/" role="menuitem">
+                    <Link href="/me" role="menuitem">
                       {t('nav.home')}
                     </Link>
                   )}

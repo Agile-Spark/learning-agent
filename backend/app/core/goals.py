@@ -17,12 +17,14 @@ from __future__ import annotations
 
 import hashlib
 import json
+import secrets
 import threading
 import time
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
 
+from app.core.errors import AppError
 from app.domain.goal.models import GoalEntity
 from app.domain.goal.status import GoalStatus
 
@@ -39,6 +41,17 @@ class IdempotencyRecord:
     route: str
     goal_id: str
     response_status: int
+    created_at: float = field(default_factory=time.time)
+
+
+@dataclass
+class DeletionRequest:
+    request_id: str
+    owner_user_id: str
+    goal_id: str
+    key: str
+    status: str = "processing"
+    error_code: str | None = None
     created_at: float = field(default_factory=time.time)
 
 
@@ -60,6 +73,9 @@ def _copy_goal(goal: GoalEntity) -> GoalEntity:
         diagnostic_json=(
             dict(goal.diagnostic_json) if goal.diagnostic_json is not None else None
         ),
+        lifecycle_status=goal.lifecycle_status,
+        fencing_version=goal.fencing_version,
+        deletion_request_id=goal.deletion_request_id,
         created_at=goal.created_at,
         updated_at=goal.updated_at,
     )
@@ -73,9 +89,18 @@ class GoalStore:
         self._goals: dict[str, GoalEntity] = {}
         # (owner_user_id, key) → record
         self._idempotency: dict[tuple[str, str], IdempotencyRecord] = {}
+        self._deletions: dict[str, DeletionRequest] = {}
+        self._deletion_by_key: dict[tuple[str, str], str] = {}
 
     def put(self, goal: GoalEntity) -> GoalEntity:
         with self._lock:
+            existing = self._goals.get(goal.id)
+            if existing is not None and existing.lifecycle_status != "active":
+                raise AppError(
+                    code="DELETION_IN_PROGRESS",
+                    message="Goal is unavailable while deletion is in progress",
+                    status_code=409,
+                )
             stored = _copy_goal(goal)
             self._goals[goal.id] = stored
             return _copy_goal(stored)
@@ -92,7 +117,7 @@ class GoalStore:
             items = [
                 _copy_goal(g)
                 for g in self._goals.values()
-                if g.owner_user_id == owner_user_id
+                if g.owner_user_id == owner_user_id and g.lifecycle_status == "active"
             ]
         items.sort(key=lambda g: g.created_at, reverse=True)
         return items
@@ -155,10 +180,74 @@ class GoalStore:
                 del self._idempotency[k]
             return len(goal_ids)
 
+    def begin_deletion(
+        self, owner_user_id: str, goal_id: str, key: str
+    ) -> tuple[DeletionRequest, bool]:
+        with self._lock:
+            existing_id = self._deletion_by_key.get((owner_user_id, key))
+            if existing_id:
+                existing = self._deletions[existing_id]
+                return DeletionRequest(**vars(existing)), False
+            goal = self._goals.get(goal_id)
+            if goal is None or goal.owner_user_id != owner_user_id:
+                raise KeyError(goal_id)
+            if goal.lifecycle_status != "active":
+                raise RuntimeError("goal deletion already in progress")
+            request = DeletionRequest(
+                request_id=f"del_{secrets.token_urlsafe(16)}",
+                owner_user_id=owner_user_id,
+                goal_id=goal_id,
+                key=key,
+            )
+            self._deletions[request.request_id] = request
+            self._deletion_by_key[(owner_user_id, key)] = request.request_id
+            goal.lifecycle_status = "deleting"
+            goal.fencing_version += 1
+            goal.deletion_request_id = request.request_id
+            return DeletionRequest(**vars(request)), True
+
+    def finish_deletion(
+        self, request_id: str, *, status: str, error_code: str | None = None
+    ) -> DeletionRequest:
+        with self._lock:
+            request = self._deletions[request_id]
+            request.status = status
+            request.error_code = error_code
+            goal = self._goals.get(request.goal_id)
+            if goal is not None and status == "delete_failed":
+                goal.lifecycle_status = "delete_failed"
+            return DeletionRequest(**vars(request))
+
+    def get_deletion(self, request_id: str, owner_user_id: str) -> DeletionRequest | None:
+        with self._lock:
+            request = self._deletions.get(request_id)
+            if request is None or request.owner_user_id != owner_user_id:
+                return None
+            return DeletionRequest(**vars(request))
+
+    def get_deletion_by_key(self, owner_user_id: str, key: str) -> DeletionRequest | None:
+        with self._lock:
+            request_id = self._deletion_by_key.get((owner_user_id, key))
+            if request_id is None:
+                return None
+            return DeletionRequest(**vars(self._deletions[request_id]))
+
+    def delete_goal(self, goal_id: str, owner_user_id: str) -> bool:
+        with self._lock:
+            goal = self._goals.get(goal_id)
+            if goal is None or goal.owner_user_id != owner_user_id:
+                return False
+            if goal.lifecycle_status != "deleting":
+                return False
+            del self._goals[goal_id]
+            return True
+
     def clear(self) -> None:
         with self._lock:
             self._goals.clear()
             self._idempotency.clear()
+            self._deletions.clear()
+            self._deletion_by_key.clear()
 
     def _purge_expired_locked(self) -> None:
         now = time.time()

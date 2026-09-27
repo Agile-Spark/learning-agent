@@ -1750,6 +1750,287 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+    delete:
+      tags:
+      - goals
+      summary: Permanently delete a learning goal
+      description: Deletes a goal after active work has stopped and keeps an idempotent
+        tombstone.
+      operationId: delete_goal_api_v2_goals__goal_id__delete
+      parameters:
+      - name: goal_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Goal Id
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          description: UUID idempotency key required for create/write operations.
+          examples:
+          - 550e8400-e29b-41d4-a716-446655440000
+          title: Idempotency-Key
+        description: UUID idempotency key required for create/write operations.
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GoalDeletionResponse'
+        '401':
+          description: Unauthenticated (`UNAUTHENTICATED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden (`FORBIDDEN`) or CSRF validation failed (`CSRF_FAILED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Not found or not visible to subject (`NOT_FOUND`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Idempotency key reused with a different body (`IDEMPOTENCY_CONFLICT`)
+            or confirm version mismatch (`VERSION_CONFLICT`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Illegal goal state transition (`STATE_TRANSITION_DENIED`),
+            goal not confirmed for classroom (`GOAL_NOT_CONFIRMED`), or missing curriculum
+            script (`CURRICULUM_SCRIPT_MISSING`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Rate limited (`RATE_LIMITED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '502':
+          description: Upstream model failure (`UPSTREAM_MODEL_ERROR`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: Model gateway not configured (`MODEL_CONFIG_MISSING`) or dependency
+            unavailable (`REDIS_UNAVAILABLE` / `SANDBOX_UNAVAILABLE`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '504':
+          description: Upstream timeout (`UPSTREAM_TIMEOUT`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '501':
+          description: Contract stub not implemented (`NOT_IMPLEMENTED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '400':
+          description: Validation failed (`VALIDATION_ERROR`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v2/goals/{goal_id}/profile:
+    get:
+      tags:
+      - goals
+      summary: Get goal-scoped learner profile
+      operationId: get_goal_profile_api_v2_goals__goal_id__profile_get
+      parameters:
+      - name: goal_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Goal Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GoalProfileResponse'
+        '401':
+          description: Unauthenticated (`UNAUTHENTICATED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden (`FORBIDDEN`) or CSRF validation failed (`CSRF_FAILED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Not found or not visible to subject (`NOT_FOUND`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Idempotency key reused with a different body (`IDEMPOTENCY_CONFLICT`)
+            or confirm version mismatch (`VERSION_CONFLICT`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Illegal goal state transition (`STATE_TRANSITION_DENIED`),
+            goal not confirmed for classroom (`GOAL_NOT_CONFIRMED`), or missing curriculum
+            script (`CURRICULUM_SCRIPT_MISSING`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Rate limited (`RATE_LIMITED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '502':
+          description: Upstream model failure (`UPSTREAM_MODEL_ERROR`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: Model gateway not configured (`MODEL_CONFIG_MISSING`) or dependency
+            unavailable (`REDIS_UNAVAILABLE` / `SANDBOX_UNAVAILABLE`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '504':
+          description: Upstream timeout (`UPSTREAM_TIMEOUT`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '501':
+          description: Contract stub not implemented (`NOT_IMPLEMENTED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '400':
+          description: Validation failed (`VALIDATION_ERROR`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v2/deletion-requests/{request_id}:
+    get:
+      tags:
+      - goals
+      summary: Get goal deletion request status
+      operationId: get_deletion_request_api_v2_deletion_requests__request_id__get
+      parameters:
+      - name: request_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Request Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GoalDeletionResponse'
+        '401':
+          description: Unauthenticated (`UNAUTHENTICATED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden (`FORBIDDEN`) or CSRF validation failed (`CSRF_FAILED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Not found or not visible to subject (`NOT_FOUND`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Idempotency key reused with a different body (`IDEMPOTENCY_CONFLICT`)
+            or confirm version mismatch (`VERSION_CONFLICT`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Illegal goal state transition (`STATE_TRANSITION_DENIED`),
+            goal not confirmed for classroom (`GOAL_NOT_CONFIRMED`), or missing curriculum
+            script (`CURRICULUM_SCRIPT_MISSING`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Rate limited (`RATE_LIMITED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '502':
+          description: Upstream model failure (`UPSTREAM_MODEL_ERROR`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: Model gateway not configured (`MODEL_CONFIG_MISSING`) or dependency
+            unavailable (`REDIS_UNAVAILABLE` / `SANDBOX_UNAVAILABLE`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '504':
+          description: Upstream timeout (`UPSTREAM_TIMEOUT`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '501':
+          description: Contract stub not implemented (`NOT_IMPLEMENTED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '400':
+          description: Validation failed (`VALIDATION_ERROR`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /api/v2/goals/{goal_id}/clarify:
     post:
       tags:
@@ -7208,6 +7489,29 @@ components:
       - raw_text
       title: GoalCreateRequest
       description: POST /goals body.
+    GoalDeletionResponse:
+      properties:
+        request_id:
+          type: string
+          title: Request Id
+        goal_id:
+          type: string
+          title: Goal Id
+        status:
+          type: string
+          title: Status
+        error_code:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Error Code
+      type: object
+      required:
+      - request_id
+      - goal_id
+      - status
+      title: GoalDeletionResponse
+      description: DELETE /goals/{goal_id} and deletion request status.
     GoalListResponse:
       properties:
         items:
@@ -7225,6 +7529,46 @@ components:
       - items
       title: GoalListResponse
       description: GET /goals.
+    GoalProfileResponse:
+      properties:
+        user_id:
+          type: string
+          title: User Id
+        goal_id:
+          type: string
+          title: Goal Id
+        profile_version:
+          type: integer
+          title: Profile Version
+        source_user_profile_version:
+          type: integer
+          title: Source User Profile Version
+        source_material_cursor:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Source Material Cursor
+        status:
+          type: string
+          title: Status
+          default: active
+        payload:
+          additionalProperties: true
+          type: object
+          title: Payload
+        updated_at:
+          type: string
+          format: date-time
+          title: Updated At
+      type: object
+      required:
+      - user_id
+      - goal_id
+      - profile_version
+      - source_user_profile_version
+      - updated_at
+      title: GoalProfileResponse
+      description: 目标画像：在创建目标时复制用户画像，后续按目标材料递增。
     GoalResponse:
       properties:
         id:

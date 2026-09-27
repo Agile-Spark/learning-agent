@@ -29,6 +29,9 @@ class GoalEntity:
     parsed_fields: dict[str, Any] = field(default_factory=dict)
     plan_json: dict[str, Any] | None = None
     diagnostic_json: dict[str, Any] | None = None
+    lifecycle_status: str = "active"
+    fencing_version: int = 0
+    deletion_request_id: str | None = None
     created_at: datetime = field(default_factory=utc_now)
     updated_at: datetime = field(default_factory=utc_now)
 

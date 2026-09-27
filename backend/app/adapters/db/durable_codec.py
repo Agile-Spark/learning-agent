@@ -107,7 +107,12 @@ def _split(
         return str(result.id), owner, result.to_dict(), None
     if kind == "mastery_projection":
         payload = result.to_dict()
-        return f"{result.user_id}:{result.node_id}", str(result.user_id), payload, None
+        return (
+            f"{result.user_id}:{result.goal_id or ''}:{result.node_id}",
+            str(result.user_id),
+            payload,
+            None,
+        )
     return "", "", {}, None
 
 
@@ -215,6 +220,7 @@ def apply_row(kind: str, payload: dict[str, Any], content: bytes | None) -> None
             NodeMasteryProjection(
                 user_id=payload["user_id"],
                 node_id=payload["node_id"],
+                goal_id=payload.get("goal_id"),
                 dimensions=dict(payload.get("dimensions") or {}),
                 score=float(payload.get("score") or 0),
                 algorithm_version=payload.get("algorithm_version") or "v0",

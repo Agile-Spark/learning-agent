@@ -46,12 +46,16 @@ class MasteryEvidenceStore:
             item = self._by_id.get(evidence_id)
             return replace(item) if item is not None else None
 
-    def list_for_node(self, user_id: str, node_id: str) -> list[MasteryEvidence]:
+    def list_for_node(
+        self, user_id: str, node_id: str, goal_id: str | None = None
+    ) -> list[MasteryEvidence]:
         with self._lock:
             return [
                 replace(self._by_id[eid])
                 for eid in self._order
-                if (row := self._by_id[eid]).user_id == user_id and row.node_id == node_id
+                if (row := self._by_id[eid]).user_id == user_id
+                and row.node_id == node_id
+                and row.goal_id == goal_id
             ]
 
     def list_for_user(self, user_id: str) -> list[MasteryEvidence]:
@@ -75,6 +79,20 @@ class MasteryEvidenceStore:
             self._order = keep_order
             return removed
 
+    def delete_for_goal(self, goal_id: str) -> int:
+        with self._lock:
+            keep_order: list[str] = []
+            removed = 0
+            for evidence_id in self._order:
+                row = self._by_id[evidence_id]
+                if row.goal_id == goal_id:
+                    del self._by_id[evidence_id]
+                    removed += 1
+                else:
+                    keep_order.append(evidence_id)
+            self._order = keep_order
+            return removed
+
     def clear(self) -> None:
         with self._lock:
             self._by_id.clear()
@@ -86,11 +104,11 @@ class MasteryProjectionStore:
 
     def __init__(self) -> None:
         self._lock = threading.Lock()
-        self._by_key: dict[tuple[str, str], NodeMasteryProjection] = {}
+        self._by_key: dict[tuple[str, str, str], NodeMasteryProjection] = {}
 
     def upsert(self, projection: NodeMasteryProjection) -> NodeMasteryProjection:
         with self._lock:
-            key = (projection.user_id, projection.node_id)
+            key = (projection.user_id, projection.goal_id or "", projection.node_id)
             existing = self._by_key.get(key)
             version = (existing.version + 1) if existing is not None else projection.version
             # Preserve authoritative mastered from projector; skip always OFF.
@@ -98,18 +116,35 @@ class MasteryProjectionStore:
             self._by_key[key] = stored
             return replace(stored)
 
-    def get(self, user_id: str, node_id: str) -> NodeMasteryProjection | None:
+    def get(
+        self, user_id: str, node_id: str, goal_id: str | None = None
+    ) -> NodeMasteryProjection | None:
         with self._lock:
-            item = self._by_key.get((user_id, node_id))
+            item = self._by_key.get((user_id, goal_id or "", node_id))
             return replace(item) if item is not None else None
 
     def list_for_user(self, user_id: str) -> list[NodeMasteryProjection]:
         with self._lock:
             return [
                 replace(p)
-                for (uid, _), p in sorted(self._by_key.items(), key=lambda kv: kv[0][1])
+                for (uid, _goal, _node), p in sorted(self._by_key.items(), key=lambda kv: kv[0][2])
                 if uid == user_id
             ]
+
+    def list_for_goal(self, user_id: str, goal_id: str) -> list[NodeMasteryProjection]:
+        with self._lock:
+            return [
+                replace(p)
+                for (uid, gid, _node), p in self._by_key.items()
+                if uid == user_id and gid == goal_id
+            ]
+
+    def delete_for_goal(self, goal_id: str) -> int:
+        with self._lock:
+            keys = [k for k, p in self._by_key.items() if p.goal_id == goal_id]
+            for key in keys:
+                del self._by_key[key]
+            return len(keys)
 
     def delete_for_user(self, user_id: str) -> int:
         with self._lock:
@@ -139,6 +174,21 @@ class ReviewItemStore:
     def list_for_user(self, user_id: str) -> list[ReviewItemPlaceholder]:
         with self._lock:
             return [replace(i) for i in self._by_id.values() if i.user_id == user_id]
+
+    def list_for_goal(self, user_id: str, goal_id: str) -> list[ReviewItemPlaceholder]:
+        with self._lock:
+            return [
+                replace(i)
+                for i in self._by_id.values()
+                if i.user_id == user_id and i.goal_id == goal_id
+            ]
+
+    def delete_for_goal(self, goal_id: str) -> int:
+        with self._lock:
+            ids = [iid for iid, item in self._by_id.items() if item.goal_id == goal_id]
+            for item_id in ids:
+                del self._by_id[item_id]
+            return len(ids)
 
     def delete_for_user(self, user_id: str) -> int:
         with self._lock:

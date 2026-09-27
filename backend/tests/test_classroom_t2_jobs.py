@@ -12,12 +12,13 @@ from types import SimpleNamespace
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, delete, select
+from sqlalchemy.engine import Engine
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from app.adapters.db.base import Base
-from app.adapters.db.models import ClassroomThreadRow
+from app.adapters.db.models import ClassroomThreadRow, LearningGoal
 from app.adapters.db.transaction import PgModuleTransaction
 from app.adapters.sandbox.mock_sandbox import MockSandboxAdapter
 from app.application.practice_service import PracticeService
@@ -58,6 +59,20 @@ from app.workers.handlers.classroom_sandbox_dispatch import drain_classroom_sand
 from tests.helpers.auth import login_as
 
 
+def _seed_goal(engine: Engine, *, goal_id: str, owner_user_id: str) -> None:
+    with sessionmaker(bind=engine)() as session:
+        session.add(
+            LearningGoal(
+                id=goal_id,
+                owner_user_id=owner_user_id,
+                raw_text="Classroom test",
+                status="active",
+                parsed_fields={},
+            )
+        )
+        session.commit()
+
+
 @pytest.fixture(params=["memory", "sqlite"])
 def classroom_store(request: pytest.FixtureRequest) -> Iterator[ClassroomV2StoreFactory]:
     if request.param == "memory":
@@ -69,6 +84,8 @@ def classroom_store(request: pytest.FixtureRequest) -> Iterator[ClassroomV2Store
         poolclass=StaticPool,
     )
     Base.metadata.create_all(engine)
+    for goal_id in ("goal_t2", "goal_reentry"):
+        _seed_goal(engine, goal_id=goal_id, owner_user_id="usr_t2")
     yield PgClassroomV2Store(sessionmaker(bind=engine))
     engine.dispose()
 
@@ -121,6 +138,7 @@ def test_pg_concurrent_first_thread_create_returns_one_id() -> None:
     store = PgClassroomV2Store(sessionmaker(bind=engine))
     owner_user_id = f"usr_concurrent_{uuid.uuid4().hex}"
     goal_id = f"goal_concurrent_{uuid.uuid4().hex}"
+    _seed_goal(engine, goal_id=goal_id, owner_user_id=owner_user_id)
     barrier = Barrier(8)
 
     def create_once() -> str:
@@ -199,6 +217,7 @@ def test_dispatched_job_requires_reconciliation(
 def test_accept_persists_job_and_outbox_in_sqlite() -> None:
     engine = create_engine("sqlite+pysqlite:///:memory:", poolclass=StaticPool)
     Base.metadata.create_all(engine)
+    _seed_goal(engine, goal_id="goal_t2", owner_user_id="usr_t2")
     store = PgClassroomV2Store(sessionmaker(bind=engine))
     _, run_id = _accepted(store)
     with sessionmaker(bind=engine)() as session:
@@ -213,6 +232,7 @@ def test_accept_persists_job_and_outbox_in_sqlite() -> None:
 def test_pg_uow_rolls_back_cross_entity_runtime_write_set() -> None:
     engine = create_engine("sqlite+pysqlite:///:memory:", poolclass=StaticPool)
     Base.metadata.create_all(engine)
+    _seed_goal(engine, goal_id="goal_rollback", owner_user_id="usr_rollback")
     store = PgClassroomV2Store(sessionmaker(bind=engine))
     facade = ClassroomV2Facade(store)
     thread = facade.create_thread(
@@ -270,6 +290,7 @@ def test_pg_uow_rolls_back_cross_entity_runtime_write_set() -> None:
 def test_shared_pg_transaction_rolls_back_classroom_and_dependency_modules() -> None:
     engine = create_engine("sqlite+pysqlite:///:memory:", poolclass=StaticPool)
     Base.metadata.create_all(engine)
+    _seed_goal(engine, goal_id="goal_cross_module", owner_user_id="usr_cross_module")
     session_factory = sessionmaker(bind=engine)
     classroom_store = PgClassroomV2Store(session_factory)
     dependency_store = PgDependencyJobStore(session_factory)

@@ -129,6 +129,7 @@ class NodeMasteryProjection:
     node_id: str
     dimensions: dict[str, bool]
     score: float
+    goal_id: str | None = None
     algorithm_version: str = ALGORITHM_VERSION
     algorithm_state: str = ALGORITHM_STATE
     version: int = 1
@@ -158,6 +159,7 @@ class NodeMasteryProjection:
         return {
             "user_id": self.user_id,
             "node_id": self.node_id,
+            "goal_id": self.goal_id,
             "dimensions": dict(self.dimensions),
             "score": self.score,
             "algorithm_version": self.algorithm_version,
@@ -182,6 +184,7 @@ class ReviewItemPlaceholder:
     id: str
     user_id: str
     node_id: str
+    goal_id: str | None = None
     due_at: datetime | None = None
     interval_days: int | None = None
     status: str = "placeholder"
@@ -193,6 +196,7 @@ class ReviewItemPlaceholder:
             "id": self.id,
             "user_id": self.user_id,
             "node_id": self.node_id,
+            "goal_id": self.goal_id,
             "due_at": self.due_at.isoformat() if self.due_at else None,
             "interval_days": self.interval_days,
             "status": self.status,
@@ -210,6 +214,7 @@ class MasteryOutboxEvent:
     user_id: str
     node_id: str
     payload: dict[str, Any]
+    goal_id: str | None = None
     committed: bool = False
     published: bool = False
     created_at: datetime = field(default_factory=utc_now)

@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 import queue
+import secrets
 import threading
 from datetime import UTC, datetime
 from typing import Any
@@ -12,8 +15,19 @@ from sqlalchemy.orm import Session
 
 from app.adapters.db.engine import get_session_factory
 from app.adapters.db.models import (
+    AgentActionRow,
+    AgentApprovalRow,
+    AgentAttemptRow,
+    AgentRunRow,
     ClassroomCheckpoint,
+    ClassroomEventJournalRow,
+    ClassroomOutboxRow,
+    ClassroomRunJobRow,
     ClassroomThreadRow,
+    DurableRecord,
+    GoalDeletionRequest,
+    GoalProfileMaterialRow,
+    GoalProfileRow,
     IdempotencyRecordRow,
     LearnerProfile,
     LearningEventRow,
@@ -26,8 +40,10 @@ from app.core.classroom import (
     SSE_SUBSCRIBER_QUEUE_SIZE,
     ClassroomIdempotencyRecord,
 )
+from app.core.errors import AppError
+from app.core.goal_profiles import GoalProfileRecord
 from app.core.goals import IDEMPOTENCY_TTL_SECONDS as GOAL_IDEMPOTENCY_TTL
-from app.core.goals import IdempotencyRecord
+from app.core.goals import DeletionRequest, IdempotencyRecord
 from app.core.profiles import ProfileRecord
 from app.domain.classroom.models import (
     CheckpointRecord,
@@ -55,6 +71,115 @@ def _as_utc(value: datetime) -> datetime:
     if value.tzinfo is None:
         return value.replace(tzinfo=UTC)
     return value
+
+
+_DATABASE_ONLY_GOAL_DURABLE_KINDS = frozenset(
+    {"practice_session", "evidence", "mastery_evidence", "mastery_projection", "badge"}
+)
+_DURABLE_REFERENCE_KEYS = frozenset(
+    {"goal_id", "thread_id", "run_id", "practice_id", "resource_id"}
+)
+
+
+def _durable_references(payload: Any, resource_ids: set[str]) -> bool:
+    if isinstance(payload, list):
+        return any(_durable_references(value, resource_ids) for value in payload)
+    if not isinstance(payload, dict):
+        return False
+    for key, value in payload.items():
+        if key in _DURABLE_REFERENCE_KEYS and isinstance(value, str):
+            if value in resource_ids:
+                return True
+        if isinstance(value, dict | list) and _durable_references(value, resource_ids):
+            return True
+    return False
+
+
+def _deletion_resources(
+    session: Session, goal_id: str, owner_user_id: str
+) -> tuple[list[str], list[str], list[DurableRecord]]:
+    thread_ids = list(
+        session.scalars(
+            select(ClassroomThreadRow.id).where(ClassroomThreadRow.goal_id == goal_id)
+        ).all()
+    )
+    run_ids = (
+        list(
+            session.scalars(
+                select(AgentRunRow.id).where(AgentRunRow.thread_id.in_(thread_ids))
+            ).all()
+        )
+        if thread_ids
+        else []
+    )
+    if run_ids:
+        active_run = session.scalar(
+            select(AgentRunRow.id)
+            .where(
+                AgentRunRow.id.in_(run_ids),
+                AgentRunRow.status.not_in(("succeeded", "failed", "cancelled")),
+            )
+            .limit(1)
+        )
+        active_job = session.scalar(
+            select(ClassroomRunJobRow.run_id)
+            .where(
+                ClassroomRunJobRow.run_id.in_(run_ids),
+                ClassroomRunJobRow.status != "done",
+            )
+            .limit(1)
+        )
+        pending_dispatch = session.scalar(
+            select(ClassroomOutboxRow.id)
+            .where(
+                ClassroomOutboxRow.run_id.in_(run_ids),
+                ClassroomOutboxRow.event_type == "sandbox.dispatch_requested",
+                ClassroomOutboxRow.delivered_at.is_(None),
+            )
+            .limit(1)
+        )
+        if active_run or active_job or pending_dispatch:
+            raise AppError(
+                code="DELETE_NOT_READY",
+                message="Goal still has active work",
+                status_code=409,
+            )
+        if session.scalar(
+            select(AgentActionRow.id).where(AgentActionRow.run_id.in_(run_ids)).limit(1)
+        ):
+            raise AppError(
+                code="RESOURCE_PREPARE_UNAVAILABLE",
+                message="Goal sandbox actions require external cleanup",
+                status_code=409,
+            )
+
+    durable_rows = session.scalars(
+        select(DurableRecord).where(DurableRecord.owner_user_id == owner_user_id)
+    ).all()
+    practice_ids = {
+        str(durable.doc_id)
+        for durable in durable_rows
+        if durable.kind == "practice_session"
+        and (durable.payload or {}).get("goal_id") == goal_id
+    }
+    resource_ids = {goal_id, *thread_ids, *run_ids, *practice_ids}
+    linked_durable = [
+        durable
+        for durable in durable_rows
+        if _durable_references(durable.payload or {}, resource_ids)
+    ]
+    unsupported = {
+        durable.kind
+        for durable in linked_durable
+        if durable.kind not in _DATABASE_ONLY_GOAL_DURABLE_KINDS
+    }
+    if unsupported or any(durable.kind == "export_object" for durable in durable_rows):
+        raise AppError(
+            code="RESOURCE_PREPARE_UNAVAILABLE",
+            message="Goal resources require a verified external cleanup adapter",
+            status_code=409,
+        )
+    return thread_ids, run_ids, linked_durable
 
 
 # ---------------------------------------------------------------------------
@@ -144,20 +269,166 @@ def _profile_from_row(row: LearnerProfile) -> ProfileRecord:
     )
 
 
+class SqlAlchemyGoalProfileStore:
+    """Persistent target-scoped profile store."""
+
+    def initialize(
+        self, *, user_id: str, goal_id: str, profile_version: int, payload: dict[str, Any]
+    ) -> GoalProfileRecord:
+        factory = _require_factory()
+        session: Session = factory()
+        try:
+            goal = session.scalar(
+                select(LearningGoal)
+                .where(LearningGoal.id == goal_id, LearningGoal.owner_user_id == user_id)
+                .with_for_update()
+            )
+            if goal is None or goal.lifecycle_status != "active":
+                raise KeyError(goal_id)
+            row = session.get(GoalProfileRow, (user_id, goal_id))
+            if row is None:
+                row = GoalProfileRow(
+                    user_id=user_id,
+                    goal_id=goal_id,
+                    profile_version=1,
+                    source_user_profile_version=profile_version,
+                    payload=dict(payload),
+                )
+                session.add(row)
+            session.commit()
+            return _goal_profile_from_row(row)
+        except Exception:
+            session.rollback()
+            raise
+        finally:
+            session.close()
+
+    def get(self, user_id: str, goal_id: str) -> GoalProfileRecord | None:
+        factory = _require_factory()
+        session: Session = factory()
+        try:
+            row = session.get(GoalProfileRow, (user_id, goal_id))
+            return _goal_profile_from_row(row) if row else None
+        finally:
+            session.close()
+
+    def update_from_material(
+        self,
+        *,
+        user_id: str,
+        goal_id: str,
+        material_cursor: str,
+        material: dict[str, Any],
+    ) -> GoalProfileRecord:
+        factory = _require_factory()
+        session: Session = factory()
+        try:
+            goal = session.scalar(
+                select(LearningGoal)
+                .where(LearningGoal.id == goal_id, LearningGoal.owner_user_id == user_id)
+                .with_for_update()
+            )
+            if goal is None or goal.lifecycle_status != "active":
+                raise KeyError(goal_id)
+            row = session.scalar(
+                select(GoalProfileRow)
+                .where(GoalProfileRow.user_id == user_id, GoalProfileRow.goal_id == goal_id)
+                .with_for_update()
+            )
+            if row is None:
+                raise KeyError(goal_id)
+            material_key = (goal_id, material_cursor, 1)
+            if session.get(GoalProfileMaterialRow, material_key) is not None:
+                return _goal_profile_from_row(row)
+            summary = json.dumps(material, sort_keys=True, separators=(",", ":"), default=str)
+            session.add(
+                GoalProfileMaterialRow(
+                    goal_id=goal_id,
+                    material_id=material_cursor,
+                    material_version=1,
+                    source_type=str(material.get("type") or "unknown"),
+                    source_ref=material_cursor,
+                    summary_hash=hashlib.sha256(summary.encode("utf-8")).hexdigest(),
+                    visibility="goal",
+                )
+            )
+            payload = dict(row.payload or {})
+            payload["materials"] = [*payload.get("materials", []), dict(material)]
+            row.payload = payload
+            row.profile_version = int(row.profile_version or 0) + 1
+            row.source_material_cursor = material_cursor
+            session.commit()
+            return _goal_profile_from_row(row)
+        except Exception:
+            session.rollback()
+            raise
+        finally:
+            session.close()
+
+    def delete_for_goal(self, goal_id: str) -> int:
+        factory = _require_factory()
+        session: Session = factory()
+        try:
+            session.execute(
+                delete(GoalProfileMaterialRow).where(
+                    GoalProfileMaterialRow.goal_id == goal_id
+                )
+            )
+            result = session.execute(
+                delete(GoalProfileRow).where(GoalProfileRow.goal_id == goal_id)
+            )
+            session.commit()
+            return int(getattr(result, "rowcount", 0) or 0)
+        except Exception:
+            session.rollback()
+            raise
+        finally:
+            session.close()
+
+
+def _goal_profile_from_row(row: GoalProfileRow) -> GoalProfileRecord:
+    return GoalProfileRecord(
+        user_id=row.user_id,
+        goal_id=row.goal_id,
+        profile_version=int(row.profile_version or 0),
+        source_user_profile_version=int(row.source_user_profile_version or 0),
+        source_material_cursor=row.source_material_cursor,
+        status=row.status,
+        payload=dict(row.payload or {}),
+        updated_at=_as_utc(row.updated_at),
+    )
+
+
 # ---------------------------------------------------------------------------
 # Goals (+ goal-scoped idempotency via shared table)
 # ---------------------------------------------------------------------------
 
 
 class SqlAlchemyGoalStore:
+    def __init__(self) -> None:
+        self._deletions: dict[str, DeletionRequest] = {}
+        self._deletion_by_key: dict[tuple[str, str], str] = {}
+        self._deletion_lock = threading.Lock()
+
     def put(self, goal: GoalEntity) -> GoalEntity:
         factory = _require_factory()
         session: Session = factory()
         try:
-            row = session.get(LearningGoal, goal.id)
+            row = session.scalar(
+                select(LearningGoal)
+                .where(LearningGoal.id == goal.id)
+                .with_for_update()
+                .execution_options(populate_existing=True)
+            )
             if row is None:
                 row = LearningGoal(id=goal.id)
                 session.add(row)
+            elif row.lifecycle_status != "active":
+                raise AppError(
+                    code="DELETION_IN_PROGRESS",
+                    message="Goal is unavailable while deletion is in progress",
+                    status_code=409,
+                )
             row.owner_user_id = goal.owner_user_id
             row.raw_text = goal.raw_text
             row.status = (
@@ -171,6 +442,8 @@ class SqlAlchemyGoalStore:
             row.diagnostic_json = (
                 dict(goal.diagnostic_json) if goal.diagnostic_json is not None else None
             )
+            if row.lifecycle_status is None:
+                row.lifecycle_status = "active"
             row.created_at = goal.created_at
             row.updated_at = goal.updated_at
             session.commit()
@@ -197,7 +470,10 @@ class SqlAlchemyGoalStore:
         try:
             rows = session.scalars(
                 select(LearningGoal)
-                .where(LearningGoal.owner_user_id == owner_user_id)
+                .where(
+                    LearningGoal.owner_user_id == owner_user_id,
+                    LearningGoal.lifecycle_status == "active",
+                )
                 .order_by(LearningGoal.created_at.desc())
             ).all()
             return [_goal_from_row(r) for r in rows]
@@ -287,11 +563,207 @@ class SqlAlchemyGoalStore:
         finally:
             session.close()
 
+    def begin_deletion(
+        self, owner_user_id: str, goal_id: str, key: str
+    ) -> tuple[DeletionRequest, bool]:
+        factory = _require_factory()
+        session: Session = factory()
+        try:
+            existing = session.scalar(select(GoalDeletionRequest).where(
+                GoalDeletionRequest.owner_user_id == owner_user_id,
+                GoalDeletionRequest.idempotency_key == key,
+            ))
+            if existing is not None:
+                return _deletion_from_row(existing), False
+            goal = session.scalar(
+                select(LearningGoal)
+                .where(
+                    LearningGoal.id == goal_id,
+                    LearningGoal.owner_user_id == owner_user_id,
+                )
+                .with_for_update()
+            )
+            if goal is None:
+                raise KeyError(goal_id)
+            if goal.lifecycle_status != "active":
+                raise RuntimeError("goal deletion already in progress")
+            _deletion_resources(session, goal_id, owner_user_id)
+            row = GoalDeletionRequest(
+                request_id=f"del_{secrets.token_urlsafe(16)}",
+                owner_user_id=owner_user_id,
+                goal_id=goal_id,
+                idempotency_key=key,
+                status="processing",
+            )
+            session.add(row)
+            goal.lifecycle_status = "deleting"
+            goal.fencing_version = int(goal.fencing_version or 0) + 1
+            goal.deletion_request_id = row.request_id
+            session.commit()
+            return _deletion_from_row(row), True
+        except Exception:
+            session.rollback()
+            raise
+        finally:
+            session.close()
+
+    def finish_deletion(
+        self, request_id: str, *, status: str, error_code: str | None = None
+    ) -> DeletionRequest:
+        factory = _require_factory()
+        session: Session = factory()
+        try:
+            row = session.get(GoalDeletionRequest, request_id)
+            if row is None:
+                raise KeyError(request_id)
+            row.status = status
+            row.error_code = error_code
+            if status == "delete_failed":
+                goal = session.get(LearningGoal, row.goal_id)
+                if goal is not None and goal.deletion_request_id == request_id:
+                    goal.lifecycle_status = "delete_failed"
+            session.commit()
+            return _deletion_from_row(row)
+        finally:
+            session.close()
+
+    def get_deletion(self, request_id: str, owner_user_id: str) -> DeletionRequest | None:
+        factory = _require_factory()
+        session: Session = factory()
+        try:
+            row = session.scalar(select(GoalDeletionRequest).where(
+                GoalDeletionRequest.request_id == request_id,
+                GoalDeletionRequest.owner_user_id == owner_user_id,
+            ))
+            return _deletion_from_row(row) if row else None
+        finally:
+            session.close()
+
+    def get_deletion_by_key(self, owner_user_id: str, key: str) -> DeletionRequest | None:
+        factory = _require_factory()
+        session: Session = factory()
+        try:
+            row = session.scalar(select(GoalDeletionRequest).where(
+                GoalDeletionRequest.owner_user_id == owner_user_id,
+                GoalDeletionRequest.idempotency_key == key,
+            ))
+            return _deletion_from_row(row) if row else None
+        finally:
+            session.close()
+
+    def delete_goal(self, goal_id: str, owner_user_id: str) -> bool:
+        factory = _require_factory()
+        session: Session = factory()
+        try:
+            row = session.scalar(
+                select(LearningGoal).where(
+                    LearningGoal.id == goal_id,
+                    LearningGoal.owner_user_id == owner_user_id,
+                ).with_for_update()
+            )
+            if row is None:
+                return False
+
+            if row.lifecycle_status != "deleting":
+                return False
+
+            request = (
+                session.get(GoalDeletionRequest, row.deletion_request_id)
+                if row.deletion_request_id
+                else None
+            )
+            if request is None or request.status != "processing":
+                raise AppError(
+                    code="DELETE_FAILED",
+                    message="Goal deletion request is not active",
+                    status_code=409,
+                )
+
+            thread_ids, run_ids, linked_durable = _deletion_resources(
+                session, goal_id, owner_user_id
+            )
+            resource_ids = {goal_id, *thread_ids, *run_ids}
+            resource_ids.update(
+                str(durable.doc_id)
+                for durable in linked_durable
+                if durable.kind == "practice_session"
+            )
+
+            if run_ids:
+                session.execute(
+                    delete(AgentApprovalRow).where(AgentApprovalRow.run_id.in_(run_ids))
+                )
+                session.execute(
+                    delete(AgentActionRow).where(AgentActionRow.run_id.in_(run_ids))
+                )
+                session.execute(
+                    delete(ClassroomOutboxRow).where(
+                        ClassroomOutboxRow.run_id.in_(run_ids)
+                    )
+                )
+                session.execute(
+                    delete(ClassroomRunJobRow).where(
+                        ClassroomRunJobRow.run_id.in_(run_ids)
+                    )
+                )
+                session.execute(
+                    delete(AgentAttemptRow).where(AgentAttemptRow.run_id.in_(run_ids))
+                )
+                session.execute(delete(AgentRunRow).where(AgentRunRow.id.in_(run_ids)))
+
+            if thread_ids:
+                session.execute(
+                    delete(ClassroomEventJournalRow).where(
+                        ClassroomEventJournalRow.thread_id.in_(thread_ids)
+                    )
+                )
+                session.execute(
+                    delete(LearningEventRow).where(
+                        LearningEventRow.thread_id.in_(thread_ids)
+                    )
+                )
+                session.execute(
+                    delete(ClassroomCheckpoint).where(
+                        ClassroomCheckpoint.thread_id.in_(thread_ids)
+                    )
+                )
+                session.execute(
+                    delete(ClassroomThreadRow).where(
+                        ClassroomThreadRow.id.in_(thread_ids)
+                    )
+                )
+            session.execute(delete(GoalProfileRow).where(GoalProfileRow.goal_id == goal_id))
+            session.execute(
+                delete(GoalProfileMaterialRow).where(
+                    GoalProfileMaterialRow.goal_id == goal_id
+                )
+            )
+
+            for durable in linked_durable:
+                session.delete(durable)
+
+            session.execute(
+                delete(IdempotencyRecordRow).where(
+                    IdempotencyRecordRow.owner_user_id == owner_user_id,
+                    IdempotencyRecordRow.resource_id.in_(resource_ids),
+                )
+            )
+            session.delete(row)
+            request.status = "purge_pending"
+            session.commit()
+            return True
+        except Exception:
+            session.rollback()
+            raise
+        finally:
+            session.close()
+
     def clear(self) -> None:
         factory = _require_factory()
         session: Session = factory()
         try:
             session.execute(delete(LearningGoal))
+            session.execute(delete(GoalDeletionRequest))
             session.execute(
                 delete(IdempotencyRecordRow).where(
                     IdempotencyRecordRow.route.like("%/goals%")
@@ -303,6 +775,18 @@ class SqlAlchemyGoalStore:
             raise
         finally:
             session.close()
+
+
+def _deletion_from_row(row: GoalDeletionRequest) -> DeletionRequest:
+    return DeletionRequest(
+        request_id=row.request_id,
+        owner_user_id=row.owner_user_id,
+        goal_id=row.goal_id,
+        key=row.idempotency_key,
+        status=row.status,
+        error_code=row.error_code,
+        created_at=_as_utc(row.created_at).timestamp(),
+    )
 
 
 def _goal_from_row(row: LearningGoal) -> GoalEntity:
@@ -317,6 +801,9 @@ def _goal_from_row(row: LearningGoal) -> GoalEntity:
         diagnostic_json=(
             dict(row.diagnostic_json) if row.diagnostic_json is not None else None
         ),
+        lifecycle_status=row.lifecycle_status,
+        fencing_version=int(row.fencing_version or 0),
+        deletion_request_id=row.deletion_request_id,
         created_at=_as_utc(row.created_at),
         updated_at=_as_utc(row.updated_at),
     )
@@ -433,6 +920,32 @@ class SqlAlchemyThreadStore:
             )
             session.commit()
             return len(thread_ids)
+        except Exception:
+            session.rollback()
+            raise
+        finally:
+            session.close()
+
+    def delete_for_goal(self, goal_id: str) -> int:
+        factory = _require_factory()
+        session: Session = factory()
+        try:
+            rows = session.scalars(
+                select(ClassroomThreadRow).where(ClassroomThreadRow.goal_id == goal_id)
+            ).all()
+            for row in rows:
+                session.execute(
+                    delete(LearningEventRow).where(LearningEventRow.thread_id == row.id)
+                )
+                session.execute(
+                    delete(ClassroomCheckpoint).where(ClassroomCheckpoint.thread_id == row.id)
+                )
+                with self._lock:
+                    self._in_flight.discard(row.id)
+                    self._subscribers.pop(row.id, None)
+                session.delete(row)
+            session.commit()
+            return len(rows)
         except Exception:
             session.rollback()
             raise

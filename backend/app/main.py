@@ -16,6 +16,7 @@ from app.core.config import get_settings
 from app.core.credentials import init_credential_store
 from app.core.csrf import CsrfMiddleware
 from app.core.errors import ErrorResponse, register_exception_handlers
+from app.core.goal_profiles import init_goal_profile_store
 from app.core.goals import init_goal_store
 from app.core.logging import configure_logging
 from app.core.metrics import METRICS_CONTENT_TYPE, render_metrics
@@ -156,6 +157,7 @@ def _init_runtime_stores() -> None:
     init_user_store(database_url=settings.database_url)
     init_profile_store(database_url=settings.database_url)
     init_goal_store(database_url=settings.database_url)
+    init_goal_profile_store(database_url=settings.database_url)
     init_classroom_stores(database_url=settings.database_url)
     from app.adapters.db.durable import bind_durable_records
     from app.adapters.sandbox.factory import assert_local_sandbox_startup

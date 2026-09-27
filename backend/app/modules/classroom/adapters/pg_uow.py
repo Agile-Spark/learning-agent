@@ -15,7 +15,8 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
 
-from app.adapters.db.models import ClassroomThreadRow
+from app.adapters.db.models import ClassroomThreadRow, LearningGoal
+from app.core.errors import AppError
 from app.modules.classroom.adapters.orm import (
     AgentActionRow,
     AgentApprovalRow,
@@ -67,6 +68,9 @@ class _PgUoW:
         self._session = session
         self._owns_session = owns_session
         self._closed = False
+        self._touched_thread_ids: set[str] = set()
+        self._touched_run_ids: set[str] = set()
+        self._touched_goal_ids: set[str] = set()
 
     # --- Thread ---
 
@@ -93,6 +97,8 @@ class _PgUoW:
         return _thread_from_row(row) if row is not None else None
 
     def save_thread(self, thread: ThreadRecord) -> None:
+        self._touched_goal_ids.add(thread.goal_id)
+        self._touched_thread_ids.add(thread.thread_id)
         row = self._session.get(ClassroomThreadRow, thread.thread_id)
         if row is None:
             row = ClassroomThreadRow(
@@ -125,6 +131,7 @@ class _PgUoW:
                 self._session.flush()
         except IntegrityError:
             self._session.expire_all()
+            self._touched_thread_ids.discard(thread.thread_id)
         return self.find_thread_by_goal(
             owner_user_id=thread.owner_user_id, goal_id=thread.goal_id
         )
@@ -155,6 +162,8 @@ class _PgUoW:
         return _run_from_row(row) if row is not None else None
 
     def save_run(self, run: RunRecord) -> None:
+        self._touched_thread_ids.add(run.thread_id)
+        self._touched_run_ids.add(run.run_id)
         row = self._session.get(AgentRunRow, run.run_id)
         if row is None:
             row = AgentRunRow(id=run.run_id)
@@ -199,6 +208,7 @@ class _PgUoW:
         return _attempt_from_row(row) if row is not None else None
 
     def save_attempt(self, attempt: AttemptRecord) -> None:
+        self._touched_run_ids.add(attempt.run_id)
         stmt = select(AgentAttemptRow).where(
             AgentAttemptRow.run_id == attempt.run_id,
             AgentAttemptRow.attempt_no == attempt.attempt_no,
@@ -229,6 +239,7 @@ class _PgUoW:
         return _job_from_row(row) if row is not None else None
 
     def save_job(self, job: RunJobRecord) -> None:
+        self._touched_run_ids.add(job.run_id)
         row = self._session.get(ClassroomRunJobRow, job.run_id)
         if row is None:
             row = ClassroomRunJobRow(run_id=job.run_id)
@@ -260,6 +271,7 @@ class _PgUoW:
         return [_job_from_row(row) for row in self._session.scalars(stmt).all()]
 
     def append_outbox(self, *, event_id: str, run_id: str, event_type: str) -> None:
+        self._touched_run_ids.add(run_id)
         self._session.add(ClassroomOutboxRow(id=event_id, run_id=run_id, event_type=event_type))
 
     def claim_sandbox_dispatch(
@@ -281,6 +293,7 @@ class _PgUoW:
         row = self._session.scalars(stmt).first()
         if row is None:
             return None
+        self._touched_run_ids.add(row.run_id)
         journal = self._session.get(ClassroomEventJournalRow, row.id)
         if journal is None:
             return None
@@ -304,6 +317,7 @@ class _PgUoW:
         row = self._session.get(ClassroomOutboxRow, event_id)
         if row is None or row.lease_owner != worker_id:
             return
+        self._touched_run_ids.add(row.run_id)
         row.lease_owner = None
         row.lease_until = None
         if delivered:
@@ -332,6 +346,7 @@ class _PgUoW:
         return _action_from_row(row) if row is not None else None
 
     def save_action(self, action: ActionRecord) -> None:
+        self._touched_run_ids.add(action.run_id)
         row = self._session.get(AgentActionRow, action.action_id)
         if row is None:
             row = AgentActionRow(id=action.action_id)
@@ -368,6 +383,7 @@ class _PgUoW:
         return _approval_from_row(row) if row is not None else None
 
     def save_approval(self, approval: ApprovalRecord) -> None:
+        self._touched_run_ids.add(approval.run_id)
         row = self._session.get(AgentApprovalRow, approval.approval_id)
         if row is None:
             row = AgentApprovalRow(id=approval.approval_id)
@@ -395,6 +411,7 @@ class _PgUoW:
         return head + 1
 
     def append_journal(self, event: JournalEventRecord) -> None:
+        self._touched_thread_ids.add(event.thread_id)
         row = ClassroomEventJournalRow(
             id=event.event_id,
             thread_id=event.thread_id,
@@ -447,9 +464,11 @@ class _PgUoW:
         if self._closed:
             return
         if not self._owns_session:
+            self._assert_goal_writes_allowed()
             self._session.flush()
             return
         try:
+            self._assert_goal_writes_allowed()
             self._session.commit()
         except Exception:
             self._session.rollback()
@@ -457,6 +476,74 @@ class _PgUoW:
         finally:
             self._session.close()
             self._closed = True
+
+    def _assert_goal_writes_allowed(self) -> None:
+        changed = self._session.new | self._session.dirty | self._session.deleted
+        thread_ids = set(self._touched_thread_ids)
+        run_ids = set(self._touched_run_ids)
+        pending_runs: dict[str, str] = {}
+        pending_threads: dict[str, str] = {}
+
+        for row in changed:
+            if isinstance(row, ClassroomThreadRow):
+                thread_ids.add(row.id)
+                pending_threads[row.id] = row.goal_id
+            elif isinstance(row, AgentRunRow):
+                thread_ids.add(row.thread_id)
+                pending_runs[row.id] = row.thread_id
+            elif isinstance(row, ClassroomEventJournalRow):
+                thread_ids.add(row.thread_id)
+            elif isinstance(row, AgentAttemptRow):
+                run_ids.add(row.run_id)
+            elif isinstance(row, ClassroomRunJobRow):
+                run_ids.add(row.run_id)
+            elif isinstance(row, ClassroomOutboxRow):
+                run_ids.add(row.run_id)
+            elif isinstance(row, AgentActionRow):
+                run_ids.add(row.run_id)
+            elif isinstance(row, AgentApprovalRow):
+                run_ids.add(row.run_id)
+
+        for run_id in run_ids:
+            thread_id = pending_runs.get(run_id)
+            if thread_id is None:
+                run = self._session.get(AgentRunRow, run_id)
+                thread_id = run.thread_id if run is not None else None
+            if thread_id is None:
+                raise AppError(
+                    code="STALE_FENCING",
+                    message="Run no longer belongs to an active goal",
+                    status_code=409,
+                )
+            thread_ids.add(thread_id)
+
+        goal_ids = set(self._touched_goal_ids)
+        for thread_id in thread_ids:
+            goal_id = pending_threads.get(thread_id)
+            if goal_id is None:
+                thread = self._session.get(ClassroomThreadRow, thread_id)
+                goal_id = thread.goal_id if thread is not None else None
+            if goal_id is None:
+                raise AppError(
+                    code="STALE_FENCING",
+                    message="Thread no longer belongs to an active goal",
+                    status_code=409,
+                )
+            goal_ids.add(goal_id)
+
+        for goal_id in sorted(goal_ids):
+            goal = self._session.scalar(
+                select(LearningGoal)
+                .where(LearningGoal.id == goal_id)
+                .with_for_update()
+                .execution_options(populate_existing=True)
+            )
+            if goal is None or goal.lifecycle_status != "active":
+                raise AppError(
+                    code="STALE_FENCING",
+                    message="Goal write fence is no longer active",
+                    status_code=409,
+                )
 
     def rollback(self) -> None:
         if self._closed:

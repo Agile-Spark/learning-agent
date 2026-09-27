@@ -41,6 +41,28 @@ export const goalListResponseSchema = z.object({
 
 export type GoalListResponse = z.infer<typeof goalListResponseSchema>;
 
+export const goalDeletionResponseSchema = z.object({
+  request_id: z.string(),
+  goal_id: z.string(),
+  status: z.string(),
+  error_code: z.string().nullable().optional(),
+});
+
+export type GoalDeletionResponse = z.infer<typeof goalDeletionResponseSchema>;
+
+export const goalProfileResponseSchema = z.object({
+  user_id: z.string(),
+  goal_id: z.string(),
+  profile_version: z.number(),
+  source_user_profile_version: z.number(),
+  source_material_cursor: z.string().nullable().optional(),
+  status: z.string(),
+  payload: z.record(z.string(), z.unknown()).default({}),
+  updated_at: z.string(),
+});
+
+export type GoalProfileResponse = z.infer<typeof goalProfileResponseSchema>;
+
 export const goalCreateRequestSchema = z.object({
   raw_text: z.string().min(1).max(4000),
 });

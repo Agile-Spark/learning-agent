@@ -19,6 +19,7 @@ import {
   submitDiagnosticAnswer,
   updatePlan,
 } from '@/lib/api/goals';
+import { deleteGoal } from '@/lib/api/goals';
 import {
   getMe,
   postLogin,
@@ -329,6 +330,17 @@ export function useCreateGoalMutation() {
     onSuccess: async (goal) => {
       emitRuntimeAction('goal-create');
       queryClient.setQueryData(queryKeys.goal(goal.id), goal);
+      await queryClient.invalidateQueries({ queryKey: queryKeys.goals });
+    },
+  });
+}
+
+export function useDeleteGoalMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (goalId: string) => deleteGoal(goalId),
+    onSuccess: async (_result, goalId) => {
+      queryClient.removeQueries({ queryKey: queryKeys.goal(goalId) });
       await queryClient.invalidateQueries({ queryKey: queryKeys.goals });
     },
   });

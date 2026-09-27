@@ -152,19 +152,24 @@ class MasteryService:
     def unit(self) -> MasteryProjectionUnit:
         return self._unit
 
-    def list_projections(self, user_id: str) -> list[NodeMasteryProjection]:
+    def list_projections(
+        self, user_id: str, *, goal_id: str | None = None
+    ) -> list[NodeMasteryProjection]:
+        if goal_id is not None:
+            return self._unit.projections.list_for_goal(user_id, goal_id)
         return self._unit.projections.list_for_user(user_id)
 
     def get_projection(
-        self, user_id: str, node_id: str
+        self, user_id: str, node_id: str, *, goal_id: str | None = None
     ) -> NodeMasteryProjection | None:
-        return self._unit.projections.get(user_id, node_id)
+        return self._unit.projections.get(user_id, node_id, goal_id)
 
     def project_mastery_from_evidence(
         self,
         *,
         user_id: str,
         node_id: str,
+        goal_id: str | None = None,
         candidates: list[EvidenceCandidate] | None = None,
         evidence_rows: list[MasteryEvidence] | None = None,
         create_review_placeholder: bool = True,
@@ -184,6 +189,12 @@ class MasteryService:
             if row.user_id != user_id or row.node_id != node_id:
                 raise ValueError("evidence_rows must match user_id/node_id")
             incoming.append(row)
+
+        scoped_goal_ids = {row.goal_id for row in incoming if row.goal_id is not None}
+        if goal_id is None and len(scoped_goal_ids) == 1:
+            goal_id = next(iter(scoped_goal_ids))
+        if goal_id is not None and any(row.goal_id != goal_id for row in incoming):
+            raise ValueError("evidence_rows must belong to the requested goal")
 
         low_conf_only = False
         if incoming:
@@ -208,8 +219,8 @@ class MasteryService:
             for row in incoming:
                 written.append(self._unit.evidence.append(row))
 
-            all_rows = self._unit.evidence.list_for_node(user_id, node_id)
-            existing = self._unit.projections.get(user_id, node_id)
+            all_rows = self._unit.evidence.list_for_node(user_id, node_id, goal_id)
+            existing = self._unit.projections.get(user_id, node_id, goal_id)
             next_version = (existing.version + 1) if existing is not None else 1
             projection = project_from_evidence(
                 user_id=user_id,
@@ -218,7 +229,7 @@ class MasteryService:
                 version=next_version,
                 layer_weights=layer_weights,
             )
-            projection = replace(projection, skip_allowed=False)
+            projection = replace(projection, goal_id=goal_id, skip_allowed=False)
             assert_no_forbidden_copy(projection.display_status)
             assert_no_forbidden_copy(ADVISORY_PROVISIONAL)
 
@@ -241,6 +252,7 @@ class MasteryService:
                         id=new_review_item_id(),
                         user_id=user_id,
                         node_id=node_id,
+                        goal_id=goal_id,
                         status="ready",
                         enqueued=False,
                         created_at=utc_now(),
@@ -250,6 +262,7 @@ class MasteryService:
             payload = {
                 "user_id": user_id,
                 "node_id": node_id,
+                "goal_id": goal_id,
                 "algorithm_version": stored.algorithm_version,
                 "algorithm_state": stored.algorithm_state,
                 "status": stored.status,
@@ -272,6 +285,7 @@ class MasteryService:
                     event_type=EVENT_MASTERY_PROJECTION_UPDATED,
                     user_id=user_id,
                     node_id=node_id,
+                    goal_id=goal_id,
                     payload=payload,
                     committed=False,
                     published=False,
@@ -304,6 +318,7 @@ class MasteryService:
         *,
         user_id: str,
         node_id: str,
+        goal_id: str | None = None,
         algorithm_version: str = ALGORITHM_VERSION,
         persist: bool = True,
         publish: bool = False,
@@ -314,10 +329,10 @@ class MasteryService:
         def _tx() -> NodeMasteryProjection:
             rows = [
                 e
-                for e in self._unit.evidence.list_for_node(user_id, node_id)
+                for e in self._unit.evidence.list_for_node(user_id, node_id, goal_id)
                 if e.algorithm_version == algorithm_version
             ]
-            existing = self._unit.projections.get(user_id, node_id)
+            existing = self._unit.projections.get(user_id, node_id, goal_id)
             version = existing.version if existing is not None else 1
             projection = project_from_evidence(
                 user_id=user_id,
@@ -327,7 +342,7 @@ class MasteryService:
                 algorithm_version=algorithm_version,
                 layer_weights=layer_weights,
             )
-            projection = replace(projection, skip_allowed=False)
+            projection = replace(projection, goal_id=goal_id, skip_allowed=False)
             if not persist:
                 return projection
             stored = self._unit.projections.upsert(projection)
@@ -338,9 +353,11 @@ class MasteryService:
                         event_type=EVENT_MASTERY_PROJECTION_UPDATED,
                         user_id=user_id,
                         node_id=node_id,
+                        goal_id=goal_id,
                         payload={
                             "user_id": user_id,
                             "node_id": node_id,
+                            "goal_id": goal_id,
                             "algorithm_version": stored.algorithm_version,
                             "algorithm_state": stored.algorithm_state,
                             "status": stored.status,

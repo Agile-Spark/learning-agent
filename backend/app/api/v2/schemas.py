@@ -85,6 +85,19 @@ class ProfileResponse(BaseModel):
     )
 
 
+class GoalProfileResponse(BaseModel):
+    """目标画像：在创建目标时复制用户画像，后续按目标材料递增。"""
+
+    user_id: str
+    goal_id: str
+    profile_version: int
+    source_user_profile_version: int
+    source_material_cursor: str | None = None
+    status: str = "active"
+    payload: dict[str, Any] = Field(default_factory=dict)
+    updated_at: datetime
+
+
 class ProfileChatModelMeta(BaseModel):
     """Gateway metadata for profile chat (MODE=fake|live)."""
 
@@ -322,6 +335,15 @@ class GoalListResponse(BaseModel):
 
     items: list[GoalResponse]
     next_cursor: str | None = None
+
+
+class GoalDeletionResponse(BaseModel):
+    """DELETE /goals/{goal_id} and deletion request status."""
+
+    request_id: str
+    goal_id: str
+    status: str
+    error_code: str | None = None
 
 
 class GoalClarifyRequest(BaseModel):

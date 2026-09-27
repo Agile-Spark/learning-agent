@@ -136,6 +136,19 @@ def test_pg_uow_roundtrip_sqlite_skeleton(tmp_path: Path) -> None:
     facade = ClassroomV2Facade(store)
     uid = "usr_pg_skel"
     goal = f"g_pg_{uuid.uuid4().hex[:8]}"
+    from app.adapters.db.models import LearningGoal
+
+    with engine_factory() as session:
+        session.add(
+            LearningGoal(
+                id=goal,
+                owner_user_id=uid,
+                raw_text="PG classroom test",
+                status="active",
+                parsed_fields={},
+            )
+        )
+        session.commit()
     thread = facade.create_thread(
         owner_user_id=uid,
         command=CreateThreadCommand(goal_id=goal, curriculum_version="cv_pg"),
@@ -192,6 +205,19 @@ def test_pg_skip_locked_claim_when_real_pg() -> None:
     facade = ClassroomV2Facade(PgClassroomV2Store(factory))
     uid = f"usr_pg_live_{uuid.uuid4().hex[:8]}"
     goal = f"g_live_{uuid.uuid4().hex[:8]}"
+    from app.adapters.db.models import LearningGoal
+
+    with factory() as session:
+        session.add(
+            LearningGoal(
+                id=goal,
+                owner_user_id=uid,
+                raw_text="PG classroom test",
+                status="active",
+                parsed_fields={},
+            )
+        )
+        session.commit()
     thread = facade.create_thread(
         owner_user_id=uid,
         command=CreateThreadCommand(goal_id=goal, curriculum_version="cv"),

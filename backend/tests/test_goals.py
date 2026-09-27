@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient
 
 from app.core.auth import CSRF_HEADER
 from app.core.config import get_settings
+from app.core.goal_profiles import reset_goal_profile_store_for_tests
 from app.core.goals import get_goal_store, reset_goal_store_for_tests
 from app.core.profiles import reset_profile_store_for_tests
 from app.core.rate_limit import reset_login_rate_limiter_for_tests
@@ -33,6 +34,7 @@ def client() -> Iterator[TestClient]:
     reset_user_store_for_tests()
     reset_profile_store_for_tests()
     reset_goal_store_for_tests()
+    reset_goal_profile_store_for_tests()
     reset_login_rate_limiter_for_tests()
     app = create_app()
     with TestClient(app) as test_client:
@@ -42,6 +44,7 @@ def client() -> Iterator[TestClient]:
     reset_user_store_for_tests()
     reset_profile_store_for_tests()
     reset_goal_store_for_tests()
+    reset_goal_profile_store_for_tests()
     reset_login_rate_limiter_for_tests()
 
 
@@ -101,6 +104,26 @@ def test_create_list_get_and_idor(client: TestClient) -> None:
     assert listed_b.json()["items"] == []
 
 
+def test_goal_profile_is_initialized_and_owner_scoped(client: TestClient) -> None:
+    csrf = _login(client, "usr_profile_owner")
+    created = client.post(
+        "/api/v2/goals",
+        headers={CSRF_HEADER: csrf, "Idempotency-Key": _idem_key()},
+        json={"raw_text": "Learn Python HTTP APIs"},
+    )
+    assert created.status_code == 201
+    goal_id = created.json()["id"]
+
+    profile = client.get(f"/api/v2/goals/{goal_id}/profile")
+    assert profile.status_code == 200
+    assert profile.json()["goal_id"] == goal_id
+    assert profile.json()["payload"]["skill_prior_snapshot"]["match_stage"] == "coarse"
+
+    client.cookies.clear()
+    _login(client, "usr_profile_other")
+    assert client.get(f"/api/v2/goals/{goal_id}/profile").status_code == 404
+
+
 def test_create_idempotency_replay_and_conflict(client: TestClient) -> None:
     csrf = _login(client)
     key = _idem_key()
@@ -155,6 +178,60 @@ def test_create_requires_idempotency_key_and_csrf(client: TestClient) -> None:
     )
     assert no_csrf.status_code == 403
     assert no_csrf.json()["error"]["code"] == "CSRF_FAILED"
+
+
+def test_delete_goal_requires_confirmation_path_and_is_idempotent(client: TestClient) -> None:
+    csrf = _login(client, "usr_delete_owner")
+    created = client.post(
+        "/api/v2/goals",
+        headers={CSRF_HEADER: csrf, "Idempotency-Key": _idem_key()},
+        json={"raw_text": "Learn HTTP APIs"},
+    )
+    goal_id = created.json()["id"]
+    delete_key = _idem_key()
+    deleted = client.delete(
+        f"/api/v2/goals/{goal_id}",
+        headers={CSRF_HEADER: csrf, "Idempotency-Key": delete_key},
+    )
+    assert deleted.status_code == 202
+    body = deleted.json()
+    assert body["status"] == "deleted"
+    assert client.get("/api/v2/goals").json()["items"] == []
+    assert client.get(f"/api/v2/goals/{goal_id}").status_code == 404
+    assert client.get(f"/api/v2/goals/{goal_id}/profile").status_code == 404
+
+    replay = client.delete(
+        f"/api/v2/goals/{goal_id}",
+        headers={CSRF_HEADER: csrf, "Idempotency-Key": delete_key},
+    )
+    assert replay.status_code == 200
+    assert replay.json()["request_id"] == body["request_id"]
+    status = client.get(f"/api/v2/deletion-requests/{body['request_id']}")
+    assert status.status_code == 200
+    assert status.json()["status"] == "deleted"
+
+
+def test_delete_goal_hides_cross_user_and_requires_csrf(client: TestClient) -> None:
+    owner_csrf = _login(client, "usr_delete_owner_a")
+    created = client.post(
+        "/api/v2/goals",
+        headers={CSRF_HEADER: owner_csrf, "Idempotency-Key": _idem_key()},
+        json={"raw_text": "Learn SQL"},
+    )
+    goal_id = created.json()["id"]
+    client.cookies.clear()
+    _login(client, "usr_delete_owner_b")
+    forbidden = client.delete(
+        f"/api/v2/goals/{goal_id}",
+        headers={"Idempotency-Key": _idem_key()},
+    )
+    assert forbidden.status_code == 403
+    csrf = client.cookies.get(get_settings().csrf_cookie_name)
+    cross_user = client.delete(
+        f"/api/v2/goals/{goal_id}",
+        headers={CSRF_HEADER: csrf or "", "Idempotency-Key": _idem_key()},
+    )
+    assert cross_user.status_code == 404
 
 
 def test_clarify_marks_ambiguity_without_invention(client: TestClient) -> None:

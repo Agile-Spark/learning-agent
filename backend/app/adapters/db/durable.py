@@ -12,12 +12,31 @@ from typing import Any
 from sqlalchemy import delete, select
 
 from app.adapters.db.engine import get_session_factory, session_scope
-from app.adapters.db.models import DurableRecord
+from app.adapters.db.models import DurableRecord, LearningGoal
+from app.core.errors import AppError
 from app.core.logging import get_logger
 
 logger = get_logger("learningagent.durable")
 
 _bound = False
+
+
+def _referenced_goal_ids(value: Any) -> set[str]:
+    if isinstance(value, dict):
+        found = (
+            {value["goal_id"]}
+            if isinstance(value.get("goal_id"), str) and value["goal_id"]
+            else set()
+        )
+        for nested in value.values():
+            found.update(_referenced_goal_ids(nested))
+        return found
+    if isinstance(value, list):
+        nested_goal_ids: set[str] = set()
+        for nested in value:
+            nested_goal_ids.update(_referenced_goal_ids(nested))
+        return nested_goal_ids
+    return set()
 
 
 def upsert_durable(
@@ -32,6 +51,23 @@ def upsert_durable(
     if factory is None:
         return
     with session_scope() as session:
+        for goal_id in sorted(_referenced_goal_ids(payload)):
+            goal = session.scalar(
+                select(LearningGoal)
+                .where(LearningGoal.id == goal_id)
+                .with_for_update()
+                .execution_options(populate_existing=True)
+            )
+            if (
+                goal is None
+                or goal.owner_user_id != owner_user_id
+                or goal.lifecycle_status != "active"
+            ):
+                raise AppError(
+                    code="STALE_FENCING",
+                    message="Goal write fence is no longer active",
+                    status_code=409,
+                )
         row = session.get(DurableRecord, {"kind": kind, "doc_id": doc_id})
         if row is None:
             session.add(

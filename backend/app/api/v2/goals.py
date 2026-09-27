@@ -15,7 +15,9 @@ from app.api.v2.schemas import (
     GoalClarifyRequest,
     GoalClarifyResponse,
     GoalCreateRequest,
+    GoalDeletionResponse,
     GoalListResponse,
+    GoalProfileResponse,
     GoalResponse,
     PlanConfirmRequest,
     PlanConfirmResponse,
@@ -42,7 +44,7 @@ from app.application.mvp54_goal import (
     run_retry_syllabus,
 )
 from app.core.auth import Principal, require_user
-from app.core.errors import OPENAPI_ERROR_RESPONSES, ErrorResponse, get_request_id
+from app.core.errors import OPENAPI_ERROR_RESPONSES, AppError, ErrorResponse, get_request_id
 from app.core.goals import get_goal_store
 from app.modules.learning.public import LearningService
 
@@ -148,6 +150,81 @@ def get_goal(
 ) -> GoalResponse:
     goal = service.get_goal(principal, goal_id)
     return _to_goal_response(goal)
+
+
+@router.get(
+    "/goals/{goal_id}/profile",
+    response_model=GoalProfileResponse,
+    responses=GOAL_ERROR_RESPONSES,
+    summary="Get goal-scoped learner profile",
+)
+def get_goal_profile(
+    goal_id: str,
+    principal: Principal = Depends(require_user),
+    service: GoalService = Depends(get_goal_service),
+) -> GoalProfileResponse:
+    service.get_goal(principal, goal_id)
+    from app.core.goal_profiles import get_goal_profile_store
+
+    profile = get_goal_profile_store().get(principal.user_id, goal_id)
+    if profile is None:
+        raise AppError(code="NOT_FOUND", message="Resource not found", status_code=404)
+    return GoalProfileResponse(
+        user_id=profile.user_id,
+        goal_id=profile.goal_id,
+        profile_version=profile.profile_version,
+        source_user_profile_version=profile.source_user_profile_version,
+        source_material_cursor=profile.source_material_cursor,
+        status=profile.status,
+        payload=profile.payload,
+        updated_at=profile.updated_at,
+    )
+
+
+@router.delete(
+    "/goals/{goal_id}",
+    response_model=GoalDeletionResponse,
+    responses=GOAL_ERROR_RESPONSES,
+    summary="Permanently delete a learning goal",
+    description="Deletes a goal after active work has stopped and keeps an idempotent tombstone.",
+)
+def delete_goal(
+    goal_id: str,
+    response: Response,
+    idempotency_key: IdempotencyKeyHeader,
+    principal: Principal = Depends(require_user),
+    service: GoalService = Depends(get_goal_service),
+) -> GoalDeletionResponse:
+    request, status = service.delete_goal(
+        principal, goal_id, idempotency_key=idempotency_key
+    )
+    response.status_code = status
+    return GoalDeletionResponse(
+        request_id=request.request_id,
+        goal_id=request.goal_id,
+        status=request.status,
+        error_code=request.error_code,
+    )
+
+
+@router.get(
+    "/deletion-requests/{request_id}",
+    response_model=GoalDeletionResponse,
+    responses=GOAL_ERROR_RESPONSES,
+    summary="Get goal deletion request status",
+)
+def get_deletion_request(
+    request_id: str,
+    principal: Principal = Depends(require_user),
+    service: GoalService = Depends(get_goal_service),
+) -> GoalDeletionResponse:
+    request = service.get_deletion(principal, request_id)
+    return GoalDeletionResponse(
+        request_id=request.request_id,
+        goal_id=request.goal_id,
+        status=request.status,
+        error_code=request.error_code,
+    )
 
 
 @router.post(

@@ -294,6 +294,12 @@ class ClassroomService:
                 status_code=404,
             )
         ensure_owner(goal.owner_user_id, principal)
+        if goal.lifecycle_status != "active":
+            raise AppError(
+                code="DELETION_IN_PROGRESS",
+                message="Goal is unavailable while deletion is in progress",
+                status_code=409,
+            )
 
         from app.domain.classroom.personal_script import (
             excerpt_for_node,
@@ -693,6 +699,12 @@ class ClassroomService:
             )
 
             goal_for_turn = self._goals.get(thread.goal_id)
+            if goal_for_turn is not None and goal_for_turn.lifecycle_status != "active":
+                raise AppError(
+                    code="DELETION_IN_PROGRESS",
+                    message="Goal is unavailable while deletion is in progress",
+                    status_code=409,
+                )
             personal = (
                 locked_personal_draft(goal_for_turn) if goal_for_turn is not None else None
             )

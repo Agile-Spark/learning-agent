@@ -105,6 +105,21 @@ class EvidenceStore:
                 del self._by_run[rid]
             return len(to_remove)
 
+    def delete_for_goal(self, goal_id: str) -> int:
+        with self._lock:
+            to_remove = [
+                eid
+                for eid, candidate in self._by_id.items()
+                if candidate.goal_id == goal_id
+            ]
+            remove_set = set(to_remove)
+            run_keys = [rid for rid, eid in self._by_run.items() if eid in remove_set]
+            for evidence_id in to_remove:
+                del self._by_id[evidence_id]
+            for run_id in run_keys:
+                del self._by_run[run_id]
+            return len(to_remove)
+
     def clear(self) -> None:
         with self._lock:
             self._by_id.clear()

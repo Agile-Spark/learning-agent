@@ -315,6 +315,27 @@ class PracticeStore:
                 del self._idempotency[k]
             return len(session_ids)
 
+    def delete_for_goal(self, goal_id: str) -> int:
+        with self._lock:
+            session_ids = [
+                sid for sid, session in self._sessions.items() if session.goal_id == goal_id
+            ]
+            for session_id in session_ids:
+                self._sessions.pop(session_id, None)
+                for run_id in self._runs_by_practice.pop(session_id, []):
+                    self._runs.pop(run_id, None)
+            snapshot_ids = [
+                sid
+                for sid, snapshot in self._snapshots.items()
+                if snapshot.practice_id in session_ids
+            ]
+            for snapshot_id in snapshot_ids:
+                del self._snapshots[snapshot_id]
+            self._events = [event for event in self._events if event.get("goal_id") != goal_id]
+            for user_id, keys in list(self._sessions_by_user.items()):
+                self._sessions_by_user[user_id] = [sid for sid in keys if sid not in session_ids]
+            return len(session_ids)
+
     def get_idempotency(
         self, owner_user_id: str, key: str
     ) -> PracticeIdempotencyRecord | None:

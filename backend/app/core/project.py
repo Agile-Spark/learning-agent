@@ -124,6 +124,14 @@ class ProjectStore:
                 del self._idempotency[k]
             return len(goal_ids)
 
+    def delete_for_goal(self, goal_id: str) -> bool:
+        with self._lock:
+            self._projects.pop(goal_id, None)
+            stage_ids = list(self._stages_by_goal.pop(goal_id, []))
+            for stage_id in stage_ids:
+                self._stages.pop(stage_id, None)
+            return bool(stage_ids)
+
     def get_idempotency(
         self, owner_user_id: str, key: str
     ) -> ProjectIdempotencyRecord | None:
