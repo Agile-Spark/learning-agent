@@ -16,3 +16,5 @@ bun.lockb
 !.yarn/releases
 !.yarn/sdks
 !.yarn/versions
+# heroui-agents-md
+.heroui-docs/

@@ -22,6 +22,8 @@
 ## 工程硬约束
 
 - TypeScript；Next.js App Router；Tailwind CSS v4 + HeroUI；Jotai；Zod；TanStack Query
+- 实现前端页面或交互时优先使用项目已有的 HeroUI 组件；先定位 `HEROUI_AGENTS.md` 中相关组件的文档路径，再按需阅读 `frontend/.heroui-docs/react/` 下对应文档与示例，确认 API 后开发，避免重复实现已有组件
+- `HEROUI_AGENTS.md` 是索引，禁止整文件反复读取或整份注入上下文；同一修订已读过的索引和组件文档不再重读，任务变化时仅补充相关条目
 - **包管理器仅 Yarn v4+**（`packageManager` + `yarn.lock`）；禁止 npm/pnpm/bun 与对应锁文件
 - 按功能拆分 `app/`、`components/`、`lib/api`、`lib/schemas`、`lib/query`；避免巨型 page
 - 外部响应必须经 Zod（`lib/schemas`）再进入页面；禁止把未校验 JSON 当可信类型
@@ -36,7 +38,7 @@
 - `credentials: 'include'`；变更请求附 `X-CSRF-Token`（读 `la_csrf`）与 `Idempotency-Key`（除非显式跳过）
 - 统一解析错误体 `error.code` → 用户文案；对象级越权按后端约定表现为 404/未登录态，前端不做「假装有权」
 - 导航：顶栏仅个人中心 / 学习目标 / 练习记录；课堂与 Playground **不**进主导航
-- 可访问性底线：键盘可达、弹窗焦点、对比度与触控目标（丹青规范未出前按 WCAG AA）
+- 可访问性底线：键盘可达、弹窗焦点、对比度与触控目标，遵循 HeroUI/React Aria 能力并满足 WCAG AA
 - 前端不持供应商密钥；仅允许非敏感 `NEXT_PUBLIC_*`
 
 不确定项记「待确认」，不猜测需求。

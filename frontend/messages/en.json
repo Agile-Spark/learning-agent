@@ -188,6 +188,9 @@
   },
   "profileSetup": {
     "title": "Edit profile",
+    "pageHint": "Tell LearnBuddy about your background, preferences, and pace to shape a more useful learning profile.",
+    "pageMenu": "Profile actions",
+    "roleMenu": "Role",
     "close": "Close",
     "stepRole": "① Choose a role",
     "stepChat": "② Profile chat",
@@ -210,6 +213,7 @@
     "chatEmpty": "Send a message to refine your profile.",
     "you": "You",
     "assistant": "LearnBuddy",
+    "scrollToBottom": "Scroll to latest",
     "summaryTitle": "Current profile",
     "confirmSave": "Confirm and save full profile",
     "confirmSaving": "Saving…",

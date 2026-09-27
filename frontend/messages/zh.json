@@ -188,6 +188,9 @@
   },
   "profileSetup": {
     "title": "设置画像",
+    "pageHint": "用一段对话告诉学伴你的基础、偏好和节奏，生成更贴合你的学习画像。",
+    "pageMenu": "画像功能",
+    "roleMenu": "角色",
     "close": "关闭",
     "stepRole": "① 选择角色",
     "stepChat": "② 画像对话",
@@ -210,6 +213,7 @@
     "chatEmpty": "发送一条消息，开始完善画像。",
     "you": "你",
     "assistant": "学伴",
+    "scrollToBottom": "滚到最新消息",
     "summaryTitle": "当前画像",
     "confirmSave": "确认保存整份画像",
     "confirmSaving": "保存中…",

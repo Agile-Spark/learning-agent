@@ -29,12 +29,12 @@ uv sync
 # 例如：API_WORKERS=4 API_PORT=3002 ./start.sh
 ```
 
-`start.sh` 不会启动 PostgreSQL 或 Redis；这两个依赖必须已经在本机运行。脚本默认执行 `uv run alembic upgrade head`，已完成迁移时可用 `RUN_MIGRATIONS=0` 跳过。脚本还会在启动进程前检查 `SANDBOX_BACKEND=e2b` 和 `E2B_API_KEY`；没有强隔离执行器时不会降级到 mock 或 Docker。默认 API 不持有模型密钥；当前画像 Chat 仍由 API 直接调用模型时，本地可显式使用 `LOCAL_DIRECT_MODEL_ACCESS=1 ./start.sh` 联调，这会跳过 API 密钥矩阵，仅限本地使用。脚本会统一转发停止信号，按 `Ctrl-C` 可同时停止 API 与两个 worker。
+`start.sh` 不会启动 PostgreSQL 或 Redis；这两个依赖必须已经在本机运行。脚本默认执行 `uv run alembic upgrade head`，已完成迁移时可用 `RUN_MIGRATIONS=0` 跳过。脚本还会在启动进程前检查 `SANDBOX_BACKEND=e2b` 和 `E2B_API_KEY`；没有强隔离执行器时不会降级到 mock 或 Docker。默认 API 不持有模型密钥；LiteLLM 画像 Chat 和画像重生成均由 `agent_worker` 执行，API 只负责入队并等待持久化结果。脚本会统一转发停止信号，按 `Ctrl-C` 可同时停止 API 与两个 worker。
 
 本地调试（Cursor / VS Code）：当前 Cursor 自带 debugpy 在 macOS 上缺少 `attach.dylib`，**不要用 Attach by PID**。改用 listen 端口：
 
 ```bash
-DEBUGPY_LISTEN=5678 LOCAL_DIRECT_MODEL_ACCESS=1 ./start.sh
+DEBUGPY_LISTEN=5678 ./start.sh
 # 可选 DEBUGPY_WAIT=1：启动后阻塞直到调试器连上
 ```
 

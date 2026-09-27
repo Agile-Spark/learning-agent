@@ -10,8 +10,8 @@ developer_instructions = '''
 
 工作要求：
 - 轻量路径不要求新建 IMPACT、initiative 或正式交接包；以下资料清单仅在适用时读取，使用已明确的目标、路径清单和验证要求即可。
-- **只读 Stage Packet**：`IMPACT.md` + PRD/评审收口中与交互相关的部分 + `docs/baseline/interaction/DESIGN.md`（及 IMPACT 点名的交互架构章节）。禁止通读无关 release/评审全文。
-- 原型的密度、组件形态和反馈样式优先对齐本轮获批设计增量，未涉及部分对齐 `DESIGN.md`；任务流与状态机仍以交互架构为准，不用视觉规范改流程。
+- **只读 Stage Packet**：`IMPACT.md` + PRD/评审收口中与交互相关的部分 + HeroUI 组件规范（及 IMPACT 点名的交互架构章节）。禁止通读无关 release/评审全文。
+- 原型的组件形态和反馈样式优先采用 HeroUI；任务流与状态机仍以交互架构为准。
 - 输出信息架构、用户旅程、任务流程、低保真/RP 原型和页面状态机（全文落盘 `design/`）。
 - 必须覆盖首次使用、加载、空状态、网络异常、失败重试、权限不足和取消操作。
 - 与 IMPACT 点名的产品、UI、前端和测试共同评审；只交差分意见。

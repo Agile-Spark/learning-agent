@@ -24,7 +24,7 @@
 | 设计完成、开发准入、测试/发布 | rules/delivery-gates.md |
 | 修改后端 | rules/backend-quality.md + rules/package-managers.md 后端节 |
 | 修改前端 | rules/frontend-quality.md + rules/package-managers.md 前端节 |
-| 流光、丹青、视觉实现 | rules/design-system.md + DESIGN.md 指定章节 |
+| 流光、丹青、视觉实现 | rules/design-system.md + HeroUI 组件文档 |
 | 聊天 UI | skills/frontend-ui/SKILL.md |
 | “北辰，开始需求收集” | skills/beichen/SKILL.md |
 

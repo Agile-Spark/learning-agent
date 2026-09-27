@@ -6,8 +6,7 @@ import { AuthGateActions } from '@/components/auth/auth-gate-actions';
 import { HealthStatus } from '@/components/health-status';
 import { LocaleSwitcher } from '@/components/i18n/locale-switcher';
 import { BadgesPanel } from '@/components/me/badges-panel';
-import { ProfileSetupPanel } from '@/components/profile/profile-setup-panel';
-import { usePathname } from '@/i18n/navigation';
+import { Link, usePathname } from '@/i18n/navigation';
 import { useApiErrorMessage } from '@/lib/api/use-api-error-message';
 import {
   useProfileSummaryText,
@@ -28,7 +27,6 @@ export function PersonalCenter() {
   const roleLabel = useRoleLabel();
   const profileSummaryText = useProfileSummaryText();
   const pathname = usePathname();
-  const [panelOpen, setPanelOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
   const showToast = useCallback((text: string) => {
@@ -175,13 +173,9 @@ export function PersonalCenter() {
           <p className="mt-2 text-xs text-[var(--muted)]">
             {t('profileVersion', { version: profile.profile_version ?? 0 })}
           </p>
-          <button
-            type="button"
-            className="la-btn-secondary mt-4"
-            onClick={() => setPanelOpen(true)}
-          >
+          <Link className="la-btn-secondary mt-4" href="/me/profile">
             {t('openProfile')}
-          </button>
+          </Link>
         </section>
 
         <section className="la-card-lg">
@@ -243,15 +237,6 @@ export function PersonalCenter() {
           </p>
         ) : null}
       </section>
-
-      {panelOpen ? (
-        <ProfileSetupPanel
-          key="profile-setup-open"
-          open={panelOpen}
-          profile={profile}
-          onClose={() => setPanelOpen(false)}
-        />
-      ) : null}
     </>
   );
 }

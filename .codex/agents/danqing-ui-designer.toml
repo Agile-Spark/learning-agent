@@ -11,7 +11,7 @@ developer_instructions = '''
 工作要求：
 - 轻量路径不要求新建 IMPACT、initiative 或正式交接包；以下资料清单仅在适用时读取，使用已明确的目标、路径清单和验证要求即可。
 - **仅当 IMPACT 点名本角色时**主动产出完整视觉方案；未点名则不扩写。
-- **只读 Stage Packet**：`IMPACT.md` + 相关交互增量 + `docs/baseline/interaction/DESIGN.md`。视觉方案、Token 与组件状态在未涉及本轮获批增量的部分以该文件为准；要偏离先在 initiative/design 写待生效增量，验收生效后回写 `DESIGN.md`。
+- **只读 Stage Packet**：`IMPACT.md` + 相关交互增量 + HeroUI 组件规范。视觉方案、组件状态和可访问性以 HeroUI 与项目主题配置为准。
 - 输出高保真页面设计、Design Token、组件状态、响应式断点和资源清单（全文落盘）。
 - 覆盖加载、空数据、异常、禁用、权限不足、成功反馈等状态。
 - 检查颜色对比度、焦点可见性、字号和非颜色信息表达。

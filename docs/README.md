@@ -21,7 +21,7 @@
 ### baseline（现行）
 
 - 产品：[产品设计 2.0](baseline/product/AI%20Learning%20Agent%20产品设计%202.0.md) · [MVP 拆解](baseline/product/AI%20Learning%20Agent%20MVP%20需求拆解与优先级.md) · [北辰决议 2026-09-16](baseline/product/北辰-产品待确认项决议-2026-09-16.md) · [MVP-5.1 决议纪要](baseline/product/北辰-MVP-5.1-产品决议纪要-2026-09-17.md) · [MVP-5.5 产品决议](baseline/product/北辰-MVP-5.5-产品决议.md)
-- 交互：[架构 5.0](baseline/interaction/AI%20Learning%20Agent%20最终交互架构%205.0.md) · [视觉规范 DESIGN.md](baseline/interaction/DESIGN.md) · [原型说明](baseline/interaction/AI%20Learning%20Agent%20个人中心与二级课堂原型%205.0%20说明.md) · [RP HTML](baseline/interaction/rp/)
+- 交互：[架构 5.0](baseline/interaction/AI%20Learning%20Agent%20最终交互架构%205.0.md) · [原型说明](baseline/interaction/AI%20Learning%20Agent%20个人中心与二级课堂原型%205.0%20说明.md) · [RP HTML](baseline/interaction/rp/) · 前端组件标准见 [`HEROUI_AGENTS.md`](../frontend/HEROUI_AGENTS.md)
 - 架构：[00](baseline/architecture/00-总体架构设计.md) → [01](baseline/architecture/01-Agent与学习状态架构.md) → [02](baseline/architecture/02-API事件与数据架构.md) → [06](baseline/architecture/06-前端架构.md)/[07](baseline/architecture/07-后端架构.md) → [03](baseline/architecture/03-安全隐私与沙箱架构.md)/[04](baseline/architecture/04-部署可靠性与测试设计.md) · [开放项](baseline/architecture/OPEN-ITEMS.md)
 - 质量 / 运维：[契约测试](baseline/quality/T0.2-契约测试说明.md) · [可观测性](baseline/ops/T0.3-可观测性骨架.md)
 

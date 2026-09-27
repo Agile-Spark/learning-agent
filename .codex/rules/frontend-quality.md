@@ -1,6 +1,6 @@
 # 前端质量规则
 
-- 轻量任务按路径清单有界读取；正式交接或长资料用已校验 Stage Packet 读取 PRD、交互、[DESIGN.md](../../docs/baseline/interaction/DESIGN.md)、API 契约和组件规范的相关片段。视觉优先采用本轮批准范围内的设计增量，未涉及部分按 baseline。
+- 轻量任务按路径清单有界读取；正式交接或长资料用已校验 Stage Packet 读取 PRD、交互、API 契约和 HeroUI 组件规范的相关片段。
 - 包管理器固定为 Yarn v4+；禁止 npm/pnpm/bun；只维护 `yarn.lock`。
 - 默认使用 TypeScript；组件、状态、API 和页面按功能拆分，避免巨型文件。
 - 使用项目确认的 React、Next.js、Tailwind CSS、Jotai、Zod 和 HeroUI 组件。

@@ -45,10 +45,10 @@
 | 角色 | 文档义务 |
 | --- | --- |
 | 北辰 | 提供开/关 initiative、范围、门禁建议；写 DELIVERY；受委派担任唯一 writer 时记录账本，否则交差分 |
-| 流光 / 丹青 | 增量进 `initiatives/.../design/`；验收并生效后回写 `baseline/interaction/`。视觉权威为 [DESIGN.md](../../docs/baseline/interaction/DESIGN.md) |
+| 流光 / 丹青 | 交互增量进 `initiatives/.../design/`；视觉组件以 HeroUI 为标准，验收记录随 initiative/release 归档 |
 | 穹顶 | ADR / 00–07 方案与过程拆分进 initiative `specs/`；验收并生效后将长期结论回写 `baseline/architecture/` |
 | 灵枢 / 镇岳 / 云舟 | 规格与评审进 initiative `specs/` 或 `reviews/`；收口迁入 release |
-| 玄武 / 织梦 | 只读任务必要契约与代码片段；正式交接/长文使用 Stage Packet，不私建平行文档树。视觉使用获批 initiative 增量及未涉及部分的 [DESIGN.md](../../docs/baseline/interaction/DESIGN.md) |
+| 玄武 / 织梦 | 只读任务必要契约与代码片段；正式交接/长文使用 Stage Packet，不私建平行文档树。前端视觉和组件使用 HeroUI 标准 |
 | 明镜 | 质量结论进 initiative/release `specs/`；不替代 DELIVERY 产品口径 |
 
 ## 新开一轮检查清单

@@ -26,7 +26,7 @@ def _handle_signal(signum: int, _frame: object) -> None:
 
 
 def _bootstrap_persistence(database_url: str | None) -> None:
-    """Wire SQLAlchemy engine so Classroom／dependency_job factory 可选用 PG。
+    """Wire SQLAlchemy and model-facing stores so worker与API共享PG权威数据。
 
     Compose 注入 ``DATABASE_URL`` 时若未 init，factory 会静默回落 Memory，
     导致 API（PG）与 worker（Memory）权威分裂。无 URL 时跳过（测／CI）。
@@ -34,8 +34,10 @@ def _bootstrap_persistence(database_url: str | None) -> None:
     from app.adapters.db.engine import init_engine
     from app.core.goal_profiles import init_goal_profile_store
     from app.core.goals import init_goal_store
+    from app.core.profiles import init_profile_store
 
     init_engine(database_url)
+    init_profile_store(database_url=database_url)
     init_goal_store(database_url=database_url)
     init_goal_profile_store(database_url=database_url)
 
@@ -100,8 +102,10 @@ def run(poll_interval_seconds: float | None = None) -> None:
         while not _shutdown:
             try:
                 from app.workers.handlers.plan_generate import drain_plan_jobs
+                from app.workers.handlers.profile_model import drain_profile_model_jobs
 
                 n = drain_plan_jobs(worker_id=worker_id)
+                n += drain_profile_model_jobs(worker_id=worker_id)
                 n += drain_classroom_v2_runs(worker_id=worker_id, teach_graph=teach_graph)
                 n += drain_dependency_jobs(worker_id=worker_id)
                 if n == 0:

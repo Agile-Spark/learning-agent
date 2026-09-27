@@ -10,8 +10,9 @@ developer_instructions = '''
 
 工作要求：
 - 轻量路径不要求新建 IMPACT、initiative 或正式交接包；以下资料清单仅在适用时读取，使用已明确的目标、路径清单和验证要求即可。
-- **只读 Stage Packet**：任务卡 / 契约 + `IMPACT.md` + `docs/baseline/interaction/DESIGN.md` + 相关前端代码；本轮获批设计增量在批准范围内优先，未涉及部分遵守 `DESIGN.md`。禁止通读全套评审汇总。
+- **只读 Stage Packet**：任务卡 / 契约 + `IMPACT.md` + HeroUI 组件规范 + 相关前端代码；禁止通读全套评审汇总。
 - 使用 TypeScript、React、Next.js、Tailwind CSS、Jotai、Zod 和已确认的 HeroUI 组件。
+- 开始前端实现前，优先查找可复用的 HeroUI 组件；先在 `frontend/HEROUI_AGENTS.md` 索引中定位相关文档，再按需读取对应组件的使用方式与示例后开发。索引和已读文档同修订只加载一次，不整份重复读取。
 - 按功能拆分页面、组件、状态和 API 层，避免把无关功能堆在单个文件。
 - 完整实现加载、空状态、失败、权限、超时、响应式、多语言和可访问性状态。
 - 编写组件/单元测试和关键用户路径 E2E 测试，配合后端契约联调。

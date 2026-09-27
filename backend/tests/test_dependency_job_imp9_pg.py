@@ -224,6 +224,7 @@ def test_agent_worker_bootstrap_wires_engine(tmp_path: Path) -> None:
     """agent_worker 启动须 init_engine，否则 drain 会落 Memory 与 API 分裂。"""
     from app.adapters.db.engine import get_session_factory, reset_engine_for_tests
     from app.core.config import get_settings
+    from app.core.profiles import get_profile_store_backend
     from app.entrypoints.agent_worker.__main__ import _bootstrap_persistence
     from app.modules.dependency_job.adapters.pg_uow import (
         PgDependencyJobStore,
@@ -239,6 +240,7 @@ def test_agent_worker_bootstrap_wires_engine(tmp_path: Path) -> None:
     get_settings.cache_clear()
     _bootstrap_persistence(url)
     assert get_session_factory() is not None
+    assert get_profile_store_backend() == "postgres"
     assert isinstance(resolve_dependency_job_store_factory(), PgDependencyJobStore)
     reset_engine_for_tests()
     os.environ.pop("DATABASE_URL", None)

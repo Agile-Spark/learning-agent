@@ -342,6 +342,11 @@ async function readSse(
         fields = step.fields;
         if (grew || hasVisible(step.fields)) {
           onVisible?.(fields);
+          if (onVisible) {
+            await new Promise<void>((resolve) => {
+              setTimeout(resolve, 0);
+            });
+          }
         }
         if (step.error) {
           throw new ApiError(step.error.message || 'stream error', {

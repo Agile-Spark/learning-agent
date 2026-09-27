@@ -31,6 +31,10 @@ from app.api.v2.schemas import (
 )
 from app.application.badge_service import BadgeService, get_badge_service
 from app.application.mastery_service import MasteryService, get_mastery_service
+from app.application.profile_model_jobs import (
+    enqueue_profile_model_job,
+    wait_for_profile_model_job,
+)
 from app.application.profile_service import (
     ProfileService,
     get_profile_service,
@@ -58,6 +62,61 @@ from app.domain.mastery.models import (
 router = APIRouter(tags=["me"])
 
 _TECH_DIRECTIONS = frozenset({"backend", "frontend", "ai_application"})
+
+
+def _profile_model_runs_in_worker() -> bool:
+    settings = get_settings()
+    return (
+        settings.effective_model_gateway_mode == "live"
+        and (settings.model_transport or "litellm").strip().lower() == "litellm"
+    )
+
+
+def _wait_for_profile_job(job_id: str, user_id: str) -> dict[str, Any]:
+    from app.application.generation_gate import raise_if_cancelled
+
+    try:
+        job = wait_for_profile_model_job(
+            job_id,
+            user_id=user_id,
+            cancelled=raise_if_cancelled,
+        )
+    except TimeoutError:
+        raise AppError(
+            code="UPSTREAM_TIMEOUT",
+            message="Profile model worker timed out",
+            status_code=504,
+        ) from None
+    except RuntimeError:
+        raise AppError(
+            code="UPSTREAM_MODEL_ERROR",
+            message="Profile model job disappeared",
+            status_code=502,
+        ) from None
+    if job.status == "failed":
+        error = job.error or {}
+        raise AppError(
+            code=str(error.get("code") or "UPSTREAM_MODEL_ERROR"),
+            message=str(error.get("message") or "Profile model job failed"),
+            status_code=int(error.get("status_code") or 502),
+            details=dict(error.get("details") or {}),
+        )
+    result = job.result
+    if not isinstance(result, dict):
+        raise AppError(
+            code="UPSTREAM_MODEL_ERROR",
+            message="Profile model job returned no result",
+            status_code=502,
+        )
+    return result
+
+
+def _emit_profile_text_deltas(field: str, text: str) -> None:
+    """Replay persisted worker output as character-level SSE deltas."""
+    from app.application.generation_gate import emit_delta
+
+    for character in text:
+        emit_delta(field, character)
 
 
 class SetupRequest(BaseModel):
@@ -207,27 +266,43 @@ def post_me_profile_chat_turn(
 
         raise role_required()
 
-    def work() -> dict[str, Any]:
-        result = service.append_chat_turn(principal.user_id, body.message)
-        pending = None
-        if result.pending_draft is not None:
-            pending = PendingDraftSummary.model_validate(result.pending_draft)
-        payload = ProfileChatTurnResponse(
-            user_message=result.user_message,
-            assistant_message=result.assistant_message,
-            profile=ProfileResponse.model_validate(
-                profile_to_response_dict(result.profile)
-            ),
-            model=ProfileChatModelMeta(
-                gateway_role=result.gateway_role,
-                model_policy_ref=result.model_policy_ref,
-                prompt_ref=result.prompt_ref,
-            ),
-            usage=ProfileChatUsage(budget_role=result.budget_role),
-            suggested_profile_updates=result.suggested_profile_updates,
-            pending_draft=pending,
+    if _profile_model_runs_in_worker():
+        job_id = enqueue_profile_model_job(
+            user_id=principal.user_id,
+            operation="chat",
+            message=body.message,
         )
-        return payload.model_dump(mode="json")
+
+        def work() -> dict[str, Any]:
+            payload = _wait_for_profile_job(job_id, principal.user_id)
+            assistant = str(payload.get("assistant_message") or "")
+            if assistant:
+                _emit_profile_text_deltas("assistant_message", assistant)
+            return payload
+
+    else:
+
+        def work() -> dict[str, Any]:
+            result = service.append_chat_turn(principal.user_id, body.message)
+            pending = None
+            if result.pending_draft is not None:
+                pending = PendingDraftSummary.model_validate(result.pending_draft)
+            payload = ProfileChatTurnResponse(
+                user_message=result.user_message,
+                assistant_message=result.assistant_message,
+                profile=ProfileResponse.model_validate(
+                    profile_to_response_dict(result.profile)
+                ),
+                model=ProfileChatModelMeta(
+                    gateway_role=result.gateway_role,
+                    model_policy_ref=result.model_policy_ref,
+                    prompt_ref=result.prompt_ref,
+                ),
+                usage=ProfileChatUsage(budget_role=result.budget_role),
+                suggested_profile_updates=result.suggested_profile_updates,
+                pending_draft=pending,
+            )
+            return payload.model_dump(mode="json")
 
     return StreamingResponse(
         iter_generation_sse(work, lambda payload: payload),
@@ -299,16 +374,35 @@ def post_me_profile_regenerate(
             details={"field": "locale"},
         )
 
-    def work() -> dict[str, Any]:
-        result = service.regenerate(principal.user_id, locale=loc)
-        payload = ProfileRegenerateResponse(
-            profile=ProfileResponse.model_validate(
-                profile_to_response_dict(result.profile)
-            ),
-            job_id=result.job_id,
-            status=result.status,
+    if _profile_model_runs_in_worker():
+        job_id = enqueue_profile_model_job(
+            user_id=principal.user_id,
+            operation="regenerate",
+            locale=loc,
         )
-        return payload.model_dump(mode="json")
+
+        def work() -> dict[str, Any]:
+            payload = _wait_for_profile_job(job_id, principal.user_id)
+            summary = str(
+                ((payload.get("profile") or {}).get("profile_json") or {}).get("summary")
+                or ""
+            )
+            if summary:
+                _emit_profile_text_deltas("summary", summary)
+            return payload
+
+    else:
+
+        def work() -> dict[str, Any]:
+            result = service.regenerate(principal.user_id, locale=loc)
+            payload = ProfileRegenerateResponse(
+                profile=ProfileResponse.model_validate(
+                    profile_to_response_dict(result.profile)
+                ),
+                job_id=result.job_id,
+                status=result.status,
+            )
+            return payload.model_dump(mode="json")
 
     return StreamingResponse(
         iter_generation_sse(work, lambda payload: payload),
