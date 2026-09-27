@@ -6401,6 +6401,7 @@ __metadata:
     motion: "npm:^13.4.0"
     next: "npm:16.3.5"
     next-intl: "npm:^4.14.5"
+    next-themes: "npm:^0.4.6"
     prettier: "npm:^3.9.7"
     react: "npm:19.3.0"
     react-aria: "npm:3.52.1"
@@ -7630,6 +7631,16 @@ __metadata:
     next: ^12.0.0 || ^13.0.0 || ^14.0.0 || ^15.0.0 || ^16.0.0
     react: ^16.8.0 || ^17.0.0 || ^18.0.0 || >=19.0.0-rc <19.0.0 || ^19.0.0
   checksum: 10c0/daab6f82f6c849639ae6dd22502dd392a34ec4be22fa66b467c091a7359542cc36f80e5db659bb357ee0f3bf9c21ebb20f8200552b8a1567589d39ecc7cc5c50
+  languageName: node
+  linkType: hard
+
+"next-themes@npm:^0.4.6":
+  version: 0.4.6
+  resolution: "next-themes@npm:0.4.6"
+  peerDependencies:
+    react: ^16.8 || ^17 || ^18 || ^19 || ^19.0.0-rc
+    react-dom: ^16.8 || ^17 || ^18 || ^19 || ^19.0.0-rc
+  checksum: 10c0/83590c11d359ce7e4ced14f6ea9dd7a691d5ce6843fe2dc520fc27e29ae1c535118478d03e7f172609c41b1ef1b8da6b8dd2d2acd6cd79cac1abbdbd5b99f2c4
   languageName: node
   linkType: hard
 

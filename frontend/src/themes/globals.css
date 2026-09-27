@@ -1,0 +1,8 @@
+@import "tailwindcss";
+@import "@heroui/styles";
+@import "./chat/index.css";
+@source "../**/*.{ts,tsx}";
+
+@theme {
+  --container-8xl: 88rem;
+}

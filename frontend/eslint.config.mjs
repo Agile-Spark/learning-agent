@@ -8,7 +8,7 @@ export default defineConfig(
       extends: [eslintPluginBetterTailwindcss.configs.correctness],
       settings: {
         'better-tailwindcss': {
-          entryPoint: './themes/globals.css',
+          entryPoint: './src/themes/globals.css',
         },
       },
     },
@@ -38,7 +38,7 @@ export default defineConfig(
       },
     },
     {
-      files: ['ui/**/*.styles.ts'],
+      files: ['src/components/**/*.styles.ts'],
       rules: {
         // These files name BEM classes from themes/chat, not Tailwind utilities.
         'better-tailwindcss/no-unknown-classes': 'off',

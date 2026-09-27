@@ -25,7 +25,7 @@
 - 实现前端页面或交互时优先使用项目已有的 HeroUI 组件；先定位 `HEROUI_AGENTS.md` 中相关组件的文档路径，再按需阅读 `frontend/.heroui-docs/react/` 下对应文档与示例，确认 API 后开发，避免重复实现已有组件
 - `HEROUI_AGENTS.md` 是索引，禁止整文件反复读取或整份注入上下文；同一修订已读过的索引和组件文档不再重读，任务变化时仅补充相关条目
 - **包管理器仅 Yarn v4+**（`packageManager` + `yarn.lock`）；禁止 npm/pnpm/bun 与对应锁文件
-- 按功能拆分 `app/`、`components/`、`lib/api`、`lib/schemas`、`lib/query`；避免巨型 page
+- 业务代码在 `src/`：按功能拆分 `src/app/`、`src/views/`、`src/components/`、`src/lib/api`、`src/lib/schemas`、`src/lib/query`；避免巨型 page。和服务交互的组件放 `src/views/<kebab-case>/`，纯 UI 封装放 `src/components/<kebab-case>/`。组件文件用大驼峰，目录用 `index.ts` 导出。引用用 `@/`（指向 `src/`），不用相对路径。聊天组件在 `src/components/<package>/`，引用 `@/components/<package>`
 - 外部响应必须经 Zod（`lib/schemas`）再进入页面；禁止把未校验 JSON 当可信类型
 - 权威业务状态来自服务端；Jotai 仅 UI/瞬时；禁止把掌握等权威数据只放 localStorage
 - 用户可见文案走 `lib/i18n`（或后续 i18n 模块），禁止散落硬编码（开发态信息可例外）

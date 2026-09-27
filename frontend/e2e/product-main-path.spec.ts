@@ -17,7 +17,7 @@ async function sendTurn(page: Page, text: string) {
   await posted;
   await expect(
     page
-      .getByRole('list', { name: '课堂消息' })
+      .getByRole('log', { name: '课堂消息' })
       .getByText(text, { exact: true })
       .first()
   ).toBeVisible();
@@ -111,7 +111,7 @@ test('product main path', async ({ page }) => {
   await page.getByRole('link', { name: '返回目标详情' }).click();
   await expect(page.getByText('学习进度')).toBeVisible();
   await page.getByRole('link', { name: '进入课堂' }).click();
-  const messages = page.getByRole('list', { name: '课堂消息' });
+  const messages = page.getByRole('log', { name: '课堂消息' });
   await expect(
     messages.getByText(TURN_A, { exact: true }).first()
   ).toBeVisible();
@@ -121,8 +121,8 @@ test('product main path', async ({ page }) => {
   await expect(page.locator('#classroom-input')).toBeEnabled();
   await expect(page.getByText('无法恢复对话，请重试')).toHaveCount(0);
 
-  await page.getByRole('button', { name: '账号' }).hover();
-  await page.getByRole('link', { name: '个人中心', exact: true }).click();
+  await page.getByRole('button', { name: '账号' }).click();
+  await page.getByRole('menuitem', { name: '个人中心', exact: true }).click();
   await expect(page.getByRole('button', { name: '设置画像' })).toBeVisible();
   await expect(page.getByText('掌握度')).toHaveCount(0);
 });

@@ -39,7 +39,7 @@ export default defineConfig({
   ],
   resolve: {
     alias: {
-      '@': root,
+      '@': path.join(root, 'src'),
     },
   },
   test: {
