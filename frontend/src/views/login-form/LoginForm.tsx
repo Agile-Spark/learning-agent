@@ -22,6 +22,7 @@ import {
 import {
   Alert,
   Button,
+  Description,
   FieldError,
   Form,
   Input,
@@ -35,8 +36,10 @@ type Mode = 'password' | 'code' | 'register' | 'registered';
 
 export function LoginForm({
   entry = 'login',
+  appearance = 'default',
 }: {
   entry?: 'login' | 'register';
+  appearance?: 'default' | 'clerk';
 }) {
   const t = useTranslations('auth');
   const tErrors = useTranslations('errors');
@@ -257,161 +260,184 @@ export function LoginForm({
   const registerMode = mode === 'register';
 
   return (
-    <Form
-      className="grid gap-4"
-      validationBehavior="aria"
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (registerMode) {
-          if (!codeSent) {
-            onSendCode('register');
-          } else {
-            onVerify('register');
-          }
-          return;
-        }
-        if (mode === 'code') {
-          if (!codeSent) {
-            onSendCode('login');
-          } else {
-            onVerify('login');
-          }
-          return;
-        }
-        onPasswordSubmit();
-      }}
-    >
-      {registerMode ? (
-        <p className="text-sm text-muted">
-          {codeSent ? t('codeSent') : '1 / 2'}
-        </p>
-      ) : (
-        <Tabs
-          selectedKey={mode}
-          onSelectionChange={(key) => {
-            if (key === 'password') {
-              openLogin('password');
-              return;
+    <>
+      <Form
+        className="grid gap-4"
+        validationBehavior="aria"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (registerMode) {
+            if (!codeSent) {
+              onSendCode('register');
+            } else {
+              onVerify('register');
             }
-            if (key === 'code') {
-              setMode('code');
-              setFormError(null);
-              setPasswordError(null);
+            return;
+          }
+          if (mode === 'code') {
+            if (!codeSent) {
+              onSendCode('login');
+            } else {
+              onVerify('login');
             }
-          }}
-        >
-          <Tabs.ListContainer>
-            <Tabs.List aria-label={t('loginTitle')}>
-              <Tabs.Tab id="password">
-                {t('passwordLogin')}
-                <Tabs.Indicator />
-              </Tabs.Tab>
-              <Tabs.Tab id="code">
-                {t('codeLogin')}
-                <Tabs.Indicator />
-              </Tabs.Tab>
-            </Tabs.List>
-          </Tabs.ListContainer>
-        </Tabs>
-      )}
-
-      {formError ? (
-        <Alert status="danger">
-          <Alert.Indicator />
-          <Alert.Content>
-            <Alert.Description>{formError}</Alert.Description>
-          </Alert.Content>
-        </Alert>
-      ) : null}
-
-      <TextField
-        fullWidth
-        name="email"
-        type="email"
-        isInvalid={Boolean(emailError)}
-        isDisabled={busy || (codeSent && registerMode)}
-        value={email}
-        onChange={setEmail}
+            return;
+          }
+          onPasswordSubmit();
+        }}
       >
-        <Label>{t('email')}</Label>
-        <Input autoComplete="email" placeholder={t('emailPlaceholder')} />
-        {emailError ? <FieldError>{emailError}</FieldError> : null}
-      </TextField>
+        {registerMode ? (
+          <p className="text-sm text-muted">
+            {codeSent ? t('codeSent') : '1 / 2'}
+          </p>
+        ) : (
+          <Tabs
+            className="w-full"
+            selectedKey={mode}
+            onSelectionChange={(key) => {
+              if (key === 'password') {
+                openLogin('password');
+                return;
+              }
+              if (key === 'code') {
+                setMode('code');
+                setFormError(null);
+                setPasswordError(null);
+              }
+            }}
+          >
+            <Tabs.ListContainer className="rounded-md">
+              <Tabs.List aria-label={t('loginTitle')}>
+                <Tabs.Tab id="password">
+                  {t('passwordLogin')}
+                  <Tabs.Indicator className="rounded-md" />
+                </Tabs.Tab>
+                <Tabs.Tab id="code">
+                  {t('codeLogin')}
+                  <Tabs.Indicator className="rounded-md" />
+                </Tabs.Tab>
+              </Tabs.List>
+            </Tabs.ListContainer>
+          </Tabs>
+        )}
 
-      {mode === 'password' ? (
-        <PasswordField
-          name="password"
-          label={t('password')}
-          value={password}
-          autoComplete="current-password"
-          disabled={busy}
-          invalid={Boolean(passwordError)}
-          error={passwordError}
-          onChange={setPassword}
-        />
-      ) : null}
+        <div className="flex min-h-40 flex-col gap-4">
+          {formError ? (
+            <Alert status="danger">
+              <Alert.Indicator />
+              <Alert.Content>
+                <Alert.Description>{formError}</Alert.Description>
+              </Alert.Content>
+            </Alert>
+          ) : null}
 
-      {codeSent && mode !== 'password' ? (
-        <TextField
-          fullWidth
-          name="code"
-          isInvalid={Boolean(codeError)}
-          isDisabled={busy}
-          value={code}
-          onChange={setCode}
-        >
-          <Label>{t('code')}</Label>
-          <Input
-            inputMode="numeric"
-            autoComplete="one-time-code"
-            placeholder={t('codePlaceholder')}
-          />
-          <p className="text-sm text-muted">{t('codeSent')}</p>
-          {codeError ? <FieldError>{codeError}</FieldError> : null}
-        </TextField>
-      ) : null}
+          <TextField
+            fullWidth
+            name="email"
+            type="email"
+            isInvalid={Boolean(emailError)}
+            isDisabled={busy || (codeSent && registerMode)}
+            value={email}
+            onChange={setEmail}
+          >
+            <Label>{t('email')}</Label>
+            <Input autoComplete="email" placeholder={t('emailPlaceholder')} />
+            {emailError ? <FieldError>{emailError}</FieldError> : null}
+          </TextField>
 
-      <Button type="submit" fullWidth isPending={busy}>
-        {busy
-          ? mode === 'password'
-            ? t('loggingIn')
-            : codeSent
-              ? registerMode
-                ? t('verifying')
-                : t('loggingIn')
-              : t('sendingCode')
-          : mode === 'password'
-            ? t('submitLogin')
-            : codeSent
-              ? registerMode
-                ? t('verify')
-                : t('submitLogin')
-              : registerMode
-                ? t('sendCode')
-                : t('getCode')}
-      </Button>
+          {mode === 'password' ? (
+            <PasswordField
+              name="password"
+              label={t('password')}
+              value={password}
+              autoComplete="current-password"
+              disabled={busy}
+              invalid={Boolean(passwordError)}
+              error={passwordError}
+              onChange={setPassword}
+            />
+          ) : null}
 
-      {registerMode ? (
+          {mode !== 'password' ? (
+            <TextField
+              fullWidth
+              name="code"
+              isInvalid={Boolean(codeError)}
+              isDisabled={busy}
+              value={code}
+              onChange={setCode}
+            >
+              <Label>{t('code')}</Label>
+              <Input
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                placeholder={t('codePlaceholder')}
+              />
+              <p className="text-sm text-muted">{t('codeSent')}</p>
+              {codeError ? <FieldError>{codeError}</FieldError> : null}
+            </TextField>
+          ) : null}
+        </div>
+
         <Button
-          variant="ghost"
-          onPress={() => {
-            if (codeSent) {
-              setCodeSent(false);
-              setCode('');
-              setCodeError(null);
-              return;
-            }
-            openLogin('password');
-          }}
+          type="submit"
+          fullWidth
+          isPending={busy}
+          className={'rounded-md'}
         >
-          {codeSent ? t('backToEmail') : t('backToLogin')}
+          {busy
+            ? mode === 'password'
+              ? t('loggingIn')
+              : codeSent
+                ? registerMode
+                  ? t('verifying')
+                  : t('loggingIn')
+                : t('sendingCode')
+            : mode === 'password'
+              ? t('submitLogin')
+              : codeSent
+                ? registerMode
+                  ? t('verify')
+                  : t('submitLogin')
+                : registerMode
+                  ? t('sendCode')
+                  : t('getCode')}
         </Button>
-      ) : (
-        <Button variant="ghost" onPress={openRegister}>
-          {t('register')}
-        </Button>
-      )}
-    </Form>
+
+        {appearance === 'clerk' && !registerMode ? null : registerMode ? (
+          <Button
+            variant="ghost"
+            onPress={() => {
+              if (codeSent) {
+                setCodeSent(false);
+                setCode('');
+                setCodeError(null);
+                return;
+              }
+              openLogin('password');
+            }}
+          >
+            {codeSent ? t('backToEmail') : t('backToLogin')}
+          </Button>
+        ) : (
+          <Button variant="ghost" onPress={openRegister}>
+            {t('register')}
+          </Button>
+        )}
+      </Form>
+      {appearance === 'clerk' && !registerMode ? (
+        <Description>
+          {t('noAccount')}{' '}
+          <Button
+            className="h-auto min-h-0 p-0 text-xs font-medium"
+            size="sm"
+            variant="ghost"
+            onPress={openRegister}
+          >
+            {t('goRegister')}
+          </Button>
+        </Description>
+      ) : null}
+    </>
   );
 }
 

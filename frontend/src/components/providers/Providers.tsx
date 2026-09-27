@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import dynamic from 'next/dynamic';
 import { ThemeProvider } from 'next-themes';
 import { getQueryClient } from '@/lib/query/get-query-client';
+import { ProgressProvider } from '@bprogress/next/app';
 import { QueryClientProvider } from '@tanstack/react-query';
 
 const AppTanStackDevtools =
@@ -22,14 +23,22 @@ export function Providers({ children }: { children: ReactNode }) {
   return (
     <ThemeProvider
       attribute={['class', 'data-theme']}
-      defaultTheme="light"
+      defaultTheme="system"
       disableTransitionOnChange
-      enableSystem={false}
+      enableSystem
+      scriptProps={{ type: 'text/plain' }}
     >
-      <QueryClientProvider client={queryClient}>
-        {children}
-        <AppTanStackDevtools />
-      </QueryClientProvider>
+      <ProgressProvider
+        color="var(--accent)"
+        options={{ showSpinner: false }}
+        shallowRouting
+        height="3px"
+      >
+        <QueryClientProvider client={queryClient}>
+          {children}
+          <AppTanStackDevtools />
+        </QueryClientProvider>
+      </ProgressProvider>
     </ThemeProvider>
   );
 }

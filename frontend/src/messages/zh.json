@@ -5,7 +5,7 @@
   "empty": "还没有记录",
   "nav": {
     "home": "个人中心",
-    "goals": "学习目标",
+    "goals": "目标",
     "practices": "练习"
   },
   "footer": {
@@ -31,6 +31,7 @@
     "loggingOut": "退出中",
     "registering": "正在注册…",
     "loginTitle": "登录",
+    "signInTo": "登录{brand}",
     "registerTitle": "注册",
     "email": "邮箱",
     "password": "密码",
@@ -261,6 +262,7 @@
     "dashboard": {
       "heroBefore": "从一句目标开始，和",
       "heroAccent": "学伴",
+      "back": "返回",
       "suggestion1": "学会用 Python 调 HTTP API",
       "suggestion2": "从零理解 RAG 并做带引用的问答",
       "suggestion3": "掌握前端状态管理与数据请求",

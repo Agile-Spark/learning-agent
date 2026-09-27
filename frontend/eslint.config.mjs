@@ -27,7 +27,7 @@ export default defineConfig(
         '@eslint-react/no-array-index-key': 'off',
         'better-tailwindcss/no-unknown-classes': [
           'error',
-          { ignore: ['^la-'] },
+          { ignore: ['^la-', '^(?:app-layout|navbar|resizable|sheet|sidebar)(?:(?:__|--)[\\w-]*)?$'] },
         ],
         'no-restricted-imports': [
           'error',

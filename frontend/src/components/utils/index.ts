@@ -12,4 +12,5 @@ export {
   type ParsedShortcut,
   parseToggleShortcut,
 } from '@/components/utils/keyboard-shortcut';
+export { TreeMotionProvider } from '@/components/utils/tree-motion';
 export { cn, tv, type VariantProps } from 'tailwind-variants';

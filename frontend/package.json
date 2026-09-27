@@ -12,6 +12,7 @@
     "test:e2e:product": "playwright test --config=playwright.config.ts"
   },
   "dependencies": {
+    "@bprogress/next": "^3.2.12",
     "@fontsource/inter": "^5.3.0",
     "@fontsource/jetbrains-mono": "^5.3.0",
     "@fontsource/plus-jakarta-sans": "^5.3.0",
@@ -35,6 +36,7 @@
     "react-aria-components": "1.21.1",
     "react-dom": "19.3.0",
     "react-markdown": "^10.1.0",
+    "react-resizable-panels": "^4.12.2",
     "remark-breaks": "^4.0.0",
     "remark-gfm": "^4.0.1",
     "shiki": "^4.4.3",

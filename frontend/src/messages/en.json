@@ -31,6 +31,7 @@
     "loggingOut": "Signing out",
     "registering": "Creating account…",
     "loginTitle": "Log in",
+    "signInTo": "Sign in to {brand}",
     "registerTitle": "Sign up",
     "email": "Email",
     "password": "Password",
@@ -261,6 +262,7 @@
     "dashboard": {
       "heroBefore": "Start from one goal with",
       "heroAccent": "Learning Agent",
+      "back": "Back",
       "suggestion1": "Learn to call HTTP APIs with Python",
       "suggestion2": "Understand RAG and build cited Q&A",
       "suggestion3": "Master frontend state and data fetching",

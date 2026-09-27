@@ -4,9 +4,9 @@ import { LoginForm } from '@/views/login-form';
 
 export default function LoginPage() {
   return (
-    <AccountFrame tone="login" layout="centered">
+    <AccountFrame>
       <Suspense fallback={null}>
-        <LoginForm entry="login" />
+        <LoginForm appearance="clerk" entry="login" />
       </Suspense>
     </AccountFrame>
   );

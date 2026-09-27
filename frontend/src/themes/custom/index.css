@@ -1,3 +1,4 @@
+@import "./app-layout.css";
 @import "./chain-of-thought.css";
 @import "./chart-tooltip.css";
 @import "./chat-attachment.css";
@@ -9,9 +10,13 @@
 @import "./chat-source.css";
 @import "./chat-tool.css";
 @import "./code-block.css";
+@import "./hover-card.css";
+@import "./list-view.css";
 @import "./markdown.css";
+@import "./navbar.css";
 @import "./prompt-input.css";
 @import "./prompt-suggestion.css";
+@import "./resizable.css";
+@import "./sheet.css";
+@import "./sidebar.css";
 @import "./text-shimmer.css";
-@import "./list-view.css";
-@import "./hover-card.css";

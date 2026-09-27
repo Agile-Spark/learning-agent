@@ -27,6 +27,7 @@ export * from './password-field';
 export * from './password-rules';
 export * from './prompt-input';
 export * from './prompt-suggestion';
+export * from './providers';
 export * from './register-redirect';
 export * from './stop-help-dialog';
 export * from './teacher-panel';
