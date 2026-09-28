@@ -5,6 +5,7 @@ export * from './goal-detail-page';
 export * from './goals-dashboard';
 export * from './goals-list-page';
 export * from './health-status';
+export * from './learning-chat';
 export * from './login-form';
 export * from './personal-center';
 export * from './plan-panel';

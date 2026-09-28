@@ -3,7 +3,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
+import { LoadingBox } from '@/components';
 import { PasswordField } from '@/components/password-field';
+import { useIsMounted } from '@/hooks/use-is-mounted';
 import { useRouter } from '@/i18n/navigation';
 import { ApiError } from '@/lib/api/errors';
 import { sanitizeNextPath } from '@/lib/auth/safe-next';
@@ -27,7 +29,6 @@ import {
   Form,
   Input,
   Label,
-  Spinner,
   Tabs,
   TextField,
 } from '@heroui/react';
@@ -68,6 +69,7 @@ export function LoginForm({
   const [passwordError, setPasswordError] = useState<string | null>(null);
   const [codeError, setCodeError] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
+  const isMounted = useIsMounted();
 
   useEffect(() => {
     if (registerRequested) {
@@ -228,14 +230,18 @@ export function LoginForm({
     );
   };
 
+  if (!isMounted) {
+    return <LoadingBox label={t('loading')} />;
+  }
+
   if (meQuery.isSuccess) {
-    return <PendingStatus label={t('loading')} />;
+    return <LoadingBox label={t('loading')} />;
   }
 
   const sessionLoading =
     meQuery.isPending || (meQuery.isError && !isUnauthenticated(meQuery.error));
   if (sessionLoading && !meQuery.isError) {
-    return <PendingStatus label={t('loading')} />;
+    return <LoadingBox label={t('loading')} />;
   }
 
   if (mode === 'registered') {
@@ -320,7 +326,7 @@ export function LoginForm({
           </Tabs>
         )}
 
-        <div className="flex min-h-40 flex-col gap-4">
+        <div className="flex min-h-42 flex-col gap-4">
           {formError ? (
             <Alert status="danger">
               <Alert.Indicator />
@@ -372,7 +378,7 @@ export function LoginForm({
                 autoComplete="one-time-code"
                 placeholder={t('codePlaceholder')}
               />
-              <p className="text-sm text-muted">{t('codeSent')}</p>
+              <Description>{t('codeSent')}</Description>
               {codeError ? <FieldError>{codeError}</FieldError> : null}
             </TextField>
           ) : null}
@@ -406,6 +412,8 @@ export function LoginForm({
         {appearance === 'clerk' && !registerMode ? null : registerMode ? (
           <Button
             variant="ghost"
+            size="sm"
+            className="h-auto min-h-0 p-0 text-xs font-medium"
             onPress={() => {
               if (codeSent) {
                 setCodeSent(false);
@@ -438,14 +446,5 @@ export function LoginForm({
         </Description>
       ) : null}
     </>
-  );
-}
-
-function PendingStatus({ label }: { label: string }) {
-  return (
-    <p className="flex items-center gap-2 text-sm text-muted" role="status">
-      <Spinner size="sm" />
-      {label}
-    </p>
   );
 }

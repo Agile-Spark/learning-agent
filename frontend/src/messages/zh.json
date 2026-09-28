@@ -3,6 +3,9 @@
   "subtitle": "把学习变成可持续的实践",
   "unavailable": "此功能将在后续版本开放",
   "empty": "还没有记录",
+  "loadingBox": {
+    "label": "加载中…"
+  },
   "nav": {
     "home": "个人中心",
     "goals": "目标",
@@ -24,6 +27,24 @@
     "switchToEn": "Switch to English"
   },
   "auth": {
+    "carousel": {
+      "label": "学习旅程亮点",
+      "eyebrow": "学伴 · 学习旅程",
+      "controls": "选择轮播页",
+      "showSlide": "显示第 {number} 张",
+      "goals": {
+        "title": "从目标出发",
+        "description": "把想学的技术变成可执行的学习路径。"
+      },
+      "mentor": {
+        "title": "跟着导师深入理解",
+        "description": "通过对话和讲解逐步推进。"
+      },
+      "practice": {
+        "title": "在实践中检验所学",
+        "description": "编写代码、运行练习，留下成长的证据。"
+      }
+    },
     "login": "登录",
     "register": "注册",
     "logout": "退出登录",

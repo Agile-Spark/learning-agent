@@ -1,23 +1,15 @@
 'use client';
 
-import { useSyncExternalStore } from 'react';
 import { useTranslations } from 'next-intl';
 import { useTheme } from 'next-themes';
+import { useIsMounted } from '@/hooks/use-is-mounted';
 import { Moon, Sun } from '@gravity-ui/icons';
 import { Button } from '@heroui/react';
-
-function subscribe() {
-  return () => {};
-}
 
 export function ThemeSwitch() {
   const t = useTranslations('theme');
   const { resolvedTheme, setTheme } = useTheme();
-  const mounted = useSyncExternalStore(
-    subscribe,
-    () => true,
-    () => false
-  );
+  const mounted = useIsMounted();
   const dark = mounted && resolvedTheme === 'dark';
 
   return (

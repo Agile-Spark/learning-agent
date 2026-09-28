@@ -2,12 +2,12 @@
 
 import { useTranslations } from 'next-intl';
 import { AuthGateActions } from '@/components/auth-gate-actions';
-import { ProfileSetupPanel } from '@/views/profile-setup-panel';
-import { Shell } from '@/views/shell';
 import { usePathname } from '@/i18n/navigation';
 import { useApiErrorMessage } from '@/lib/api/use-api-error-message';
 import { useMeQuery } from '@/lib/query/hooks';
 import { isUnauthenticated } from '@/lib/query/retry';
+import { ProfileSetupPanel } from '@/views/profile-setup-panel';
+import { Shell } from '@/views/shell';
 
 export default function ProfilePage() {
   return (

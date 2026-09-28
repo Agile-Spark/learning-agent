@@ -20,6 +20,7 @@ export * from './learning-progress-card';
 export * from './link-button';
 export * from './list-view';
 export * from './live-text';
+export * from './loading-box';
 export * from './locale-switcher';
 export * from './markdown';
 export * from './message-list';

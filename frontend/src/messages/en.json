@@ -3,6 +3,9 @@
   "subtitle": "Turn learning into sustainable practice",
   "unavailable": "This feature will open in a later release",
   "empty": "No records yet",
+  "loadingBox": {
+    "label": "Loading..."
+  },
   "nav": {
     "home": "Home",
     "goals": "Goals",
@@ -24,6 +27,24 @@
     "switchToEn": "Switch to English"
   },
   "auth": {
+    "carousel": {
+      "label": "Learning journey highlights",
+      "eyebrow": "LearnBuddy · Your learning journey",
+      "controls": "Choose a slide",
+      "showSlide": "Show slide {number}",
+      "goals": {
+        "title": "Start with a goal",
+        "description": "Turn what you want to learn into a clear path."
+      },
+      "mentor": {
+        "title": "Learn with guidance",
+        "description": "Build understanding through conversation and explanation."
+      },
+      "practice": {
+        "title": "Put learning into practice",
+        "description": "Write code, run exercises, and see your progress."
+      }
+    },
     "login": "Log in",
     "register": "Sign up",
     "logout": "Log out",

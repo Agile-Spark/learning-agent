@@ -27,6 +27,8 @@
 
 ### releases
 
+- [MVP-5.7](releases/MVP-5.7/README.md)（本地验证收口；不对外发布）
+
 - [RELEASE-1.0](releases/RELEASE-1.0/README.md)（本地 dev 已验收并归档；本次不发布） · [交付说明](releases/RELEASE-1.0/DELIVERY.md)
 - [MVP-5.5](releases/MVP-5.5/README.md)（现行收口 · 账号 / 流式 / 视觉）
 - [MVP-5.4](releases/MVP-5.4/README.md)（诊断 / 课纲 / 真执行）

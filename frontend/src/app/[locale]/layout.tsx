@@ -1,12 +1,9 @@
-import type { PropsWithChildren } from 'react';
 import { NextIntlClientProvider } from 'next-intl';
 import { getMessages } from 'next-intl/server';
-import { AppLayout } from '@/components/app-layout';
 import { Providers } from '@/components/providers';
 import { routing } from '@/i18n/routing';
 import { fonts } from '@/themes/fonts';
-import { Footer } from '@/views/shell/Footer';
-import { Header } from '@/views/shell/Header';
+import { SiteShell } from '@/views/shell/SiteShell';
 import { cn } from '@heroui/react';
 import '@/themes/globals.css';
 
@@ -14,9 +11,7 @@ export function generateStaticParams() {
   return routing.locales.map((locale) => ({ locale }));
 }
 
-export default async function LocaleLayout(
-  props: PropsWithChildren<PageProps>
-) {
+export default async function LocaleLayout(props: LayoutProps<'/[locale]'>) {
   const { locale } = await props.params;
   const messages = await getMessages();
 
@@ -40,13 +35,7 @@ export default async function LocaleLayout(
       >
         <NextIntlClientProvider locale={locale} messages={messages}>
           <Providers>
-            <AppLayout
-              defaultAsideOpen={true}
-              navbar={<Header />}
-              footer={<Footer />}
-            >
-              {props.children}
-            </AppLayout>
+            <SiteShell>{props.children}</SiteShell>
           </Providers>
         </NextIntlClientProvider>
       </body>

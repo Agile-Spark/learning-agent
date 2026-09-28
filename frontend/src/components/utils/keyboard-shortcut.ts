@@ -43,6 +43,8 @@ export function matchesShortcut(
   event: KeyboardEvent,
   shortcut: ParsedShortcut
 ): boolean {
+  if (typeof event.key !== 'string') return false;
+
   return (
     event.key.toLowerCase() === shortcut.key &&
     shortcut.shift === event.shiftKey &&
