@@ -8,8 +8,10 @@ const navigation = createNavigation(routing);
 
 export const { Link, redirect, usePathname, getPathname } = navigation;
 
-export function useRouter() {
+type AppRouter = ReturnType<typeof navigation.useRouter>;
+
+export function useRouter(): AppRouter {
   return useProgressRouter({
     customRouter: navigation.useRouter,
-  });
+  }) as AppRouter;
 }
