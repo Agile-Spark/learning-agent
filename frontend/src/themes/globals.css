@@ -8,8 +8,9 @@
   --container-8xl: 88rem;
 }
 
+html,
 body {
-  overflow-x: clip;
+  overflow-x: hidden;
 }
 
 :root {

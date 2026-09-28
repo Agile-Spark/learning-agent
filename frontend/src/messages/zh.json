@@ -9,7 +9,8 @@
   "nav": {
     "home": "个人中心",
     "goals": "目标",
-    "practices": "练习"
+    "practices": "练习",
+    "openMenu": "打开导航菜单"
   },
   "footer": {
     "copyright": "© {year} {brand}"

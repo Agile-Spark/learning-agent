@@ -46,29 +46,42 @@ export function Header() {
       position="sticky"
       maxWidth="full"
     >
-      <Navbar.Header className="mx-auto max-w-7xl!">
-        <Navbar.Brand>
+      <Navbar.Header className="mx-auto max-w-7xl! min-w-0">
+        <Navbar.Brand className="min-w-0 shrink">
           <Link
             href={setupIncomplete ? '/setup' : '/'}
-            className="flex items-center gap-2"
+            className="flex min-w-0 items-center gap-2"
           >
-            <img src="/logo.png" alt="" width={32} height={32} />
-            <Typography type="h4">{t('brand')}</Typography>
+            <img
+              src="/logo.png"
+              alt=""
+              width={32}
+              height={32}
+              className="size-8 shrink-0"
+            />
+            <Typography type="h4" className="truncate">
+              {t('brand')}
+            </Typography>
           </Link>
         </Navbar.Brand>
-        <Navbar.Content className="pl-12">
-          {NAV.map((item) => (
-            <Navbar.Item
-              key={item.href}
-              href={item.href}
-              isCurrent={isCurrent(pathname, item.href)}
-            >
-              {t(`nav.${item.key}`)}
-            </Navbar.Item>
-          ))}
-        </Navbar.Content>
+
+        <div className="hidden md:flex md:items-center">
+          <Navbar.Content>
+            {NAV.map((item) => (
+              <Navbar.Item
+                key={item.href}
+                href={item.href}
+                isCurrent={isCurrent(pathname, item.href)}
+              >
+                {t(`nav.${item.key}`)}
+              </Navbar.Item>
+            ))}
+          </Navbar.Content>
+        </div>
+
         <Navbar.Spacer />
-        <Navbar.Content>
+
+        <Navbar.Content className="shrink-0">
           {sessionUnknown ? null : authenticated ? (
             <Dropdown>
               <Button
@@ -135,10 +148,32 @@ export function Header() {
               </Dropdown.Popover>
             </Dropdown>
           ) : (
-            <Navbar.Item href="/login">{tAuth('login')}</Navbar.Item>
+            <div className="hidden sm:block">
+              <Navbar.Item href="/login">{tAuth('login')}</Navbar.Item>
+            </div>
           )}
+          <div className="md:hidden">
+            <Navbar.MenuToggle srLabel={t('nav.openMenu')} />
+          </div>
         </Navbar.Content>
       </Navbar.Header>
+
+      <div className="md:hidden">
+        <Navbar.Menu className="border-b border-border">
+          {NAV.map((item) => (
+            <Navbar.MenuItem
+              key={item.href}
+              href={item.href}
+              isCurrent={isCurrent(pathname, item.href)}
+            >
+              {t(`nav.${item.key}`)}
+            </Navbar.MenuItem>
+          ))}
+          {!sessionUnknown && !authenticated ? (
+            <Navbar.MenuItem href="/login">{tAuth('login')}</Navbar.MenuItem>
+          ) : null}
+        </Navbar.Menu>
+      </div>
     </Navbar>
   );
 }

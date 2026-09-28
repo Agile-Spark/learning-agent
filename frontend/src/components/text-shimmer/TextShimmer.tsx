@@ -4,7 +4,6 @@ import type { CSSProperties, ReactNode } from 'react';
 import React, { useId, useMemo } from 'react';
 import type { TextShimmerRenderProps } from '@/components/text-shimmer/text-shimmer.styles';
 import { textShimmerVariants } from '@/components/text-shimmer/text-shimmer.styles';
-import { composeSlotClassName } from '@/components/utils/compose';
 import { dom } from '@heroui/react';
 
 interface TextShimmerProps<
@@ -28,7 +27,9 @@ const TextShimmer = <E extends keyof React.JSX.IntrinsicElements = 'span'>({
 
   return (
     <dom.span
-      className={composeSlotClassName(slots?.base, className)}
+      // Join manually: twMerge treats `text-shimmer` as a text-* color utility
+      // and drops it when `className` includes `text-muted` / other text-* classes.
+      className={[slots.base(), className].filter(Boolean).join(' ')}
       data-slot="text-shimmer"
       {...(props as object)}
     >

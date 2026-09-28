@@ -1,6 +1,6 @@
 import { NextIntlClientProvider } from 'next-intl';
 import { getMessages } from 'next-intl/server';
-import { Providers } from '@/components/providers';
+import { Providers, ThemeScript } from '@/components/providers';
 import { routing } from '@/i18n/routing';
 import { fonts } from '@/themes/fonts';
 import { SiteShell } from '@/views/shell/SiteShell';
@@ -16,8 +16,9 @@ export default async function LocaleLayout(props: LayoutProps<'/[locale]'>) {
   const messages = await getMessages();
 
   return (
-    <html lang={locale} suppressHydrationWarning>
+    <html lang={locale} className="overflow-x-clip" suppressHydrationWarning>
       <head>
+        <ThemeScript />
         <link
           rel="apple-touch-icon"
           sizes="180x180"

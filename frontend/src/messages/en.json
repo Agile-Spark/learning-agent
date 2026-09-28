@@ -9,7 +9,8 @@
   "nav": {
     "home": "Home",
     "goals": "Goals",
-    "practices": "Practice"
+    "practices": "Practice",
+    "openMenu": "Open navigation menu"
   },
   "footer": {
     "copyright": "© {year} {brand}"

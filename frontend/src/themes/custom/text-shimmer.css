@@ -12,6 +12,8 @@
   width: fit-content;
   display: inline-block;
   position: relative;
+  overflow: clip;
+  max-width: 100%;
 }
 
 .text-shimmer__text {

@@ -15,7 +15,6 @@ import {
   useLoginMutation,
   useMeQuery,
 } from '@/lib/query/hooks';
-import { isUnauthenticated } from '@/lib/query/retry';
 import {
   emailCodeRequestSchema,
   isSetupComplete,
@@ -231,16 +230,6 @@ export function LoginForm({
   };
 
   if (!isMounted) {
-    return <LoadingBox label={t('loading')} />;
-  }
-
-  if (meQuery.isSuccess) {
-    return <LoadingBox label={t('loading')} />;
-  }
-
-  const sessionLoading =
-    meQuery.isPending || (meQuery.isError && !isUnauthenticated(meQuery.error));
-  if (sessionLoading && !meQuery.isError) {
     return <LoadingBox label={t('loading')} />;
   }
 
