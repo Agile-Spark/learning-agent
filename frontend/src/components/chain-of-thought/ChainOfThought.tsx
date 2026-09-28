@@ -1,7 +1,7 @@
 'use client';
 
 import type { ComponentPropsWithRef, ReactNode } from 'react';
-import { createContext, useContext, useMemo } from 'react';
+import { createContext, use, useMemo } from 'react';
 import { chainOfThoughtVariants } from '@/components/chain-of-thought/chain-of-thought.styles';
 import { TextShimmer } from '@/components/text-shimmer/TextShimmer';
 import {
@@ -53,7 +53,7 @@ interface ChainOfThoughtContextValue {
 const ChainOfThoughtContext = createContext<ChainOfThoughtContextValue>({});
 
 function useSlots(): ReturnType<typeof chainOfThoughtVariants> {
-  const { isStreaming, slots } = useContext(ChainOfThoughtContext);
+  const { isStreaming, slots } = use(ChainOfThoughtContext);
   const computed = useMemo(
     () =>
       chainOfThoughtVariants({
@@ -98,7 +98,7 @@ export const ChainOfThoughtTrigger = ({
   className,
   ...props
 }: ChainOfThoughtTriggerProps) => {
-  const { isStreaming } = useContext(ChainOfThoughtContext);
+  const { isStreaming } = use(ChainOfThoughtContext);
   const slots = useSlots();
   const content = isStreaming ? (
     <TextShimmer>{children}</TextShimmer>

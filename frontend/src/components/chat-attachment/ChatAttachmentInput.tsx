@@ -1,14 +1,8 @@
 'use client';
 
 import type { ComponentPropsWithoutRef, ReactNode } from 'react';
-import React from 'react';
-import {
-  createContext,
-  useCallback,
-  useContext,
-  useRef,
-  useState,
-} from 'react';
+import React, { use } from 'react';
+import { createContext, useCallback, useRef, useState } from 'react';
 
 interface ChatAttachmentInputContextValue {
   accept?: string;
@@ -159,7 +153,7 @@ export const ChatAttachmentInputRoot = ({
   );
 
   return (
-    <ChatAttachmentInputContext.Provider
+    <ChatAttachmentInputContext
       value={{ accept, addFiles, disabled, inputRef, multiple, openFilePicker }}
     >
       <input
@@ -178,7 +172,7 @@ export const ChatAttachmentInputRoot = ({
         }}
       />
       {children}
-    </ChatAttachmentInputContext.Provider>
+    </ChatAttachmentInputContext>
   );
 };
 
@@ -189,7 +183,7 @@ export const ChatAttachmentInputTrigger = ({
   render,
   ...props
 }: ChatAttachmentInputTriggerProps) => {
-  const ctx = useContext(ChatAttachmentInputContext);
+  const ctx = use(ChatAttachmentInputContext);
   const handlePress = () => {
     if (!ctx?.disabled) ctx?.openFilePicker();
   };
@@ -232,7 +226,7 @@ export const ChatAttachmentInputDropzone = ({
   render,
   ...props
 }: ChatAttachmentInputDropzoneProps) => {
-  const ctx = useContext(ChatAttachmentInputContext);
+  const ctx = use(ChatAttachmentInputContext);
   const [isDragging, setIsDragging] = useState(false);
 
   const handleDragEnter = useCallback(

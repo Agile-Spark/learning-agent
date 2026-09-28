@@ -5,7 +5,7 @@ import React, {
   isValidElement,
   type Key,
   type ReactNode,
-  useContext,
+  use,
   useMemo,
 } from 'react';
 import { jsx, jsxs } from 'react/jsx-runtime';
@@ -217,7 +217,7 @@ export const TreeMotionProvider = ({
   reduceMotion = false,
 }: TreeMotionProviderProps) => {
   const parentRenderer =
-    useContext(CollectionRendererContext) ?? DefaultCollectionRenderer;
+    use(CollectionRendererContext) ?? DefaultCollectionRenderer;
   const prefersReducedMotion = useReducedMotion();
   const useAnimation = !(
     reduceMotion ||

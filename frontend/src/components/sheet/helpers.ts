@@ -72,6 +72,7 @@ export function getTranslate(
   const style = window.getComputedStyle(element);
   const transform =
     style.transform ||
+    // eslint-disable-next-line @typescript-eslint/no-deprecated
     style.webkitTransform ||
     (style as unknown as Record<string, string>).mozTransform;
   if (!transform || transform === 'none') return null;

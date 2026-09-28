@@ -21,7 +21,7 @@ interface SheetContextValue {
   isDismissable: boolean;
   isOpen: boolean;
   isDragging: boolean;
-  keyboardIsOpen: React.MutableRefObject<boolean>;
+  keyboardIsOpen: React.RefObject<boolean>;
   snapPointsOffset: number[] | null;
   snapPoints?: (number | string)[] | null;
   activeSnapPointIndex?: number | null;
@@ -79,7 +79,7 @@ export const SheetContext = React.createContext<SheetContextValue>({
 });
 
 export const useSheetContext = (): SheetContextValue => {
-  const ctx = React.useContext(SheetContext);
+  const ctx = React.use(SheetContext);
   if (!ctx) {
     throw new Error('useSheetContext must be used within a Sheet.Root');
   }

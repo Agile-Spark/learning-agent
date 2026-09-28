@@ -146,9 +146,9 @@ export function SheetRoot({
   const draggingRef = useRef<HTMLDivElement | null>(null);
   const pointerStartRef = useRef(0);
   const isDraggingRef = useRef(false);
-  const keyboardIsOpen = useRef(false);
-  const shouldAnimate = useRef(!defaultOpen);
-  const lastSnapPointReachedAt = useRef<Date | null>(null);
+  const keyboardIsOpenRef = useRef(false);
+  const shouldAnimateRef = useRef(!defaultOpen);
+  const lastSnapPointReachedAtRef = useRef<Date | null>(null);
   const pointerStartTimeRef = useRef<Date | null>(null);
   const releaseTimeRef = useRef<Date | null>(null);
   const lastScrollTimeRef = useRef<Date | null>(null);
@@ -166,7 +166,7 @@ export function SheetRoot({
       snapPointsCountRef.current > 0 &&
       idx === snapPointsCountRef.current - 1
     ) {
-      lastSnapPointReachedAt.current = new Date();
+      lastSnapPointReachedAtRef.current = new Date();
     }
   }, []);
 
@@ -256,8 +256,8 @@ export function SheetRoot({
       return false;
     if (placement === 'right' || placement === 'left') return true;
     if (
-      lastSnapPointReachedAt.current &&
-      now.getTime() - lastSnapPointReachedAt.current.getTime() < 500
+      lastSnapPointReachedAtRef.current &&
+      now.getTime() - lastSnapPointReachedAtRef.current.getTime() < 500
     )
       return false;
     if (
@@ -572,7 +572,7 @@ export function SheetRoot({
 
   React.useEffect(() => {
     window.requestAnimationFrame(() => {
-      shouldAnimate.current = true;
+      shouldAnimateRef.current = true;
     });
   }, []);
 
@@ -589,7 +589,7 @@ export function SheetRoot({
     function repositionOnResize() {
       if (!sheetRef.current || !repositionInputs) return;
       const activeEl = document.activeElement;
-      if (isInput(activeEl as Element) || keyboardIsOpen.current) {
+      if (isInput(activeEl as Element) || keyboardIsOpenRef.current) {
         const vvHeight = window.visualViewport?.height || 0;
         const winHeight = window.innerHeight;
         let diff = winHeight - vvHeight;
@@ -600,7 +600,7 @@ export function SheetRoot({
         if (!initialSheetHeightRef.current)
           initialSheetHeightRef.current = sheetH;
         if (Math.abs(keyboardOffsetRef.current - diff) > 60) {
-          keyboardIsOpen.current = !keyboardIsOpen.current;
+          keyboardIsOpenRef.current = !keyboardIsOpenRef.current;
         }
         if (
           snapPoints &&
@@ -611,7 +611,7 @@ export function SheetRoot({
           diff += snapPointsOffset[activeSnapPointIndex] || 0;
         }
         keyboardOffsetRef.current = diff;
-        if (sheetH > vvHeight || keyboardIsOpen.current) {
+        if (sheetH > vvHeight || keyboardIsOpenRef.current) {
           let targetH = sheetH;
           if (sheetH > vvHeight) {
             targetH = vvHeight - (isTall ? sheetTop : WINDOW_TOP_OFFSET);
@@ -623,7 +623,7 @@ export function SheetRoot({
           sheetRef.current.style.height = `${initialSheetHeightRef.current}px`;
         }
         sheetRef.current.style.bottom =
-          snapPoints && snapPoints.length > 0 && !keyboardIsOpen.current
+          snapPoints && snapPoints.length > 0 && !keyboardIsOpenRef.current
             ? '0px'
             : `${Math.max(diff, 0)}px`;
       }
@@ -642,7 +642,7 @@ export function SheetRoot({
   React.useEffect(() => {
     if (isOpen) {
       set(document.documentElement, { scrollBehavior: 'auto' });
-      lastSnapPointReachedAt.current = new Date();
+      lastSnapPointReachedAtRef.current = new Date();
     }
     return () => {
       reset(document.documentElement, 'scrollBehavior');
@@ -708,7 +708,7 @@ export function SheetRoot({
       isHandleOnly,
       isModal,
       isOpen,
-      keyboardIsOpen,
+      keyboardIsOpen: keyboardIsOpenRef,
       noBodyStyles,
       onDrag: stableCallbacks.onDrag,
       onNestedDrag: stableCallbacks.onNestedDrag,
@@ -723,7 +723,7 @@ export function SheetRoot({
       setBackgroundColorOnScale,
       setIsOpen,
       sheetRef,
-      shouldAnimate,
+      shouldAnimate: shouldAnimateRef,
       shouldAutoFocus,
       shouldFade,
       shouldScaleBackground,
@@ -897,6 +897,7 @@ const SheetContent = ({
         setDelayedSnapPoints(true);
       });
     }
+    // eslint-disable-next-line @eslint-react/exhaustive-deps
   }, []);
 
   function isDragAxis(

@@ -1,7 +1,7 @@
 'use client';
 
 import type { ComponentPropsWithRef, ReactNode } from 'react';
-import React, { createContext, useContext, useMemo } from 'react';
+import React, { createContext, use, useMemo } from 'react';
 import { cx } from 'tailwind-variants';
 import { chatSourceVariants } from '@/components/chat-source/chat-source.styles';
 import { HoverCard } from '@/components/hover-card';
@@ -42,7 +42,7 @@ const ChatSourceContext = createContext<ChatSourceContextValue>({
   sourceType: 'url',
 });
 
-const useChatSourceContext = () => useContext(ChatSourceContext);
+const useChatSourceContext = () => use(ChatSourceContext);
 
 // ─── Props ────────────────────────────────────────────────────────────────────
 
@@ -147,7 +147,7 @@ export const ChatSourceRoot = ({
   );
 
   return (
-    <ChatSourceContext.Provider value={contextValue}>
+    <ChatSourceContext value={contextValue}>
       {enablePreview ? (
         <HoverCard closeDelay={0} openDelay={150}>
           {rootEl}
@@ -155,7 +155,7 @@ export const ChatSourceRoot = ({
       ) : (
         rootEl
       )}
-    </ChatSourceContext.Provider>
+    </ChatSourceContext>
   );
 };
 

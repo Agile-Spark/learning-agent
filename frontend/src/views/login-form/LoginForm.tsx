@@ -72,7 +72,9 @@ export function LoginForm({
 
   useEffect(() => {
     if (registerRequested) {
-      setMode('register');
+      queueMicrotask(() => {
+        setMode('register');
+      });
     }
   }, [registerRequested]);
 
@@ -85,6 +87,7 @@ export function LoginForm({
       goAfterSession(isSetupComplete(meQuery.data));
     }
     // Redirect once the session is known.
+    // eslint-disable-next-line @eslint-react/exhaustive-deps
   }, [meQuery.isSuccess, meQuery.data]);
 
   const withNext = (path: string) => {

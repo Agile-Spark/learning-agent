@@ -4,7 +4,6 @@ declare type PageProps<
   },
 > = {
   params: Promise<{ locale: string } & Param>;
-  searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
 };
 
 // For CSS

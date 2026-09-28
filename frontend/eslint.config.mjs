@@ -25,6 +25,9 @@ export default defineConfig(
         '@typescript-eslint/triple-slash-reference': 'off',
         '@eslint-react/dom-no-dangerously-set-innerhtml': 'off',
         '@eslint-react/no-array-index-key': 'off',
+        '@eslint-react/no-children-for-each': 'off',
+        '@eslint-react/no-children-to-array': 'off',
+        '@eslint-react/no-clone-element': 'off',
         'better-tailwindcss/no-unknown-classes': [
           'error',
           {

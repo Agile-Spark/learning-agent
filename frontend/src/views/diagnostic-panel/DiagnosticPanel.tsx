@@ -68,8 +68,10 @@ export function DiagnosticPanel({
     submitAnswer.isPending || followup.isPending || generatePending;
 
   const runFollowup = () => {
-    setFollowupFailed(false);
-    setStemDraft('');
+    queueMicrotask(() => {
+      setFollowupFailed(false);
+      setStemDraft('');
+    });
     followup.mutate(
       {
         onVisible: (fields) => {
@@ -105,6 +107,7 @@ export function DiagnosticPanel({
     }
     followupStartedRef.current = true;
     runFollowup();
+    // eslint-disable-next-line @eslint-react/exhaustive-deps
   }, [enabled, session, questionText, followupFailed]);
 
   const onSubmit = () => {

@@ -1,7 +1,7 @@
 'use client';
 
 import type { ComponentPropsWithRef, ReactNode } from 'react';
-import { createContext, useContext, useMemo } from 'react';
+import { createContext, use, useMemo } from 'react';
 import { chatMessageVariants } from '@/components/chat-message/chat-message.styles';
 import {
   composeSlotClassName,
@@ -61,7 +61,7 @@ interface ChatMessageContextValue {
 const ChatMessageContext = createContext<ChatMessageContextValue>({});
 
 const useSlots = (): ReturnType<typeof chatMessageVariants> => {
-  const { slots } = useContext(ChatMessageContext);
+  const { slots } = use(ChatMessageContext);
   const computed = useMemo(() => chatMessageVariants(), []);
   return slots ?? computed;
 };

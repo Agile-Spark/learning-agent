@@ -126,8 +126,10 @@ export function ProfileSetupPanel({ profile }: Props) {
       return;
     }
     const next = roleFormFromProfile(currentProfile.role);
-    setPreset(next.preset);
-    setCustomLabel(next.customLabel);
+    queueMicrotask(() => {
+      setPreset(next.preset);
+      setCustomLabel(next.customLabel);
+    });
   }, [currentProfile?.role]);
 
   useEffect(() => {

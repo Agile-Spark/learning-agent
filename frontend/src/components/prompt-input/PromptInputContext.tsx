@@ -1,6 +1,6 @@
 'use client';
 
-import { createContext, type RefObject, useContext } from 'react';
+import { createContext, type RefObject, use } from 'react';
 import type {
   PromptInputVariants,
   promptInputVariants,
@@ -32,7 +32,7 @@ export const PromptInputContext = createContext<PromptInputContextValue | null>(
 );
 
 export const usePromptInputContext = (): PromptInputContextValue => {
-  const ctx = useContext(PromptInputContext);
+  const ctx = use(PromptInputContext);
   if (!ctx)
     throw new Error(
       'PromptInput subcomponents must be used within PromptInput'

@@ -1,7 +1,7 @@
 'use client';
 
 import type { ComponentPropsWithRef, ReactNode } from 'react';
-import { createContext, useContext, useMemo } from 'react';
+import { createContext, use, useMemo } from 'react';
 import type { ChatListViewVariants } from '@/components/chat-list-view/chat-list-view.styles';
 import { chatListViewVariants } from '@/components/chat-list-view/chat-list-view.styles';
 import {
@@ -72,7 +72,7 @@ interface ChatListViewContextValue {
 const ChatListViewContext = createContext<ChatListViewContextValue>({});
 
 const useSlots = (): ReturnType<typeof chatListViewVariants> => {
-  const { density, slots } = useContext(ChatListViewContext);
+  const { density, slots } = use(ChatListViewContext);
   const computed = useMemo(
     () => chatListViewVariants({ density: density ?? 'comfortable' }),
     [density]

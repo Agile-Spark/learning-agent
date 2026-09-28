@@ -1,7 +1,7 @@
 'use client';
 
 import type { ComponentPropsWithRef, ReactNode } from 'react';
-import { createContext, useContext, useMemo } from 'react';
+import { createContext, use, useMemo } from 'react';
 import { chatSourcesVariants } from '@/components/chat-source/chat-source.styles';
 import {
   composeSlotClassName,
@@ -18,7 +18,7 @@ const ChatSourcesContext = createContext<ChatSourcesContextValue>({
 });
 
 const useSlots = () => {
-  const { slots } = useContext(ChatSourcesContext);
+  const { slots } = use(ChatSourcesContext);
   const fallback = useMemo(() => chatSourcesVariants(), []);
   return slots ?? fallback;
 };
@@ -52,7 +52,7 @@ export const ChatSourcesRoot = ({
 }: ChatSourcesRootProps) => {
   const slots = useMemo(() => chatSourcesVariants(), []);
   return (
-    <ChatSourcesContext.Provider value={{ slots }}>
+    <ChatSourcesContext value={{ slots }}>
       <Disclosure
         className={composeTwRenderProps(className, slots?.base())}
         data-slot="chat-sources"
@@ -60,7 +60,7 @@ export const ChatSourcesRoot = ({
       >
         {children}
       </Disclosure>
-    </ChatSourcesContext.Provider>
+    </ChatSourcesContext>
   );
 };
 

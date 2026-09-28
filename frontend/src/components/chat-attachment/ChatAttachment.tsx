@@ -1,7 +1,7 @@
 'use client';
 
 import type { ComponentPropsWithRef, ComponentType, SVGProps } from 'react';
-import React, { createContext, useContext, useMemo } from 'react';
+import React, { createContext, use, useMemo } from 'react';
 import { cx } from 'tailwind-variants';
 import { chatAttachmentVariants } from '@/components/chat-attachment/chat-attachment.styles';
 import {
@@ -207,7 +207,7 @@ interface ChatAttachmentContextValue {
 
 const ChatAttachmentContext = createContext({} as ChatAttachmentContextValue);
 
-const useChatAttachmentContext = () => useContext(ChatAttachmentContext);
+const useChatAttachmentContext = () => use(ChatAttachmentContext);
 const useSlots = () => {
   const { slots } = useChatAttachmentContext();
   const fallback = useMemo(() => chatAttachmentVariants(), []);
@@ -272,7 +272,7 @@ export const ChatAttachmentRoot = ({
       : 'media';
 
   return (
-    <ChatAttachmentContext.Provider
+    <ChatAttachmentContext
       value={{
         fileKind,
         mediaType: resolvedMediaType,
@@ -299,7 +299,7 @@ export const ChatAttachmentRoot = ({
           </>
         )}
       </div>
-    </ChatAttachmentContext.Provider>
+    </ChatAttachmentContext>
   );
 };
 

@@ -83,7 +83,7 @@ export const classroomV2ApprovalSchema = z.object({
   action_id: z.string().min(1),
   snapshot_hash: z.string().min(1),
   parameter_hash: z.string().min(1),
-  expires_at: z.string().datetime(),
+  expires_at: z.iso.datetime(),
   status: z.enum(['pending', 'approved', 'rejected', 'expired', 'consumed']),
   version: z.number().int().positive(),
 });

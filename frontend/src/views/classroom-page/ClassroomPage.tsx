@@ -131,12 +131,18 @@ export function ClassroomPage({ goalId }: { goalId: string }) {
   }, []);
 
   useEffect(() => {
-    setSseAfterSeq(null);
-    setDraftReply(null);
+    queueMicrotask(() => {
+      setSseAfterSeq(null);
+      setDraftReply(null);
+    });
     if (!threadId) {
       return;
     }
-    setSession(createInitialSessionState({ threadId, hydration: 'restoring' }));
+    queueMicrotask(() => {
+      setSession(
+        createInitialSessionState({ threadId, hydration: 'restoring' })
+      );
+    });
     pendingTurnRef.current = null;
     helpKeyRef.current = null;
   }, [threadId]);
@@ -145,17 +151,20 @@ export function ClassroomPage({ goalId }: { goalId: string }) {
     if (!snapshotQuery.data) {
       return;
     }
-    setDraftReply((previous) =>
-      draftFromSnapshot(previous, snapshotQuery.data)
-    );
-    setSession((previous) =>
-      applySnapshot(previous, snapshotToSessionInput(snapshotQuery.data))
-    );
-    setSseAfterSeq((current) =>
-      current === null
-        ? snapshotQuery.data.last_seq
-        : Math.max(current, snapshotQuery.data.last_seq)
-    );
+
+    queueMicrotask(() => {
+      setDraftReply((previous) =>
+        draftFromSnapshot(previous, snapshotQuery.data)
+      );
+      setSession((previous) =>
+        applySnapshot(previous, snapshotToSessionInput(snapshotQuery.data))
+      );
+      setSseAfterSeq((current) =>
+        current === null
+          ? snapshotQuery.data.last_seq
+          : Math.max(current, snapshotQuery.data.last_seq)
+      );
+    });
   }, [snapshotQuery.data, snapshotQuery.dataUpdatedAt]);
 
   const snapshotLastSeq = snapshotQuery.data?.last_seq;
@@ -173,10 +182,12 @@ export function ClassroomPage({ goalId }: { goalId: string }) {
 
   useEffect(() => {
     if (snapshotQuery.isError || messagesQuery.isError) {
-      setSession((previous) => ({
-        ...previous,
-        hydration: 'restore_failed',
-      }));
+      queueMicrotask(() => {
+        setSession((previous) => ({
+          ...previous,
+          hydration: 'restore_failed',
+        }));
+      });
     }
   }, [snapshotQuery.isError, messagesQuery.isError]);
 
@@ -185,7 +196,9 @@ export function ClassroomPage({ goalId }: { goalId: string }) {
       return;
     }
     markLeaveTipSeen();
-    setLeaveTip(t('leaveWontStop'));
+    queueMicrotask(() => {
+      setLeaveTip(t('leaveWontStop'));
+    });
   }, [session, t]);
 
   const messages = useMemo(() => {
@@ -533,7 +546,7 @@ export function ClassroomPage({ goalId }: { goalId: string }) {
             </Card.Content>
           ) : null}
         </Card>
-        <div className="flex min-h-[420px] flex-col gap-4">
+        <div className="flex min-h-105 flex-col gap-4">
           {lesson?.lesson_script ? (
             <Card>
               <Card.Header>

@@ -328,7 +328,6 @@ export const ChatToolStatusIcon = ({
   const IconComponent = STATE_ICONS[state as keyof typeof STATE_ICONS];
 
   if (children && React.isValidElement(children)) {
-    // eslint-disable-next-line @eslint-react/no-clone-element
     return React.cloneElement(
       children as React.ReactElement<{ className?: string }>,
       {

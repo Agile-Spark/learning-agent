@@ -1,3 +1,4 @@
+import type { PropsWithChildren } from 'react';
 import { NextIntlClientProvider } from 'next-intl';
 import { getMessages } from 'next-intl/server';
 import { Providers, ThemeScript } from '@/components/providers';
@@ -11,7 +12,9 @@ export function generateStaticParams() {
   return routing.locales.map((locale) => ({ locale }));
 }
 
-export default async function LocaleLayout(props: LayoutProps<'/[locale]'>) {
+export default async function LocaleLayout(
+  props: PropsWithChildren<PageProps>
+) {
   const { locale } = await props.params;
   const messages = await getMessages();
 

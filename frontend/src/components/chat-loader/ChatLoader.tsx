@@ -1,7 +1,7 @@
 'use client';
 
 import type { ComponentPropsWithRef, ReactNode } from 'react';
-import { createContext, Fragment, useContext, useMemo } from 'react';
+import { createContext, Fragment, use, useMemo } from 'react';
 import type { ChatLoaderVariants } from '@/components/chat-loader/chat-loader.styles';
 import { chatLoaderVariants } from '@/components/chat-loader/chat-loader.styles';
 import { composeSlotClassName } from '@/components/utils/compose';
@@ -169,7 +169,7 @@ const ChatLoaderSkeletonAvatar = ({
   className,
   ...props
 }: ChatLoaderSkeletonAvatarProps) => {
-  const { size, slots: ctxSlots } = useContext(ChatLoaderSkeletonContext);
+  const { size, slots: ctxSlots } = use(ChatLoaderSkeletonContext);
   const slots = ctxSlots ?? chatLoaderVariants({ size });
 
   return (
@@ -188,7 +188,7 @@ const ChatLoaderSkeletonBlock = ({
   className,
   ...props
 }: ChatLoaderSkeletonBlockProps) => {
-  const { slots: ctxSlots } = useContext(ChatLoaderSkeletonContext);
+  const { slots: ctxSlots } = use(ChatLoaderSkeletonContext);
 
   return (
     <div
@@ -207,7 +207,7 @@ const ChatLoaderSkeletonLine = ({
   className,
   ...props
 }: ChatLoaderSkeletonLineProps) => {
-  const { size, slots: ctxSlots } = useContext(ChatLoaderSkeletonContext);
+  const { size, slots: ctxSlots } = use(ChatLoaderSkeletonContext);
   const slots = ctxSlots ?? chatLoaderVariants({ size });
 
   return (

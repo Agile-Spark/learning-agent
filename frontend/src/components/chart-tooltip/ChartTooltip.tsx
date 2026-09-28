@@ -1,7 +1,7 @@
 'use client';
 
 import type { ComponentPropsWithRef, ReactNode } from 'react';
-import { createContext, useContext, useMemo } from 'react';
+import { createContext, use, useMemo } from 'react';
 import type { ChartTooltipVariants } from '@/components/chart-tooltip/chart-tooltip.styles';
 import { chartTooltipVariants } from '@/components/chart-tooltip/chart-tooltip.styles';
 import { composeSlotClassName } from '@/components/utils/compose';
@@ -75,7 +75,7 @@ export const ChartTooltipHeader = ({
   className,
   ...props
 }: ChartTooltipHeaderProps) => {
-  const { slots } = useContext(ChartTooltipContext);
+  const { slots } = use(ChartTooltipContext);
 
   return (
     <div
@@ -93,7 +93,7 @@ export const ChartTooltipItem = ({
   className,
   ...props
 }: ChartTooltipItemProps) => {
-  const { slots } = useContext(ChartTooltipContext);
+  const { slots } = use(ChartTooltipContext);
 
   return (
     <div
@@ -112,7 +112,7 @@ export const ChartTooltipIndicator = ({
   style,
   ...props
 }: ChartTooltipIndicatorProps) => {
-  const { slots } = useContext(ChartTooltipContext);
+  const { slots } = use(ChartTooltipContext);
 
   return (
     <span
@@ -129,7 +129,7 @@ export const ChartTooltipLabel = ({
   className,
   ...props
 }: ChartTooltipLabelProps) => {
-  const { slots } = useContext(ChartTooltipContext);
+  const { slots } = use(ChartTooltipContext);
 
   return (
     <span
@@ -147,7 +147,7 @@ export const ChartTooltipValue = ({
   className,
   ...props
 }: ChartTooltipValueProps) => {
-  const { slots } = useContext(ChartTooltipContext);
+  const { slots } = use(ChartTooltipContext);
 
   return (
     <span

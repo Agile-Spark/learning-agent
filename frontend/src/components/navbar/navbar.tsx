@@ -93,14 +93,14 @@ function useHideOnScroll({
   parentRef?: RefObject<HTMLElement | null>;
 }): boolean {
   const [isHidden, setIsHidden] = useState(false);
-  const prevScrollY = useRef<number>(0);
-  const navHeight = useRef<number>(0);
+  const prevScrollYRef = useRef<number>(0);
+  const navHeightRef = useRef<number>(0);
 
   useEffect(() => {
     if (!isEnabled) return;
 
     if (navRef.current) {
-      navHeight.current = navRef.current.offsetHeight;
+      navHeightRef.current = navRef.current.offsetHeight;
     }
 
     const scrollContainer = parentRef?.current ?? window;
@@ -110,8 +110,10 @@ function useHideOnScroll({
         ? parentRef.current.scrollTop
         : window.scrollY;
 
-      setIsHidden(scrollY > prevScrollY.current && scrollY > navHeight.current);
-      prevScrollY.current = scrollY;
+      setIsHidden(
+        scrollY > prevScrollYRef.current && scrollY > navHeightRef.current
+      );
+      prevScrollYRef.current = scrollY;
     };
 
     scrollContainer.addEventListener('scroll', handleScroll, { passive: true });

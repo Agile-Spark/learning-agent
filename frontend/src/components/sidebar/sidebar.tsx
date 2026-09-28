@@ -126,6 +126,7 @@ const SidebarProvider = ({
   );
 
   const [isMobile, setIsMobile] = useState(false);
+  // eslint-disable-next-line @eslint-react/use-state
   const [isMobileOpen, setMobileOpen] = useState(false);
 
   const slots = useMemo(

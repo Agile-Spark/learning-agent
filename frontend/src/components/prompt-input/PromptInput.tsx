@@ -65,6 +65,7 @@ export const PromptInputRoot = ({
   children,
   className,
   isDisabled: disabled = false,
+  // eslint-disable-next-line @typescript-eslint/no-deprecated
   isPending = false,
   layout = 'stacked',
   lockInputOnRun = true,
