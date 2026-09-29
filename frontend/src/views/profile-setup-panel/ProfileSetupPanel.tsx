@@ -2,12 +2,10 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
-import { ChatConversation } from '@/components/chat-conversation';
+import { LinkButton } from '@/components';
 import { ChatMessage } from '@/components/chat-message';
-import { LinkButton } from '@/components/link-button';
 import { StreamFailure } from '@/components/live-text';
-import { Markdown, StreamMarkdown } from '@/components/markdown';
-import { PromptInput } from '@/components/prompt-input';
+import { StreamMarkdown } from '@/components/markdown';
 import type { AppLocale } from '@/i18n/routing';
 import { useApiErrorMessage } from '@/lib/api/use-api-error-message';
 import { ROLE_PRESETS } from '@/lib/profile-display';
@@ -25,9 +23,13 @@ import {
 import type { ProfileRolePreset } from '@/lib/schemas/profile';
 import { resolveProfileConfirmCtaState } from '@/lib/schemas/profile';
 import {
-  Alert,
+  LearningChat,
+  type LearningChatLabels,
+  type LearningChatMessage,
+  type LearningChatMessagePlugin,
+} from '@/views/learning-chat';
+import {
   Button,
-  buttonVariants,
   Description,
   Input,
   Label,
@@ -35,6 +37,7 @@ import {
   Radio,
   RadioGroup,
   TextField,
+  toast,
   Typography,
 } from '@heroui/react';
 
@@ -42,6 +45,10 @@ type ChatLine = {
   role: 'user' | 'assistant';
   text: string;
 };
+
+interface ProfileChatMessage extends LearningChatMessage {
+  kind?: 'chat-retry' | 'summary-retry';
+}
 
 const PROFILE_STREAM_ANIMATION = {
   animation: 'fadeIn',
@@ -87,8 +94,6 @@ export function ProfileSetupPanel({ profile }: Props) {
   const [summaryDraft, setSummaryDraft] = useState<string | null>(null);
   const [summaryFailed, setSummaryFailed] = useState(false);
   const lastChatRef = useRef('');
-  const [toast, setToast] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
   const [confirmError, setConfirmError] = useState<string | null>(null);
   const [confirmedHold, setConfirmedHold] = useState(false);
   const confirmHoldTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
@@ -140,15 +145,17 @@ export function ProfileSetupPanel({ profile }: Props) {
     };
   }, []);
 
-  const showToast = useCallback((text: string) => {
-    setToast(text);
-    window.setTimeout(() => setToast(null), 2800);
+  const showError = useCallback((text: string) => {
+    toast.danger(text);
+  }, []);
+
+  const showSuccess = useCallback((text: string) => {
+    toast.success(text);
   }, []);
 
   const saveRole = () => {
-    setError(null);
     if (preset === 'custom' && customLabel.trim().length < 2) {
-      setError(t('customPlaceholder'));
+      showError(t('customPlaceholder'));
       return;
     }
     putRole.mutate(
@@ -158,24 +165,22 @@ export function ProfileSetupPanel({ profile }: Props) {
       },
       {
         onSuccess: () => {
-          showToast(t('roleSaved'));
+          showSuccess(t('roleSaved'));
           setRoleOpen(false);
         },
         onError: (err) => {
-          setError(apiErrorMessage(err));
+          showError(apiErrorMessage(err));
         },
       }
     );
   };
 
-  const sendChat = () => {
-    setError(null);
+  const sendChat = (text: string) => {
     setConfirmError(null);
     if (!hasRole) {
-      setError(t('chatDisabledNoRole'));
+      showError(t('chatDisabledNoRole'));
       return;
     }
-    const text = message.trim();
     if (!text || draftAssistant !== null) {
       return;
     }
@@ -202,7 +207,7 @@ export function ProfileSetupPanel({ profile }: Props) {
         },
         onError: (err) => {
           setDraftAssistant(null);
-          setError(apiErrorMessage(err));
+          showError(apiErrorMessage(err));
           setChatFailed(true);
         },
       }
@@ -214,7 +219,6 @@ export function ProfileSetupPanel({ profile }: Props) {
     if (!text) {
       return;
     }
-    setError(null);
     setChatFailed(false);
     setDraftAssistant('');
     chatTurn.mutate(
@@ -234,7 +238,7 @@ export function ProfileSetupPanel({ profile }: Props) {
         },
         onError: (err) => {
           setDraftAssistant(null);
-          setError(apiErrorMessage(err));
+          showError(apiErrorMessage(err));
           setChatFailed(true);
         },
       }
@@ -242,9 +246,8 @@ export function ProfileSetupPanel({ profile }: Props) {
   };
 
   const regenerate = () => {
-    setError(null);
     if (!hasRole) {
-      setError(t('chatDisabledNoRole'));
+      showError(t('chatDisabledNoRole'));
       return;
     }
     setSummaryFailed(false);
@@ -259,11 +262,11 @@ export function ProfileSetupPanel({ profile }: Props) {
       {
         onSuccess: () => {
           setSummaryDraft(null);
-          showToast(t('regenerated'));
+          showSuccess(t('regenerated'));
         },
         onError: (err) => {
           setSummaryDraft(null);
-          setError(apiErrorMessage(err));
+          showError(apiErrorMessage(err));
           setSummaryFailed(true);
         },
       }
@@ -281,7 +284,7 @@ export function ProfileSetupPanel({ profile }: Props) {
       },
       {
         onSuccess: () => {
-          showToast(t('confirmSuccess'));
+          showSuccess(t('confirmSuccess'));
           setConfirmedHold(true);
           if (confirmHoldTimerRef.current) {
             clearTimeout(confirmHoldTimerRef.current);
@@ -291,7 +294,9 @@ export function ProfileSetupPanel({ profile }: Props) {
           }, 1800);
         },
         onError: (err) => {
-          setConfirmError(apiErrorMessage(err) || t('confirmError'));
+          const message = apiErrorMessage(err) || t('confirmError');
+          setConfirmError(message);
+          showError(message);
         },
       }
     );
@@ -314,13 +319,99 @@ export function ProfileSetupPanel({ profile }: Props) {
     busy === 'chat' ||
     busy === 'regen';
 
-  const chatStatus = chatTurn.isPending
-    ? 'streaming'
-    : chatFailed
-      ? 'error'
-      : 'ready';
+  const chatStatus = chatTurn.isPending ? 'streaming' : 'ready';
 
   const chatStickToBottomKey = `${chat.length}:${draftAssistant?.length ?? 0}:${summaryDraft?.length ?? 0}`;
+
+  const chatLabels: LearningChatLabels = {
+    approve: t('chatLabels.approve'),
+    approvalNeeded: t('chatLabels.approvalNeeded'),
+    assistantAvatar: t('assistant'),
+    assistantAvatarFallback: t('assistant').slice(0, 1),
+    attach: t('chatLabels.attach'),
+    copy: t('chatLabels.copy'),
+    loading: t('chatLabels.loading'),
+    menu: t('chatLabels.menu'),
+    model: t('chatLabels.model'),
+    placeholder: t('chatPlaceholder'),
+    regenerate: t('regenerate'),
+    reject: t('chatLabels.reject'),
+    removeAttachment: t('chatLabels.removeAttachment'),
+    scrollToBottom: t('scrollToBottom'),
+    selectModel: t('chatLabels.selectModel'),
+    send: t('send'),
+    stop: t('chatLabels.stop'),
+    thumbsDown: t('chatLabels.thumbsDown'),
+    thumbsUp: t('chatLabels.thumbsUp'),
+    toolUsed: t('chatLabels.toolUsed'),
+  };
+
+  const chatMessages: ProfileChatMessage[] = chat.map((line, index) => ({
+    id: `profile-${index}`,
+    role: line.role,
+    ...(line.role === 'user' ? { text: line.text } : { markdown: line.text }),
+  }));
+
+  if (draftAssistant !== null) {
+    chatMessages.push({
+      id: 'profile-draft',
+      role: 'assistant',
+      markdown: draftAssistant,
+      status: 'streaming',
+    });
+  }
+  if (summaryDraft !== null) {
+    chatMessages.push({
+      id: 'summary-draft',
+      role: 'assistant',
+      markdown: summaryDraft,
+      status: 'streaming',
+    });
+  }
+  if (chatFailed) {
+    chatMessages.push({
+      id: 'chat-retry',
+      kind: 'chat-retry',
+      role: 'assistant',
+    });
+  }
+  if (summaryFailed) {
+    chatMessages.push({
+      id: 'summary-retry',
+      kind: 'summary-retry',
+      role: 'assistant',
+    });
+  }
+
+  const chatPlugins: LearningChatMessagePlugin<ProfileChatMessage>[] = [
+    {
+      id: 'assistant-streaming',
+      role: 'assistant',
+      matches: (item) => item.status === 'streaming',
+      render: (item) => (
+        <ChatMessage.Content>
+          <StreamMarkdown
+            isStreaming
+            animated={PROFILE_STREAM_ANIMATION}
+            caret="block"
+          >
+            {item.markdown ?? ''}
+          </StreamMarkdown>
+        </ChatMessage.Content>
+      ),
+    },
+    {
+      id: 'profile-retry',
+      role: 'assistant',
+      matches: (item) =>
+        item.kind === 'chat-retry' || item.kind === 'summary-retry',
+      render: (item) => (
+        <StreamFailure
+          onRetry={item.kind === 'chat-retry' ? retryChat : regenerate}
+        />
+      ),
+    },
+  ];
 
   const roleSection = (
     <section className="flex flex-col gap-4" aria-label={t('stepRole')}>
@@ -376,6 +467,30 @@ export function ProfileSetupPanel({ profile }: Props) {
       </Button>
     );
 
+  const header = (
+    <header className="flex shrink-0 flex-col gap-4 md:flex-row md:items-end md:justify-between md:gap-6">
+      <div>
+        <LinkButton href="/me" size="sm" variant="ghost">
+          {tMe('title')}
+        </LinkButton>
+        <Typography className="mt-2 max-w-2xl" color="muted" type="body-sm">
+          {t('pageHint')}
+        </Typography>
+      </div>
+      <nav
+        className="flex shrink-0 flex-wrap items-center gap-2"
+        aria-label={t('pageMenu')}
+      >
+        <Button size="sm" variant="ghost" onPress={() => setSummaryOpen(true)}>
+          {t('summaryTitle')}
+        </Button>
+        <Button size="sm" variant="ghost" onPress={() => setRoleOpen(true)}>
+          {t('roleMenu')} · {roleLabel(currentProfile?.role)}
+        </Button>
+      </nav>
+    </header>
+  );
+
   const body = (
     <div className="flex min-h-0 flex-1 flex-col">
       <section
@@ -383,170 +498,44 @@ export function ProfileSetupPanel({ profile }: Props) {
         className="flex min-h-0 flex-1 flex-col"
         aria-labelledby="profile-step-chat"
       >
-        <h3 id="profile-step-chat" className="sr-only">
-          {t('stepChat')}
-        </h3>
-        {!hasRole ? (
-          <Alert className="mx-4 mt-3 shrink-0 sm:mx-6" role="status">
-            <Alert.Indicator />
-            <Alert.Content>
-              <Alert.Description>{t('chatDisabledNoRole')}</Alert.Description>
-            </Alert.Content>
-          </Alert>
-        ) : null}
-        <ChatConversation
-          className="min-h-0 flex-1 px-4 sm:px-6"
-          initial="instant"
-          resize="instant"
-          stickToBottomKey={chatStickToBottomKey}
-        >
-          <ChatConversation.Content
-            className={`w-full py-4 ${chat.length === 0 ? 'flex min-h-full items-center justify-center' : ''}`}
-          >
-            {chat.length === 0 ? (
-              <p className="py-8 text-sm text-muted">{t('chatEmpty')}</p>
-            ) : (
-              chat.map((line, i) =>
-                line.role === 'user' ? (
-                  <ChatMessage.User key={`${line.role}-${i}`}>
-                    <ChatMessage.Bubble className="bg-accent text-white">
-                      <ChatMessage.Content className="whitespace-pre-wrap text-white">
-                        {line.text}
-                      </ChatMessage.Content>
-                    </ChatMessage.Bubble>
-                  </ChatMessage.User>
-                ) : (
-                  <ChatMessage.Assistant key={`${line.role}-${i}`}>
-                    <ChatMessage.Avatar
-                      alt={t('assistant')}
-                      fallback={t('assistant').slice(0, 1)}
-                    />
-                    <ChatMessage.Body>
-                      <ChatMessage.Content>
-                        <Markdown>{line.text}</Markdown>
-                      </ChatMessage.Content>
-                    </ChatMessage.Body>
-                  </ChatMessage.Assistant>
-                )
-              )
-            )}
-            {draftAssistant !== null ? (
-              <ChatMessage.Assistant>
-                <ChatMessage.Avatar
-                  alt={t('assistant')}
-                  fallback={t('assistant').slice(0, 1)}
-                />
-                <ChatMessage.Body>
-                  <ChatMessage.Content>
-                    <StreamMarkdown
-                      isStreaming
-                      animated={PROFILE_STREAM_ANIMATION}
-                      caret="block"
-                    >
-                      {draftAssistant}
-                    </StreamMarkdown>
-                  </ChatMessage.Content>
-                </ChatMessage.Body>
-              </ChatMessage.Assistant>
-            ) : null}
-            {summaryDraft !== null ? (
-              <ChatMessage.Assistant>
-                <ChatMessage.Avatar
-                  alt={t('assistant')}
-                  fallback={t('assistant').slice(0, 1)}
-                />
-                <ChatMessage.Body>
-                  <ChatMessage.Content>
-                    <StreamMarkdown
-                      isStreaming
-                      animated={PROFILE_STREAM_ANIMATION}
-                      caret="block"
-                    >
-                      {summaryDraft}
-                    </StreamMarkdown>
-                  </ChatMessage.Content>
-                </ChatMessage.Body>
-              </ChatMessage.Assistant>
-            ) : null}
-            {chatFailed ? <StreamFailure onRetry={retryChat} /> : null}
-            {summaryFailed ? <StreamFailure onRetry={regenerate} /> : null}
-            <ChatConversation.ScrollAnchor />
-          </ChatConversation.Content>
-          <ChatConversation.ScrollButton aria-label={t('scrollToBottom')} />
-        </ChatConversation>
-        {error ? (
-          <Alert
-            className="mx-4 mb-3 shrink-0 sm:mx-6"
-            role="alert"
-            status="danger"
-          >
-            <Alert.Indicator />
-            <Alert.Content>
-              <Alert.Description>{error}</Alert.Description>
-            </Alert.Content>
-          </Alert>
-        ) : null}
-        {toast ? (
-          <Alert
-            className="mx-4 mb-3 shrink-0 sm:mx-6"
-            role="status"
-            status="success"
-          >
-            <Alert.Indicator />
-            <Alert.Content>
-              <Alert.Description>{toast}</Alert.Description>
-            </Alert.Content>
-          </Alert>
-        ) : null}
-      </section>
-      <div>
-        <PromptInput
-          value={message}
-          onValueChange={setMessage}
-          onSubmit={sendChat}
-          status={chatStatus}
+        <LearningChat
+          className="flex-1"
+          emptyState={
+            <p className="py-8 text-sm text-muted">{t('chatEmpty')}</p>
+          }
           isDisabled={
             !hasRole ||
             busy === 'role' ||
             busy === 'regen' ||
             busy === 'confirm'
           }
-          lockInputOnRun
-        >
-          <PromptInput.Shell>
-            <PromptInput.Content>
-              <PromptInput.TextArea
-                placeholder={t('chatPlaceholder')}
-                maxLength={4000}
-              />
-            </PromptInput.Content>
-            <PromptInput.Toolbar>
-              <PromptInput.ToolbarStart>
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  isDisabled={!hasRole || busy !== null}
-                  isPending={busy === 'regen'}
-                  onPress={regenerate}
-                >
-                  {busy === 'regen' ? t('regenerating') : t('regenerate')}
-                </Button>
-                {confirmAction}
-              </PromptInput.ToolbarStart>
-              <PromptInput.ToolbarEnd>
-                <PromptInput.Send aria-label={t('send')} />
-              </PromptInput.ToolbarEnd>
-            </PromptInput.Toolbar>
-          </PromptInput.Shell>
-        </PromptInput>
-        {ctaState === 'ready_with_error' && confirmError ? (
-          <Alert className="mt-2" role="alert" status="danger">
-            <Alert.Indicator />
-            <Alert.Content>
-              <Alert.Description>{confirmError}</Alert.Description>
-            </Alert.Content>
-          </Alert>
-        ) : null}
+          labels={chatLabels}
+          maxLength={4000}
+          messages={chatMessages}
+          plugins={chatPlugins}
+          status={chatStatus}
+          stickToBottomKey={chatStickToBottomKey}
+          toolbarStart={
+            <>
+              <Button
+                size="sm"
+                variant="secondary"
+                isDisabled={!hasRole || busy !== null}
+                isPending={busy === 'regen'}
+                onPress={regenerate}
+              >
+                {busy === 'regen' ? t('regenerating') : t('regenerate')}
+              </Button>
+              {confirmAction}
+            </>
+          }
+          value={message}
+          onSubmit={sendChat}
+          onValueChange={setMessage}
+          header={header}
+        />
+      </section>
+      <div>
         {ctaState === 'disabled_no_structure' ? (
           <Description className="mt-2" role="status">
             {t('confirmDisabledHint')}
@@ -557,39 +546,8 @@ export function ProfileSetupPanel({ profile }: Props) {
   );
 
   return (
-    <div className="flex min-h-0 w-full flex-1 flex-col gap-5 py-5 sm:gap-6 sm:py-7">
-      <header className="flex shrink-0 flex-col gap-4 md:flex-row md:items-end md:justify-between md:gap-6">
-        <div>
-          <LinkButton href="/me" size="sm" variant="ghost">
-            ← {tMe('title')}
-          </LinkButton>
-          <Typography className="mt-3" type="h1">
-            {t('title')}
-          </Typography>
-          <Typography className="mt-2 max-w-2xl" color="muted" type="body-sm">
-            {t('pageHint')}
-          </Typography>
-        </div>
-        <nav
-          className="flex shrink-0 flex-wrap items-center gap-2"
-          aria-label={t('pageMenu')}
-        >
-          <a href="#profile-chat" className={buttonVariants({ size: 'sm' })}>
-            {t('stepChat')}
-          </a>
-          <Button
-            size="sm"
-            variant="outline"
-            onPress={() => setSummaryOpen(true)}
-          >
-            {t('summaryTitle')}
-          </Button>
-          <Button size="sm" variant="outline" onPress={() => setRoleOpen(true)}>
-            {t('roleMenu')} · {roleLabel(currentProfile?.role)}
-          </Button>
-        </nav>
-      </header>
-
+    <div className="flex h-full min-h-0 w-full py-5 sm:py-7">
+      {body}
       <Modal.Backdrop isOpen={roleOpen} onOpenChange={setRoleOpen}>
         <Modal.Container scroll="inside" size="md">
           <Modal.Dialog>
@@ -623,8 +581,6 @@ export function ProfileSetupPanel({ profile }: Props) {
           </Modal.Dialog>
         </Modal.Container>
       </Modal.Backdrop>
-
-      {body}
     </div>
   );
 }

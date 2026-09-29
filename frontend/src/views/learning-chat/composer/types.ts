@@ -13,7 +13,11 @@ export interface LearningChatModel {
 export interface LearningChatComposerProps {
   attachments?: readonly LearningChatAttachment[];
   footer?: ReactNode;
+  inputDescriptionId?: string;
+  inputLabel?: string;
+  isDisabled?: boolean;
   labels: LearningChatLabels;
+  maxLength?: number;
   modelId?: string;
   models?: readonly LearningChatModel[];
   onAttachmentRemove?: (attachment: LearningChatAttachment) => void;

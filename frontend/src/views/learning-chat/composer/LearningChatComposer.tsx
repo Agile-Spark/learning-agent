@@ -10,7 +10,11 @@ import { ListBox, Select } from '@heroui/react';
 export function LearningChatComposer({
   attachments = [],
   footer,
+  inputDescriptionId,
+  inputLabel,
+  isDisabled = false,
   labels,
+  maxLength,
   modelId,
   models = [],
   onAttachmentRemove,
@@ -28,7 +32,7 @@ export function LearningChatComposer({
   const canSend = Boolean(value.trim() || attachments.length);
 
   const handleSubmit = () => {
-    if (status !== 'ready' || !canSend) return;
+    if (isDisabled || status !== 'ready' || !canSend) return;
     onSubmit(value.trim());
   };
 
@@ -39,9 +43,10 @@ export function LearningChatComposer({
     >
       <PromptInput
         className="w-full"
+        isDisabled={isDisabled}
         status={status}
         value={value}
-        variant="primary"
+        variant="secondary"
         onStop={onStop}
         onSubmit={handleSubmit}
         onValueChange={onValueChange}
@@ -57,7 +62,12 @@ export function LearningChatComposer({
                 />
               </PromptInput.Attachments>
             ) : null}
-            <PromptInput.TextArea placeholder={labels.placeholder} />
+            <PromptInput.TextArea
+              aria-describedby={inputDescriptionId}
+              aria-label={inputLabel}
+              maxLength={maxLength}
+              placeholder={labels.placeholder}
+            />
           </PromptInput.Content>
           <PromptInput.Toolbar>
             <PromptInput.ToolbarStart>
@@ -112,13 +122,21 @@ export function LearningChatComposer({
               {toolbarEnd}
               <PromptInput.Send
                 aria-label={isGenerating ? labels.stop : labels.send}
-                isDisabled={!canSend && !isGenerating}
+                isDisabled={
+                  isDisabled ||
+                  (isGenerating && !onStop) ||
+                  (!canSend && !isGenerating)
+                }
               />
             </PromptInput.ToolbarEnd>
           </PromptInput.Toolbar>
         </PromptInput.Shell>
-        {footer ? <PromptInput.Footer>{footer}</PromptInput.Footer> : null}
       </PromptInput>
+      {footer ? (
+        <div className="mt-3" data-slot="learning-chat-footer">
+          {footer}
+        </div>
+      ) : null}
     </ChatAttachmentInput>
   );
 }

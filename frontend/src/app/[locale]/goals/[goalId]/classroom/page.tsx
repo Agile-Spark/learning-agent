@@ -8,7 +8,7 @@ type Props = {
 export default async function Classroom({ params }: Props) {
   const { goalId } = await params;
   return (
-    <Shell>
+    <Shell fullWidth>
       <ClassroomPage goalId={goalId} />
     </Shell>
   );

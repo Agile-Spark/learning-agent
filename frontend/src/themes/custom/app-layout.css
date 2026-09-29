@@ -60,6 +60,10 @@
   overflow-y: auto;
 }
 
+[data-app-layout][data-scroll-mode="content"][data-full-height-chat] .app-layout__main {
+  overflow: hidden;
+}
+
 [data-app-layout][data-scroll-mode="content"] .app-layout__main:focus-visible {
   outline: none;
 }

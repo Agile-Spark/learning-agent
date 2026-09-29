@@ -21,10 +21,12 @@ const draft = {
       node_id: 'n1',
       order: 1,
       title: '第一节',
-      lesson_script: '这一节要讲清楚概念，并举一个小例子。',
+      lesson_script:
+        '这一节要讲清楚核心概念，并举一个能动手跟做的小例子，帮助建立直觉，再总结本节要点。',
     },
   ],
-  completion_project: '完成一个小练习并写明验收。',
+  completion_project:
+    '完成一个小练习，写明输入输出与验收标准，并能解释关键步骤。',
 };
 
 describe('课纲确认相位', () => {
@@ -36,9 +38,18 @@ describe('课纲确认相位', () => {
         nodes: [{ ...draft.nodes[0]!, lesson_script: '   ' }],
       })
     ).toBe(false);
+    expect(
+      syllabusIsComplete({
+        ...draft,
+        nodes: [{ ...draft.nodes[0]!, lesson_script: '太短了还不够一节课' }],
+      })
+    ).toBe(false);
     expect(syllabusIsComplete({ ...draft, completion_project: '' })).toBe(
       false
     );
+    expect(
+      syllabusIsComplete({ ...draft, completion_project: '太短' })
+    ).toBe(false);
     expect(syllabusIsComplete({ ...draft, nodes: [] })).toBe(false);
   });
 

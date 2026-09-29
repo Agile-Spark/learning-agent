@@ -13,6 +13,8 @@ export function LearningChat<TMessage extends LearningChatMessage>({
   onMessageAction,
   onToolDecision,
   plugins = [],
+  stickToBottomKey,
+  header,
   ...composerProps
 }: LearningChatProps<TMessage>) {
   const { labels } = composerProps;
@@ -24,7 +26,12 @@ export function LearningChat<TMessage extends LearningChatMessage>({
         .join(' ')}
       data-slot="learning-chat"
     >
-      <ChatConversation className="min-h-0 flex-1" resize="instant">
+      <header>{header}</header>
+      <ChatConversation
+        className="min-h-0 flex-1"
+        resize="instant"
+        stickToBottomKey={stickToBottomKey}
+      >
         <ChatConversation.Content className="flex flex-col">
           <div className="mx-auto flex w-full flex-col gap-8 px-4 pt-10 pb-6">
             {messages.length === 0 ? emptyState : null}
@@ -41,8 +48,7 @@ export function LearningChat<TMessage extends LearningChatMessage>({
         </ChatConversation.Content>
         <ChatConversation.ScrollButton aria-label={labels.scrollToBottom} />
       </ChatConversation>
-
-      <div className="shrink-0 bg-background px-4 pt-3 pb-4">
+      <div className="shrink-0 px-4 pt-3 pb-4">
         <div className="mx-auto w-full">
           <LearningChatComposer {...composerProps} />
         </div>

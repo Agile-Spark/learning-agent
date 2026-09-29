@@ -55,7 +55,6 @@ export const SHOWCASE_THREAD: ChatThread = {
         trigger: 'Thought for 4 seconds',
       },
       role: 'assistant',
-      showAvatar: true,
     },
     {
       id: 'showcase-5',
@@ -123,7 +122,6 @@ export const SHOWCASE_THREAD: ChatThread = {
         src: 'https://heroui-assets.nyc3.cdn.digitaloceanspaces.com/images/egg.webp',
       },
       role: 'assistant',
-      showAvatar: true,
       text: 'Assistant messages can include media and a minimal action set beneath the body.',
     },
     {

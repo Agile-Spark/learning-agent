@@ -17,6 +17,8 @@ export interface LearningChatProps<
   onMessageAction?: LearningChatRenderContext<TMessage>['onMessageAction'];
   onToolDecision?: LearningChatRenderContext<TMessage>['onToolDecision'];
   plugins?: readonly LearningChatMessagePlugin<TMessage>[];
+  stickToBottomKey?: string;
+  header?: ReactNode;
 }
 
 export type {

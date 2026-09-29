@@ -40,6 +40,10 @@ const lessonPlugin: LearningChatMessagePlugin<LessonMessage> = {
 
 `value`、`status`、`onValueChange`、`onSubmit` 和 `onStop` 控制输入与发送。`onSubmit` 收到去除首尾空白的文本；仅附件发送时收到空字符串，附件从受控 `attachments` 属性读取。调用方负责发送后清空输入与附件，并管理文件预览 URL 的释放。
 
+`isDisabled` 可禁用输入和发送，`maxLength` 限制文本长度，`stickToBottomKey` 可在流式内容更新时保持消息滚动到底部。
+
+`inputLabel` 设置输入区的无障碍名称；`inputDescriptionId` 可关联外部禁用原因。`footer` 渲染在输入壳下方，可放按钮和结构化内容。
+
 传入 `onFilesSelected` 后显示附件按钮；`attachments` 与 `onAttachmentRemove` 控制预览和移除。传入 `models` 后显示模型选择器；`modelId` 与 `onModelChange` 控制选中项。`toolbarStart`、`toolbarEnd` 和 `footer` 可注入额外内容。所有可见文案由 `labels` 提供，以便调用方配置 i18n。
 
 `LearningChat` 的高度由父容器决定。`frontend/src/app/[locale]/test/page.tsx` 使用 `LearningChatDemo` 展示参考消息数据和工具栏。

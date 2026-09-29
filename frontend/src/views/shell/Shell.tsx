@@ -12,7 +12,7 @@ export function Shell({
   return (
     <div
       className={cn(
-        'mx-auto h-full w-full pb-8',
+        'mx-auto h-full w-full',
         fullWidth ? 'max-w-full' : 'max-w-6xl px-4 sm:px-6'
       )}
     >

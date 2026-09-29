@@ -7,7 +7,6 @@ import { Link, usePathname } from '@/i18n/navigation';
 import { ApiError } from '@/lib/api/errors';
 import { useApiErrorMessage } from '@/lib/api/use-api-error-message';
 import {
-  useCreateGoalMutation,
   useDeleteGoalMutation,
   useGoalsListQuery,
   useMeQuery,
@@ -15,22 +14,13 @@ import {
 import { isUnauthenticated } from '@/lib/query/retry';
 import type { GoalStatus } from '@/lib/schemas/goals';
 import { TrashBin } from '@gravity-ui/icons';
-import {
-  Alert,
-  Button,
-  CloseButton,
-  Label,
-  Modal,
-  TextArea,
-  TextField,
-} from '@heroui/react';
+import { Alert, Button, CloseButton, Modal } from '@heroui/react';
 
 export function GoalsListPage() {
   const t = useTranslations('goals');
   const tGate = useTranslations('gate');
   const apiErrorMessage = useApiErrorMessage();
   const pathname = usePathname();
-  const [draft, setDraft] = useState('');
   const [toast, setToast] = useState<{
     message: string;
     kind: 'success' | 'error' | 'info';
@@ -80,32 +70,11 @@ export function GoalsListPage() {
   const meQuery = useMeQuery();
   const authenticated = meQuery.isSuccess;
   const goalsQuery = useGoalsListQuery(authenticated);
-  const createMutation = useCreateGoalMutation();
   const deleteMutation = useDeleteGoalMutation();
   const [pendingDelete, setPendingDelete] = useState<{
     id: string;
     text: string;
   } | null>(null);
-
-  const onCreate = () => {
-    const text = draft.trim();
-    if (!text) {
-      showToast(t('createNeedText'));
-      return;
-    }
-    createMutation.mutate(
-      { raw_text: text },
-      {
-        onSuccess: (goal) => {
-          setDraft('');
-          showToast(t('dashboard.createdAck', { text: goal.raw_text }));
-        },
-        onError: (err) => {
-          showToast(apiErrorMessage(err), 'error');
-        },
-      }
-    );
-  };
 
   if (meQuery.isPending) {
     return (
@@ -176,37 +145,6 @@ export function GoalsListPage() {
 
   return (
     <section className="mx-auto max-w-7xl py-8">
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          onCreate();
-        }}
-      >
-        <p className="text-sm text-muted">{t('chatLead')}</p>
-        <TextField
-          fullWidth
-          name="raw_text"
-          isDisabled={createMutation.isPending}
-          value={draft}
-          onChange={setDraft}
-        >
-          <Label className="sr-only">{t('createLabel')}</Label>
-          <TextArea
-            id="goal-raw-text"
-            rows={2}
-            placeholder={t('createPlaceholder')}
-            maxLength={4000}
-          />
-        </TextField>
-        <Button
-          className="mt-3"
-          type="submit"
-          isPending={createMutation.isPending}
-        >
-          {createMutation.isPending ? t('creating') : t('chatSend')}
-        </Button>
-      </form>
-
       {items.length === 0 ? (
         <p className="mt-8 text-sm text-muted">{t('empty')}</p>
       ) : (

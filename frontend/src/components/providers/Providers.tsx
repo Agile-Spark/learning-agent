@@ -5,6 +5,7 @@ import dynamic from 'next/dynamic';
 import { ThemeProvider } from 'next-themes';
 import { getQueryClient } from '@/lib/query/get-query-client';
 import { ProgressProvider } from '@bprogress/next/app';
+import { Toast } from '@heroui/react';
 import { QueryClientProvider } from '@tanstack/react-query';
 
 const AppTanStackDevtools =
@@ -37,6 +38,7 @@ export function Providers({ children }: { children: ReactNode }) {
         <QueryClientProvider client={queryClient}>
           {children}
           <AppTanStackDevtools />
+          <Toast.Provider placement="bottom end" />
         </QueryClientProvider>
       </ProgressProvider>
     </ThemeProvider>

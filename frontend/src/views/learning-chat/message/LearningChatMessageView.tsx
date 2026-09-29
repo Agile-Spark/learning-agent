@@ -33,7 +33,17 @@ export function LearningChatMessageView<TMessage extends LearningChatMessage>({
   ));
 
   if (message.role === 'user') {
-    return <ChatMessage.User>{parts}</ChatMessage.User>;
+    return (
+      <ChatMessage.Assistant>
+        <ChatMessage.User>{parts}</ChatMessage.User>
+        <ChatMessage.Avatar
+          alt={'User'}
+          fallback={'User'}
+          show={true}
+          src={'/logo.png'}
+        />
+      </ChatMessage.Assistant>
+    );
   }
 
   return (
@@ -43,8 +53,8 @@ export function LearningChatMessageView<TMessage extends LearningChatMessage>({
         fallback={
           message.avatar?.fallback ?? context.labels.assistantAvatarFallback
         }
-        show={message.showAvatar ?? false}
-        src={message.avatar?.src}
+        show={message.showAvatar ?? true}
+        src={message.avatar?.src ?? '/logo.png'}
       />
       <ChatMessage.Body>{parts}</ChatMessage.Body>
     </ChatMessage.Assistant>

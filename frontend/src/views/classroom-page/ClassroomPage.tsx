@@ -4,9 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { ApprovalPanel } from '@/components/approval-panel';
 import { AuthGateActions } from '@/components/auth-gate-actions';
-import { ClassroomComposer } from '@/components/classroom-composer';
 import { LinkButton } from '@/components/link-button';
-import { MessageList } from '@/components/message-list';
 import { StopHelpDialog } from '@/components/stop-help-dialog';
 import { useClassroomSse } from '@/hooks/use-classroom-sse';
 import { usePathname } from '@/i18n/navigation';
@@ -52,6 +50,7 @@ import {
   lessonScriptForNode,
   syllabusFromUnknown,
 } from '@/lib/schemas/goals';
+import { ClassroomChat } from '@/views/classroom-page/ClassroomChat';
 import { Alert, Button, Card, Spinner } from '@heroui/react';
 
 type HelpFlow = 'idle' | 'guide' | 'awaiting_cancel' | 'race';
@@ -502,51 +501,53 @@ export function ClassroomPage({ goalId }: { goalId: string }) {
   const lesson = lessonScriptForNode(plan, currentNodeId);
 
   return (
-    <section className="mx-auto max-w-7xl py-8">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <LinkButton href={`/goals/${goalId}`} variant="ghost">
-          {tGoals('backToGoal')}
-        </LinkButton>
-        <p className="text-sm text-muted" role="status">
-          {restoring
-            ? t('restoring')
-            : session.sseConnection === 'live'
-              ? t('sseLive')
-              : session.sseConnection === 'reconnecting'
-                ? t('sseReconnecting')
-                : t('sseConnecting')}
-        </p>
-      </div>
-      <h1 className="mt-6 text-3xl md:text-4xl">{t('title')}</h1>
-      <p className="mt-2 text-muted">{goal.raw_text}</p>
-      {leaveTip ? (
-        <p className="mt-2 text-sm text-muted" role="status">
-          {leaveTip}
-        </p>
-      ) : null}
-      <div className="mt-8 grid gap-6 lg:grid-cols-[minmax(0,260px)_1fr]">
-        <Card className="h-fit" aria-label={t('teacherRegion')}>
-          <Card.Header>
-            <Card.Title>{t('teacherTitle')}</Card.Title>
-            <Card.Description>{t('teacherHint')}</Card.Description>
-          </Card.Header>
-          {goal.learning_progress ? (
-            <Card.Content className="space-y-2 text-sm">
-              <p>
-                {t('learnedWhereLabel')}:{' '}
-                {goal.learning_progress.current_node_title ?? '—'}
-              </p>
-              <p>
-                {t('completedLabel')}:{' '}
-                {t('completedCount', {
-                  completed: goal.learning_progress.completed_count,
-                  total: goal.learning_progress.total_count,
-                })}
-              </p>
-            </Card.Content>
-          ) : null}
-        </Card>
-        <div className="flex min-h-105 flex-col gap-4">
+    <section className="mx-auto flex h-full min-h-0 w-full max-w-7xl flex-col gap-4 px-4 py-4">
+      <header className="shrink-0">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <LinkButton href={`/goals/${goalId}`} variant="ghost">
+            {tGoals('backToGoal')}
+          </LinkButton>
+          <p className="text-sm text-muted" role="status">
+            {restoring
+              ? t('restoring')
+              : session.sseConnection === 'live'
+                ? t('sseLive')
+                : session.sseConnection === 'reconnecting'
+                  ? t('sseReconnecting')
+                  : t('sseConnecting')}
+          </p>
+        </div>
+        <h1 className="mt-3 text-2xl md:text-3xl">{t('title')}</h1>
+        <p className="mt-1 text-sm text-muted">{goal.raw_text}</p>
+        {leaveTip ? (
+          <p className="mt-2 text-sm text-muted" role="status">
+            {leaveTip}
+          </p>
+        ) : null}
+      </header>
+      <div className="grid min-h-0 flex-1 grid-rows-[auto_minmax(0,1fr)] gap-4 lg:grid-cols-[minmax(0,280px)_minmax(0,1fr)] lg:grid-rows-1">
+        <aside className="max-h-48 min-h-0 space-y-4 overflow-y-auto pr-1 lg:max-h-none">
+          <Card aria-label={t('teacherRegion')}>
+            <Card.Header>
+              <Card.Title>{t('teacherTitle')}</Card.Title>
+              <Card.Description>{t('teacherHint')}</Card.Description>
+            </Card.Header>
+            {goal.learning_progress ? (
+              <Card.Content className="space-y-2 text-sm">
+                <p>
+                  {t('learnedWhereLabel')}:{' '}
+                  {goal.learning_progress.current_node_title ?? '—'}
+                </p>
+                <p>
+                  {t('completedLabel')}:{' '}
+                  {t('completedCount', {
+                    completed: goal.learning_progress.completed_count,
+                    total: goal.learning_progress.total_count,
+                  })}
+                </p>
+              </Card.Content>
+            ) : null}
+          </Card>
           {lesson?.lesson_script ? (
             <Card>
               <Card.Header>
@@ -559,12 +560,16 @@ export function ClassroomPage({ goalId }: { goalId: string }) {
               </Card.Content>
             </Card>
           ) : null}
+        </aside>
+        <div className="flex min-h-0 flex-col">
           {approval.data ? (
-            <ApprovalPanel
-              approval={approval.data}
-              busy={decideApproval.isPending}
-              onDecide={(decision) => void onApprovalDecision(decision)}
-            />
+            <div className="max-h-52 shrink-0 overflow-y-auto">
+              <ApprovalPanel
+                approval={approval.data}
+                busy={decideApproval.isPending}
+                onDecide={(decision) => void onApprovalDecision(decision)}
+              />
+            </div>
           ) : null}
           {restoring ? (
             <p
@@ -575,31 +580,26 @@ export function ClassroomPage({ goalId }: { goalId: string }) {
               <Spinner size="sm" />
               {t('restoring')}
             </p>
-          ) : null}
-          {restoreFailed ? (
+          ) : restoreFailed ? (
             <LoadError
               onRetry={() => void refreshAuthority()}
               text={t('restoreFailed')}
             />
-          ) : null}
-          {!restoring && !restoreFailed ? (
-            <MessageList
-              messages={messages}
+          ) : (
+            <ClassroomChat
+              capabilities={capabilities}
               draftReply={draftReply}
+              helping={acceptRun.isPending && helpFlow === 'idle'}
+              messages={messages}
               onDraftFinished={onDraftFinished}
+              onHelp={onHelp}
+              onStop={() => void onStop()}
+              onSubmit={onSubmitTurn}
+              stopping={cancelRun.isPending}
+              submitting={acceptRun.isPending}
               turnPending={hasActiveSlot(session)}
-              emptyLabel={t('messagesEmpty')}
             />
-          ) : null}
-          <ClassroomComposer
-            capabilities={capabilities}
-            submitting={acceptRun.isPending}
-            helping={acceptRun.isPending && helpFlow === 'idle'}
-            stopping={cancelRun.isPending}
-            onSubmit={onSubmitTurn}
-            onHelp={onHelp}
-            onStop={() => void onStop()}
-          />
+          )}
         </div>
       </div>
       <StopHelpDialog

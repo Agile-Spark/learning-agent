@@ -369,7 +369,9 @@ export const planConfirmResponseSchema = z.object({
 
 export type PlanConfirmResponse = z.infer<typeof planConfirmResponseSchema>;
 
-export const planUpdateRequestSchema = syllabusDraftSchema;
+export const planUpdateRequestSchema = z.object({
+  draft: syllabusDraftSchema,
+});
 
 export type PlanUpdateRequest = z.infer<typeof planUpdateRequestSchema>;
 
@@ -392,21 +394,58 @@ export const planRefineResponseSchema = planViewRawSchema
 
 export type PlanRefineResponse = z.infer<typeof planRefineResponseSchema>;
 
+/** Mirrors backend SyllabusDraftV1 so confirm stays blocked until the server would accept. */
+const LESSON_SCRIPT_MIN = 40;
+const COMPLETION_PROJECT_MIN = 20;
+
 export function syllabusIsComplete(
   draft: SyllabusDraft | null | undefined
 ): boolean {
   if (!draft) {
     return false;
   }
-  if (draft.nodes.length < 1) {
+  if (!draft.title.trim()) {
+    return false;
+  }
+  if (draft.nodes.length < 1 || draft.nodes.length > 6) {
+    return false;
+  }
+  const orders = draft.nodes.map((node) => node.order);
+  if (orders.some((order, index) => order !== index + 1)) {
+    return false;
+  }
+  const ids = draft.nodes.map((node) => node.node_id);
+  if (new Set(ids).size !== ids.length) {
     return false;
   }
   if (
-    draft.nodes.some((node) => !node.title.trim() || !node.lesson_script.trim())
+    draft.nodes.some(
+      (node) =>
+        !node.title.trim() ||
+        node.lesson_script.trim().length < LESSON_SCRIPT_MIN
+    )
   ) {
     return false;
   }
-  return draft.completion_project.trim().length > 0;
+  return draft.completion_project.trim().length >= COMPLETION_PROJECT_MIN;
+}
+
+/** Shape the draft for PUT so confirm can pass SyllabusDraftV1. */
+export function syllabusDraftForPut(draft: SyllabusDraft): PlanUpdateRequest {
+  return {
+    draft: {
+      schema_version: 'SyllabusDraftV1',
+      title: draft.title.trim(),
+      nodes: reindexNodes(
+        draft.nodes.map((node) => ({
+          ...node,
+          title: node.title.trim(),
+          lesson_script: node.lesson_script.trim(),
+        }))
+      ),
+      completion_project: draft.completion_project.trim(),
+    },
+  };
 }
 
 /** Confirm page only when the server says this draft is still confirmable. */

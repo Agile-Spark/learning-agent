@@ -19,6 +19,7 @@ import {
   nextNodeId,
   reindexNodes,
   type SyllabusDraft,
+  syllabusDraftForPut,
   syllabusIsComplete,
   type SyllabusNode,
 } from '@/lib/schemas/goals';
@@ -176,16 +177,24 @@ export function PlanPanel({
     setError(null);
     try {
       let current = currentDraft;
-      if (dirty) {
-        const saved = await updateMutation.mutateAsync(current);
-        if (saved.phase !== 'awaiting_confirmation' || !saved.plan) {
-          setError(t('planConfirmFailed'));
-          return;
+      const saved = await updateMutation.mutateAsync(
+        syllabusDraftForPut(current)
+      );
+      if (
+        saved.phase !== 'awaiting_confirmation' ||
+        !saved.plan ||
+        !saved.confirmable
+      ) {
+        if (saved.plan) {
+          setDraft(saved.plan);
+          setDirty(false);
         }
-        current = saved.plan;
-        setDraft(saved.plan);
-        setDirty(false);
+        setError(t('planIncomplete'));
+        return;
       }
+      current = saved.plan;
+      setDraft(saved.plan);
+      setDirty(false);
       const confirmed = await confirmMutation.mutateAsync({});
       if (confirmed.goal_status !== 'active') {
         setDraft(current);

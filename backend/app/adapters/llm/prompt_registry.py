@@ -134,6 +134,7 @@ _SYSTEM_PROMPTS: dict[str, str] = {
     ),
     "profile_summary": (
         "你只重写学习者画像的一段摘要。不要改其他字段，不要替用户确认保存。"
+        "只输出一个 JSON 对象，不要 Markdown。"
         "只输出 schema_version、summary、locale。schema_version 为 ProfileSummaryV1。"
         "locale 必须原样等于 trusted.locale。summary 20 到 500 字，语言跟随 locale。"
         "只能转述已有事实，不得编造已经会，不得输出 T1.2 mock regenerate。"
