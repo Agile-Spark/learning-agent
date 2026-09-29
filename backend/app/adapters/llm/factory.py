@@ -1,7 +1,7 @@
 """ModelGateway factory — assemble Fake / Recorded / live by env (T-AI-1).
 
 Consumers (玄武 T-BE-5):
-- ``get_model_gateway()`` for ProfileService / ClassroomGraphOrchestrator DI
+- ``get_model_gateway()`` for ProfileService / Agent Worker classroom DI
 - ``reset_model_gateway_for_tests(...)`` in pytest
 - **Never** ``live`` missing-config → ``FakeModelGateway()``
 """

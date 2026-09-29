@@ -86,14 +86,14 @@ def test_v1_rest_and_sse_are_unreachable_without_writes(client: TestClient) -> N
 
     assert client.post(
         "/api/v1/goals", headers=headers, json={"raw_text": "old path"}
-    ).status_code in {404, 410}
+    ).status_code == 404
     assert client.post(
         "/api/v1/classroom/threads/old/turns",
         headers=headers,
         json={"message": "old path"},
-    ).status_code in {404, 410}
-    assert client.get("/api/v1/classroom/threads/old/events").status_code in {404, 410}
-    assert client.get("/api/v1/me/data-requests/old").status_code in {404, 410}
+    ).status_code == 404
+    assert client.get("/api/v1/classroom/threads/old/events").status_code == 404
+    assert client.get("/api/v1/me/data-requests/old").status_code == 404
     assert get_goal_store().list_for_owner(user_id) == []
 
 

@@ -1,0 +1,11 @@
+{
+  "stage": "实现",
+  "task": "MVP-5.8 T7 安全验收",
+  "revision": "review-2026-09-28-0.5",
+  "instructions": "T7 允许在隔离开发环境使用 simulated 数据、fake gateway、可计数 transport、内存队列和模拟沙箱完成流程覆盖；收据必须标记 simulated 并写明替身与真实边界。模拟证据可将流程项标记为 simulated-pass，但不得替代 PostgreSQL 幂等唯一提交/跨进程并发、跨用户持久化隔离、真实零副作用快照、取消/删除后的 outbox/journal/预算计数或安装产物消费者验证；这些缺少真实证据时保持 blocked/real_pending。真实依赖子集：Redis 隔离库 15 + dev DB learning_agent，已覆盖 v1/v2 契约、课堂、删除屏障、Worker、数据权利、依赖 job。仅执行安全验收，不清用户数据、不伪称发布通过。",
+  "files": [
+    {"path":"docs/initiatives/MVP-5.8/product/v2全面替代v1需求草案.md","start":1,"end":55,"source":"approved","sha256":"3372a973db4cb8e57cfee753684ee9b1ed851636ca5327499c4c7814dfbad3b0"},
+    {"path":"docs/initiatives/MVP-5.8/specs/四层证据计划.md","start":1,"end":36,"source":"working","fragment_sha256":"e478ced66cfa14644ba9462d786f09114231c618f1dc1a4218151521bd6d23b9"},
+    {"path":"docs/initiatives/MVP-5.8/specs/任务卡.md","start":1,"end":16,"source":"working","fragment_sha256":"e023bab63a67cc20a1450f234fa2c6876bb96ff2598fb833180b5226bdfc2915"}
+  ]
+}

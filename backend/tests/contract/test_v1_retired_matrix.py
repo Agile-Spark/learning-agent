@@ -15,6 +15,32 @@ from app.modules.classroom.adapters.memory import get_memory_classroom_v2_store
 from app.modules.classroom.public import reset_classroom_v2_facade
 from tests.helpers.auth import login_as
 
+
+@pytest.mark.parametrize("module", [
+    "app.application.classroom_service",
+    "app.adapters.langgraph.orchestrator",
+    "app.adapters.langgraph.classroom_subgraph",
+])
+def test_retired_modules_are_not_importable(module: str) -> None:
+    import importlib
+
+    with pytest.raises(ModuleNotFoundError):
+        importlib.import_module(module)
+
+
+def test_retired_monolithic_worker_rejects_execution() -> None:
+    import subprocess
+    import sys
+
+    result = subprocess.run(
+        [sys.executable, "-m", "app.workers.runner"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 2
+    assert "retired" in result.stderr
+
 V1_ROUTES = {
     "GET": (
         "/health/live", "/health/ready", "/auth/password-resets/preview",

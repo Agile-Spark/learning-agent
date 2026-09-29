@@ -229,6 +229,22 @@ def test_accept_persists_job_and_outbox_in_sqlite() -> None:
     engine.dispose()
 
 
+def test_orphan_job_is_quarantined_without_goal_fence() -> None:
+    engine = create_engine("sqlite+pysqlite:///:memory:", poolclass=StaticPool)
+    Base.metadata.create_all(engine)
+    with sessionmaker(bind=engine)() as session:
+        session.add(ClassroomRunJobRow(run_id="run_orphan", status="queued"))
+        session.commit()
+    store = PgClassroomV2Store(sessionmaker(bind=engine))
+    facade = ClassroomV2Facade(store)
+
+    assert facade.claim_run(worker_id="worker-orphan") is None
+    with sessionmaker(bind=engine)() as session:
+        job = session.get(ClassroomRunJobRow, "run_orphan")
+        assert job is not None and job.status == "done"
+    engine.dispose()
+
+
 def test_pg_uow_rolls_back_cross_entity_runtime_write_set() -> None:
     engine = create_engine("sqlite+pysqlite:///:memory:", poolclass=StaticPool)
     Base.metadata.create_all(engine)

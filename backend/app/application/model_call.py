@@ -46,6 +46,7 @@ def call_json_role(
     max_output_tokens: int,
     gateway: ModelGateway | None = None,
     settings: Settings | None = None,
+    before_external_call: Callable[[], None] | None = None,
 ) -> Any:
     """Call ``role`` and parse. Repair once only for JSON/field validation."""
     cfg = settings or get_settings()
@@ -56,6 +57,8 @@ def call_json_role(
     started = time.perf_counter()
     try:
         try:
+            if before_external_call is not None:
+                before_external_call()
             first = _complete(
                 model,
                 role=role,
@@ -63,6 +66,7 @@ def call_json_role(
                 policy=policy,
                 timeout_ms=timeout_ms,
                 max_output_tokens=max_output_tokens,
+                max_cost_usd_per_request=cfg.model_max_cost_usd_per_request,
                 contract_ref=contract_ref,
                 request_id=request_id,
             )
@@ -81,6 +85,8 @@ def call_json_role(
             if repair_decision.action is not FallbackAction.REPAIR:
                 raise
             repair_ctx = _repair_context(context, exc.code)
+            if before_external_call is not None:
+                before_external_call()
             try:
                 second = _complete(
                     model,
@@ -89,6 +95,7 @@ def call_json_role(
                     policy=policy,
                     timeout_ms=timeout_ms,
                     max_output_tokens=max_output_tokens,
+                    max_cost_usd_per_request=cfg.model_max_cost_usd_per_request,
                     repair_reason=exc.code,
                     contract_ref=contract_ref,
                     fallback_model_policy_ref="structured_output_recovery_v1",
@@ -128,6 +135,7 @@ def _complete(
     policy: str,
     timeout_ms: int,
     max_output_tokens: int,
+    max_cost_usd_per_request: float | None,
     repair_reason: str | None = None,
     contract_ref: ContractRef | None = None,
     fallback_model_policy_ref: str | None = None,
@@ -151,6 +159,7 @@ def _complete(
             timeout_ms=timeout_ms,
             max_output_tokens=max_output_tokens,
             max_retries=0,
+            max_cost_usd_per_request=max_cost_usd_per_request,
             fallback_model_policy_ref=fallback_model_policy_ref,
             output_contract_ref=contract_ref,
             streaming_mode=(

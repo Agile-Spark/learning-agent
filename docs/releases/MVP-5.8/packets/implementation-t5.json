@@ -1,0 +1,36 @@
+{
+  "stage": "实现",
+  "task": "MVP-5.8 T5a 源码/契约矩阵与四层前置验收",
+  "revision": "review-2026-09-28-0.5",
+  "instructions": "T2/T3 已收口：ClassroomService、adapters/langgraph 旧模块已删除，ScriptExcerpt 已迁移，生产源码无旧引用；Gateway/Worker/TeachGraph 定向 20 passed。compileall 因环境 PermissionError 未执行，4 个测试旧导入待迁移/负向清理。明镜仅执行 T5a 源码/契约矩阵、旧入口负向、ID-S1～S6 与四层第 1/2 层前置验收；不得把定向通过或计划当作清零，不执行数据删除/重建。",
+  "files": [
+    {
+      "path": "docs/initiatives/MVP-5.8/product/v2全面替代v1需求草案.md",
+      "start": 1,
+      "end": 55,
+      "source": "approved",
+      "sha256": "3372a973db4cb8e57cfee753684ee9b1ed851636ca5327499c4c7814dfbad3b0"
+    },
+    {
+      "path": "docs/initiatives/MVP-5.8/specs/去留判定账本.md",
+      "start": 1,
+      "end": 30,
+      "source": "working",
+      "fragment_sha256": "8b918b3bbd1a10fa620dfbff7bd8e35d42170d46960340932f8a9fe2a77a92e6"
+    },
+    {
+      "path": "docs/initiatives/MVP-5.8/specs/四层证据计划.md",
+      "start": 1,
+      "end": 25,
+      "source": "working",
+      "fragment_sha256": "94e8d20b3584801fb1bd4cccfbfbbea02cf66aa7c86a5f5625f7a9a34b279bc3"
+    },
+    {
+      "path": "docs/initiatives/MVP-5.8/specs/任务卡.md",
+      "start": 1,
+      "end": 12,
+      "source": "working",
+      "fragment_sha256": "688bb815ec13d350f45a3ab399dd63136ba1d0b8b77d41b99760f5c0cdb8b9c7"
+    }
+  ]
+}

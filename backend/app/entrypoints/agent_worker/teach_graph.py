@@ -108,6 +108,7 @@ class WorkerTeachGraphAdapter(SkeletonTeachGraphAdapter):
             max_output_tokens=settings.model_max_output_tokens,
             gateway=get_model_gateway(),
             settings=settings,
+            before_external_call=request.before_external_call,
         )
         if (
             reply.grounded_node_id != node["node_id"]

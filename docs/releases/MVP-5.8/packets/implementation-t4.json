@@ -1,0 +1,11 @@
+{
+  "stage": "实现",
+  "task": "MVP-5.8 T4 前端旧引用与 v2 路由核查",
+  "revision": "review-2026-09-28-0.5",
+  "instructions": "仅核查前端旧请求、Next rewrite、fixtures 与 v2 路由/消费者；确认 `/api/backend` 指向 v2、旧 v1 请求与 fallback 不可达，按账本 R-01/R-02 记录去留与证据。不得改业务实现、视觉或数据，不将静态核查冒充构建/E2E 通过；T6 环境阻断按既定顺序后续解除并重跑。",
+  "files": [
+    {"path":"docs/initiatives/MVP-5.8/product/v2全面替代v1需求草案.md","start":1,"end":55,"source":"approved","sha256":"3372a973db4cb8e57cfee753684ee9b1ed851636ca5327499c4c7814dfbad3b0"},
+    {"path":"docs/initiatives/MVP-5.8/specs/去留判定账本.md","start":1,"end":30,"source":"working","fragment_sha256":"8b918b3bbd1a10fa620dfbff7bd8e35d42170d46960340932f8a9fe2a77a92e6"},
+    {"path":"docs/initiatives/MVP-5.8/specs/任务卡.md","start":1,"end":12,"source":"working","fragment_sha256":"688bb815ec13d350f45a3ab399dd63136ba1d0b8b77d41b99760f5c0cdb8b9c7"}
+  ]
+}

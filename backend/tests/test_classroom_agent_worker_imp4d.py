@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import uuid
+from typing import cast
 
 import pytest
 
@@ -156,6 +157,40 @@ def test_drain_failure_writes_run_failed() -> None:
     assert "run.failed" in types
 
 
+def test_cancel_observed_after_graph_error_finalizes_cancelled() -> None:
+    facade, run_id = _accept_queued(thread_id="cth_cancel_graph_error")
+
+    class CancelThenFailGraph:
+        def invoke(self, request: TeachGraphRequest) -> TeachGraphResult:
+            cancel = facade.request_cancel(
+                owner_user_id="usr_w",
+                run_id=run_id,
+                idempotency_key="cancel-after-graph-error",
+            )
+            assert cancel.status == "cancel_requested"
+            raise AppError(
+                code="MODEL_OUTPUT_INVALID",
+                message="invalid output after first dispatch",
+                status_code=502,
+            )
+
+        async def ainvoke(self, request: TeachGraphRequest) -> TeachGraphResult:
+            return self.invoke(request)
+
+    claim = facade.claim_run(worker_id="w_cancel_graph_error")
+    assert claim is not None
+    result = facade.process_claimed_run(
+        claim=claim,
+        teach_graph=CancelThenFailGraph(),
+        renew_before_invoke=False,
+    )
+
+    assert result.outcome == "cancelled"
+    run = facade.get_run(run_id)
+    assert run is not None
+    assert run.status == "cancelled"
+
+
 def test_app_error_log_omits_provider_validation_details(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
@@ -172,7 +207,7 @@ def test_app_error_log_omits_provider_validation_details(
 
     facade, run_id = _accept_queued(thread_id="cth_model_error")
     assert drain_classroom_v2_runs(
-        worker_id="w_model_error", teach_graph=InvalidModelGraph()
+        worker_id="w_model_error", teach_graph=cast(TeachGraphPort, InvalidModelGraph())
     ) == 1
     run = facade.get_run(run_id)
     assert run is not None

@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any, Literal, Protocol
 
@@ -25,6 +26,7 @@ class TeachGraphRequest:
     fencing_token: int
     task_semantics: str | None
     fixed_input: dict[str, Any]
+    before_external_call: Callable[[], None] | None = None
 
 
 @dataclass(frozen=True)

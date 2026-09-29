@@ -32,14 +32,11 @@ def project_reply(writer: JournalWriter, *, claim: LeaseClaim, text: str) -> Non
         text[index : index + _CHUNK_CHARS]
         for index in range(0, len(text), _CHUNK_CHARS)
     ]
-    common = {
-        "thread_id": claim.thread_id,
-        "run_id": claim.run_id,
-        "expected_fencing_token": claim.fencing_token,
-        "attempt_no": claim.attempt_no,
-    }
     writer.append_journal(
-        **common,
+        thread_id=claim.thread_id,
+        run_id=claim.run_id,
+        expected_fencing_token=claim.fencing_token,
+        attempt_no=claim.attempt_no,
         event_type="message.started",
         payload={"message_id": message_id, "attempt_no": claim.attempt_no},
     )
@@ -55,7 +52,10 @@ def project_reply(writer: JournalWriter, *, claim: LeaseClaim, text: str) -> Non
                 status_code=409,
             )
         writer.append_journal(
-            **common,
+            thread_id=claim.thread_id,
+            run_id=claim.run_id,
+            expected_fencing_token=claim.fencing_token,
+            attempt_no=claim.attempt_no,
             event_type="message.part.delta",
             payload={
                 "message_id": message_id,

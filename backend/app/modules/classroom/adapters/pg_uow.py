@@ -239,7 +239,8 @@ class _PgUoW:
         return _job_from_row(row) if row is not None else None
 
     def save_job(self, job: RunJobRecord) -> None:
-        self._touched_run_ids.add(job.run_id)
+        if job.status != "done":
+            self._touched_run_ids.add(job.run_id)
         row = self._session.get(ClassroomRunJobRow, job.run_id)
         if row is None:
             row = ClassroomRunJobRow(run_id=job.run_id)
@@ -496,7 +497,8 @@ class _PgUoW:
             elif isinstance(row, AgentAttemptRow):
                 run_ids.add(row.run_id)
             elif isinstance(row, ClassroomRunJobRow):
-                run_ids.add(row.run_id)
+                if row.status != "done":
+                    run_ids.add(row.run_id)
             elif isinstance(row, ClassroomOutboxRow):
                 run_ids.add(row.run_id)
             elif isinstance(row, AgentActionRow):
@@ -505,6 +507,8 @@ class _PgUoW:
                 run_ids.add(row.run_id)
 
         for run_id in run_ids:
+            if not run_id:
+                continue
             thread_id = pending_runs.get(run_id)
             if thread_id is None:
                 run = self._session.get(AgentRunRow, run_id)

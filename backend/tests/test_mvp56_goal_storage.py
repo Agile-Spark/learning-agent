@@ -21,7 +21,10 @@ from app.adapters.db.engine import (
 from app.adapters.db.models import GoalProfileMaterialRow, LearningGoal
 from app.adapters.db.pg_stores import SqlAlchemyGoalProfileStore, SqlAlchemyGoalStore
 from app.core.errors import AppError
+from app.core.goals import IdempotencyRecord
 from app.core.mastery import MasteryEvidenceStore
+from app.domain.goal.models import GoalEntity, utc_now
+from app.domain.goal.status import GoalStatus
 from app.domain.mastery.models import MasteryEvidence, NodeMasteryProjection
 from app.modules.classroom.adapters.pg_uow import PgClassroomV2Store, _PgUoW
 from app.modules.classroom.contracts import AcceptRunCommand, CreateThreadCommand
@@ -108,6 +111,37 @@ def test_classroom_uow_rejects_flush_before_goal_fence(
     )
     with pytest.raises(AppError, match="Goal write fence"):
         uow.commit()
+
+
+def test_goal_create_and_idempotency_record_commit_together(
+    sqlite_store: sessionmaker[Session],
+) -> None:
+    store = SqlAlchemyGoalStore()
+    now = utc_now()
+    goal = GoalEntity(
+        id="goal_atomic",
+        owner_user_id="user_a",
+        raw_text="Learn SQL",
+        status=GoalStatus.diagnosing,
+        parsed_fields={},
+        created_at=now,
+        updated_at=now,
+    )
+    record = IdempotencyRecord(
+        owner_user_id="user_a",
+        key="atomic-key",
+        request_hash="hash-a",
+        route="POST /goals",
+        goal_id=goal.id,
+        response_status=201,
+    )
+    first, created = store.put_with_idempotency(goal, record)
+    replay, replay_created = store.put_with_idempotency(goal, record)
+    assert created is True
+    assert replay_created is False
+    assert replay.id == first.id
+    with sqlite_store() as session:
+        assert session.scalar(select(func.count()).select_from(LearningGoal)) == 2
 
 
 def test_mastery_evidence_and_durable_ids_are_goal_scoped() -> None:

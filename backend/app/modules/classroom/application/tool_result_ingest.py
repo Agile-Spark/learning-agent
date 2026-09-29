@@ -206,6 +206,7 @@ def dispatch_tool_action(
     execution_token: str | None = None,
 ) -> DispatchResult:
     """登记原派发（prepared→dispatched）。同 slot 已在未知／等待窗 → **拒重派**。"""
+    assert_v2_writes_allowed(owner_user_id, surface="business")
     with _lock:
         _book.dispatch_calls += 1
         slot_key = (run_id, semantic_slot)

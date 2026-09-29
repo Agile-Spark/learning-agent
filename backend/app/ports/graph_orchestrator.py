@@ -8,24 +8,9 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
+from app.domain.classroom.script_excerpt import ScriptExcerpt
 from app.domain.classroom.status import ClassroomPhase
 from app.ports.model_gateway import PromptRef, TokenUsage
-
-
-@dataclass
-class ScriptExcerpt:
-    node_id: str
-    script_id: str
-    levels: dict[str, str]
-    active_level: str = "L0"
-
-    def to_dict(self) -> dict[str, Any]:
-        return {
-            "node_id": self.node_id,
-            "script_id": self.script_id,
-            "levels": dict(self.levels),
-            "active_level": self.active_level,
-        }
 
 
 @dataclass

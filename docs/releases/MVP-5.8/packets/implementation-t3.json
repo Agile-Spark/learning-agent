@@ -1,0 +1,36 @@
+{
+  "stage": "实现",
+  "task": "MVP-5.8 T3 AI 清理与旧 LangGraph 链路退役",
+  "revision": "review-2026-09-28-0.5",
+  "instructions": "T2 已完成：旧 ClassroomService 已删除，ScriptExcerpt 已迁移；4 个测试旧导入待 T5，wiring.py 字符串说明待本任务。仅清理 adapters/langgraph、旧 wiring 与 AI 专属引用，保留 agents/classroom 新图、checkpointer、共享 ModelGateway、TeachingDecisionV1/TeachingReplyV1 有效契约及退役负向验证。不得改玄武占有文件、删除数据或恢复已删除代码；提交 Gateway/教学契约失败、取消、恢复与旧模型/工具路径零外呼证据。",
+  "files": [
+    {
+      "path": "docs/initiatives/MVP-5.8/product/v2全面替代v1需求草案.md",
+      "start": 1,
+      "end": 55,
+      "source": "approved",
+      "sha256": "3372a973db4cb8e57cfee753684ee9b1ed851636ca5327499c4c7814dfbad3b0"
+    },
+    {
+      "path": "docs/initiatives/MVP-5.8/specs/技术设计.md",
+      "start": 1,
+      "end": 42,
+      "source": "working",
+      "fragment_sha256": "4eb9bc8e8c9e21b40a9b6bc9126238f28469dabfa8cd4a7512fe886e54716941"
+    },
+    {
+      "path": "docs/initiatives/MVP-5.8/specs/去留判定账本.md",
+      "start": 1,
+      "end": 30,
+      "source": "working",
+      "fragment_sha256": "8b918b3bbd1a10fa620dfbff7bd8e35d42170d46960340932f8a9fe2a77a92e6"
+    },
+    {
+      "path": "docs/initiatives/MVP-5.8/specs/任务卡.md",
+      "start": 1,
+      "end": 12,
+      "source": "working",
+      "fragment_sha256": "688bb815ec13d350f45a3ab399dd63136ba1d0b8b77d41b99760f5c0cdb8b9c7"
+    }
+  ]
+}

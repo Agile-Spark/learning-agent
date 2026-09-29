@@ -1,0 +1,12 @@
+{
+  "stage": "实现",
+  "task": "MVP-5.8 T6 产物与隔离新环境",
+  "revision": "review-2026-09-28-0.5",
+  "instructions": "用户授权 dev 宿主验收，Docker 镜像/Compose 启动 N/A。本地访问已批准：pg_isready/Redis PONG；原 .env 的 learning_agent 不存在，已创建本地开发 DB，Alembic 到 0014，langgraph_runtime_dev schema 初始化；API live/ready 200、旧 v1 404，前端 dev 页面/rewrite 200、旧 v1 404，进程已停止。仅补 T6-dev Worker 启动、uv/frontend 构建及产物证据；同一冻结输入 hash 交 T5b，不将部分通过称全绿。不得清用户数据、flush 或自动重建。",
+  "files": [
+    {"path":"docs/initiatives/MVP-5.8/product/v2全面替代v1需求草案.md","start":1,"end":55,"source":"approved","sha256":"3372a973db4cb8e57cfee753684ee9b1ed851636ca5327499c4c7814dfbad3b0"},
+    {"path":"docs/initiatives/MVP-5.8/specs/去留判定账本.md","start":1,"end":30,"source":"working","fragment_sha256":"8b918b3bbd1a10fa620dfbff7bd8e35d42170d46960340932f8a9fe2a77a92e6"},
+    {"path":"docs/initiatives/MVP-5.8/specs/四层证据计划.md","start":1,"end":25,"source":"working","fragment_sha256":"94e8d20b3584801fb1bd4cccfbfbbea02cf66aa7c86a5f5625f7a9a34b279bc3"},
+    {"path":"docs/initiatives/MVP-5.8/specs/任务卡.md","start":1,"end":16,"source":"working","fragment_sha256":"e023bab63a67cc20a1450f234fa2c6876bb96ff2598fb833180b5226bdfc2915"}
+  ]
+}

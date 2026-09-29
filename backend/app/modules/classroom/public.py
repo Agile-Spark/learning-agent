@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from app.application.generation_gate import GenerationCancelled
 from app.core.config import Settings
 from app.core.errors import AppError
 from app.modules.classroom.adapters import (
@@ -557,8 +558,25 @@ class ClassroomV2Facade:
             fencing_token=active.fencing_token,
             task_semantics=run.task_semantics,
             fixed_input=fixed,
+            before_external_call=lambda: _assert_external_call_allowed(
+                self, run_id=active.run_id, owner_user_id=run.owner_user_id
+            ),
         )
-        result = _invoke_teach_graph(graph, request)
+        try:
+            result = _invoke_teach_graph(graph, request)
+        except (AppError, GenerationCancelled):
+            current = self.get_run(active.run_id)
+            if current is None or current.status != "cancel_requested":
+                raise
+            cancelled = TeachGraphResult(
+                terminal_status="cancelled",
+                outcome="cancelled",
+                original_task_completed=False,
+                event_type="run.cancelled",
+                extras={"reason": "cancel_before_followup"},
+            )
+            self.finalize_run(claim=active, result=cancelled)
+            return cancelled
         if result.stream_visible_reply and result.terminal_status == "succeeded" and result.message:
             from app.modules.classroom.application.reply_projection import project_reply
 
@@ -589,6 +607,28 @@ def _invoke_teach_graph(graph: TeachGraphPort, request: TeachGraphRequest) -> Te
 
         return cast(TeachGraphResult, run_on_worker_loop(ainvoke(request)))
     return graph.invoke(request)
+
+
+def _assert_external_call_allowed(
+    facade: ClassroomV2Facade,
+    *,
+    run_id: str,
+    owner_user_id: str,
+) -> None:
+    """Re-read cancellation and deletion state before every model dispatch."""
+    from app.modules.classroom.application.deletion_barrier import assert_v2_writes_allowed
+
+    assert_v2_writes_allowed(owner_user_id, surface="run")
+    current = facade.get_run(run_id)
+    if current is None:
+        raise AppError(code="NOT_FOUND", message="run missing before model call", status_code=404)
+    if current.status in {"cancel_requested", "cancelled"}:
+        raise AppError(
+            code="CONFLICT_REJECT",
+            message="run cancellation observed before model call",
+            status_code=409,
+            details={"status": current.status},
+        )
 
 _facade: ClassroomV2Facade | None = None
 

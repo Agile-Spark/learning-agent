@@ -86,7 +86,12 @@ def test_contract_mismatch_gets_one_bounded_repair_call() -> None:
             },
         }
     )
-    settings = Settings(app_env="test", model_gateway_mode="recorded")
+    settings = Settings(
+        app_env="test",
+        model_gateway_mode="recorded",
+        model_max_cost_usd_per_request=0.25,
+    )
+    gate_calls: list[str] = []
 
     question = call_json_role(
         role="diagnostic_followup",
@@ -96,9 +101,11 @@ def test_contract_mismatch_gets_one_bounded_repair_call() -> None:
         max_output_tokens=256,
         gateway=gateway,
         settings=settings,
+        before_external_call=lambda: gate_calls.append("allowed"),
     )
 
     assert question["question"] == "请再描述一个输入和输出的例子？"
+    assert gate_calls == ["allowed", "allowed"]
 
 
 def test_repair_reuses_request_budget_identity_and_explicit_policy() -> None:
@@ -125,7 +132,11 @@ def test_repair_reuses_request_budget_identity_and_explicit_policy() -> None:
             )
 
     gateway = Gateway()
-    settings = Settings(app_env="test", model_gateway_mode="recorded")
+    settings = Settings(
+        app_env="test",
+        model_gateway_mode="recorded",
+        model_max_cost_usd_per_request=0.25,
+    )
 
     question = call_json_role(
         role="diagnostic_followup",
@@ -142,3 +153,61 @@ def test_repair_reuses_request_budget_identity_and_explicit_policy() -> None:
     assert gateway.requests[0].request_id == gateway.requests[1].request_id
     assert gateway.requests[0].fallback_model_policy_ref is None
     assert gateway.requests[1].fallback_model_policy_ref == "structured_output_recovery_v1"
+    assert gateway.requests[0].max_cost_usd_per_request == 0.25
+    assert gateway.requests[1].max_cost_usd_per_request == 0.25
+
+
+def test_repair_gate_denial_prevents_second_external_call() -> None:
+    class Gateway:
+        def __init__(self) -> None:
+            self.calls = 0
+
+        def complete(self, request: ModelRequest) -> ModelResponse:
+            self.calls += 1
+            if self.calls == 1:
+                raise AppError(
+                    code="MODEL_CONTRACT_MISMATCH",
+                    message="fixture contract mismatch",
+                    status_code=502,
+                )
+            return ModelResponse(
+                structured={
+                    "schema_version": "DiagnosticFollowupV1",
+                    "question": "bad",
+                    "unexpected": "field",
+                },
+                prompt_ref=request.prompt_ref,
+                usage=TokenUsage(1, 1, 2),
+            )
+
+    gateway = Gateway()
+    gate_calls = 0
+
+    def deny_on_repair() -> None:
+        nonlocal gate_calls
+        gate_calls += 1
+        if gate_calls == 2:
+            raise AppError(
+                code="CONFLICT_REJECT",
+                message="run cancellation observed before model call",
+                status_code=409,
+            )
+
+    settings = Settings(app_env="test", model_gateway_mode="recorded")
+    try:
+        call_json_role(
+            role="diagnostic_followup",
+            context={"trusted": {"followup_ordinal": 1}},
+            contract_ref=ContractRef(id="DiagnosticFollowup", version="1"),
+            timeout_ms=10_000,
+            max_output_tokens=256,
+            gateway=gateway,
+            settings=settings,
+            before_external_call=deny_on_repair,
+        )
+    except AppError as exc:
+        assert exc.code == "CONFLICT_REJECT"
+    else:
+        raise AssertionError("repair gate should reject the second dispatch")
+    assert gate_calls == 2
+    assert gateway.calls == 1

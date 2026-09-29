@@ -176,7 +176,9 @@ class IdempotencyRecordRow(Base):
     __tablename__ = "idempotency_record"
 
     owner_user_id: Mapped[str] = mapped_column(Text, primary_key=True)
+    operation: Mapped[str] = mapped_column(Text, primary_key=True)
     key: Mapped[str] = mapped_column(Text, primary_key=True)
+    normalized_client_key: Mapped[str] = mapped_column(Text, nullable=False, default="")
     request_hash: Mapped[str] = mapped_column(Text, nullable=False)
     route: Mapped[str] = mapped_column(Text, nullable=False)
     resource_id: Mapped[str | None] = mapped_column(Text, nullable=True)

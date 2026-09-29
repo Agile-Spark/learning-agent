@@ -123,11 +123,22 @@ class GoalStore:
         return items
 
     def get_idempotency(
-        self, owner_user_id: str, key: str
+        self, owner_user_id: str, key: str, operation: str | None = None
     ) -> IdempotencyRecord | None:
         with self._lock:
             self._purge_expired_locked()
             record = self._idempotency.get((owner_user_id, key))
+            if record is not None and operation is not None and record.route != operation:
+                record = next(
+                    (
+                        item
+                        for (item_owner, item_key), item in self._idempotency.items()
+                        if item_owner == owner_user_id
+                        and item_key == key
+                        and item.route == operation
+                    ),
+                    None,
+                )
             if record is None:
                 return None
             return IdempotencyRecord(

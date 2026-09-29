@@ -11,6 +11,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import delete, func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.adapters.db.engine import get_session_factory
@@ -455,6 +456,92 @@ class SqlAlchemyGoalStore:
         finally:
             session.close()
 
+    def put_with_idempotency(
+        self, goal: GoalEntity, record: IdempotencyRecord
+    ) -> tuple[GoalEntity, bool]:
+        """Atomically persist a newly-created goal and its replay record.
+
+        The idempotency row is the serialization point.  A competing request
+        waits on the primary-key lock and then reuses the committed resource.
+        """
+        factory = _require_factory()
+        session: Session = factory()
+        try:
+            _purge_idempotency(session, GOAL_IDEMPOTENCY_TTL)
+            existing = session.scalar(
+                select(IdempotencyRecordRow)
+                .where(
+                    IdempotencyRecordRow.owner_user_id == record.owner_user_id,
+                    IdempotencyRecordRow.operation == "goals.create",
+                    IdempotencyRecordRow.normalized_client_key == record.key.strip(),
+                )
+                .with_for_update()
+            )
+            if existing is not None:
+                existing_goal = session.get(LearningGoal, existing.resource_id)
+                if existing_goal is None:
+                    raise AppError(
+                        code="NOT_FOUND", message="Resource not found", status_code=404
+                    )
+                session.commit()
+                return _goal_from_row(existing_goal), False
+
+            goal_row = LearningGoal(
+                id=goal.id,
+                owner_user_id=goal.owner_user_id,
+                raw_text=goal.raw_text,
+                status=goal.status.value
+                if isinstance(goal.status, GoalStatus)
+                else str(goal.status),
+                course_version_id=goal.course_version_id,
+                parsed_fields=dict(goal.parsed_fields),
+                plan_json=dict(goal.plan_json) if goal.plan_json is not None else None,
+                diagnostic_json=(
+                    dict(goal.diagnostic_json)
+                    if goal.diagnostic_json is not None
+                    else None
+                ),
+                lifecycle_status="active",
+                fencing_version=goal.fencing_version,
+                deletion_request_id=goal.deletion_request_id,
+                created_at=goal.created_at,
+                updated_at=goal.updated_at,
+            )
+            session.add(goal_row)
+            session.add(
+                IdempotencyRecordRow(
+                    owner_user_id=record.owner_user_id,
+                    key=record.key,
+                    operation=record.route,
+                    normalized_client_key=record.key.strip(),
+                    request_hash=record.request_hash,
+                    route=record.route,
+                    resource_id=record.goal_id,
+                    response_status=record.response_status,
+                    response_body=None,
+                    created_at=datetime.fromtimestamp(record.created_at, tz=UTC),
+                )
+            )
+            session.commit()
+            session.refresh(goal_row)
+            return _goal_from_row(goal_row), True
+        except IntegrityError:
+            session.rollback()
+            winner = self.get_idempotency(record.owner_user_id, record.key, record.route)
+            if winner is None:
+                raise
+            winner_goal = self.get(winner.goal_id)
+            if winner_goal is None:
+                raise AppError(
+                    code="NOT_FOUND", message="Resource not found", status_code=404
+                ) from None
+            return winner_goal, False
+        except Exception:
+            session.rollback()
+            raise
+        finally:
+            session.close()
+
     def get(self, goal_id: str) -> GoalEntity | None:
         factory = _require_factory()
         session: Session = factory()
@@ -481,13 +568,19 @@ class SqlAlchemyGoalStore:
             session.close()
 
     def get_idempotency(
-        self, owner_user_id: str, key: str
+        self, owner_user_id: str, key: str, operation: str | None = "goals.create"
     ) -> IdempotencyRecord | None:
         factory = _require_factory()
         session: Session = factory()
         try:
             _purge_idempotency(session, GOAL_IDEMPOTENCY_TTL)
-            row = session.get(IdempotencyRecordRow, (owner_user_id, key))
+            query = select(IdempotencyRecordRow).where(
+                IdempotencyRecordRow.owner_user_id == owner_user_id,
+                IdempotencyRecordRow.normalized_client_key == key.strip(),
+            )
+            if operation is not None:
+                query = query.where(IdempotencyRecordRow.operation == operation)
+            row = session.scalar(query)
             if row is None:
                 return None
             return IdempotencyRecord(
@@ -507,11 +600,19 @@ class SqlAlchemyGoalStore:
         session: Session = factory()
         try:
             _purge_idempotency(session, GOAL_IDEMPOTENCY_TTL)
-            row = session.get(IdempotencyRecordRow, (record.owner_user_id, record.key))
+            row = session.scalar(
+                select(IdempotencyRecordRow).where(
+                    IdempotencyRecordRow.owner_user_id == record.owner_user_id,
+                    IdempotencyRecordRow.operation == record.route,
+                    IdempotencyRecordRow.normalized_client_key == record.key.strip(),
+                )
+            )
             if row is None:
                 row = IdempotencyRecordRow(
                     owner_user_id=record.owner_user_id,
                     key=record.key,
+                    operation=record.route,
+                    normalized_client_key=record.key.strip(),
                 )
                 session.add(row)
             row.request_hash = record.request_hash
@@ -519,6 +620,8 @@ class SqlAlchemyGoalStore:
             row.resource_id = record.goal_id
             row.response_status = record.response_status
             row.response_body = None
+            row.operation = row.operation or record.route
+            row.normalized_client_key = record.key.strip()
             row.created_at = datetime.fromtimestamp(record.created_at, tz=UTC)
             session.commit()
             return IdempotencyRecord(
@@ -1116,7 +1219,13 @@ class SqlAlchemyThreadStore:
         session: Session = factory()
         try:
             _purge_idempotency(session, CLASSROOM_IDEMPOTENCY_TTL)
-            row = session.get(IdempotencyRecordRow, (owner_user_id, key))
+            row = session.scalar(
+                select(IdempotencyRecordRow).where(
+                    IdempotencyRecordRow.owner_user_id == owner_user_id,
+                    IdempotencyRecordRow.operation == "classroom",
+                    IdempotencyRecordRow.normalized_client_key == key.strip(),
+                )
+            )
             if row is None:
                 return None
             return ClassroomIdempotencyRecord(
@@ -1139,11 +1248,19 @@ class SqlAlchemyThreadStore:
         session: Session = factory()
         try:
             _purge_idempotency(session, CLASSROOM_IDEMPOTENCY_TTL)
-            row = session.get(IdempotencyRecordRow, (record.owner_user_id, record.key))
+            row = session.scalar(
+                select(IdempotencyRecordRow).where(
+                    IdempotencyRecordRow.owner_user_id == record.owner_user_id,
+                    IdempotencyRecordRow.operation == "classroom",
+                    IdempotencyRecordRow.normalized_client_key == record.key.strip(),
+                )
+            )
             if row is None:
                 row = IdempotencyRecordRow(
                     owner_user_id=record.owner_user_id,
                     key=record.key,
+                    operation="classroom",
+                    normalized_client_key=record.key.strip(),
                 )
                 session.add(row)
             row.request_hash = record.request_hash

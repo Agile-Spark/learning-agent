@@ -1,0 +1,36 @@
+{
+  "stage": "实现",
+  "task": "MVP-5.8 T2 旧语义与后端 v1 专属实现退役",
+  "revision": "review-2026-09-28-0.5",
+  "instructions": "Q-03 已由用户明确决定：旧 request_help/Dial/help_pending_retest/checkpoint/event、submit_turn/phase/Judge 语义不迁移到 v2，直接删除对应 v1 专属实现。仅按 design-0.4 与 T1 账本执行后端退役；保留有效 v2 契约、旧入口负向验证和必要历史记录，不执行数据删除、数据库/Redis 重建或业务范围扩展。T2 变更需逐文件/符号记录 diff、消费者、测试与产物证据；I-02/03 仍需后续核查。",
+  "files": [
+    {
+      "path": "docs/initiatives/MVP-5.8/product/v2全面替代v1需求草案.md",
+      "start": 1,
+      "end": 55,
+      "source": "approved",
+      "sha256": "3372a973db4cb8e57cfee753684ee9b1ed851636ca5327499c4c7814dfbad3b0"
+    },
+    {
+      "path": "docs/initiatives/MVP-5.8/specs/技术设计.md",
+      "start": 1,
+      "end": 42,
+      "source": "working",
+      "fragment_sha256": "4eb9bc8e8c9e21b40a9b6bc9126238f28469dabfa8cd4a7512fe886e54716941"
+    },
+    {
+      "path": "docs/initiatives/MVP-5.8/specs/去留判定账本.md",
+      "start": 1,
+      "end": 30,
+      "source": "working",
+      "fragment_sha256": "8b918b3bbd1a10fa620dfbff7bd8e35d42170d46960340932f8a9fe2a77a92e6"
+    },
+    {
+      "path": "docs/initiatives/MVP-5.8/specs/任务卡.md",
+      "start": 1,
+      "end": 8,
+      "source": "working",
+      "fragment_sha256": "5b94f930848c073b45f560322a90d69da00363cbce833f4af1669a15ae8ef60a"
+    }
+  ]
+}

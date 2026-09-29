@@ -1,0 +1,36 @@
+{
+  "stage": "技术设计",
+  "task": "MVP-5.8 技术设计联评",
+  "revision": "review-2026-09-28-0.5",
+  "instructions": "用户已批准需求并授权设计联评，仅审穹顶待评工作稿。灵枢聚焦 Agent/Gateway 与模型异常；镇岳聚焦权限、旧入口零副作用及新数据保护；明镜聚焦验收矩阵与四层证据；云舟聚焦构建产物、启动消费者和 schema。逐角色回传差分，不视为开发准入；Q-02 已关闭，本轮不清旧数据。",
+  "files": [
+    {
+      "path": "docs/initiatives/MVP-5.8/product/v2全面替代v1需求草案.md",
+      "start": 1,
+      "end": 55,
+      "source": "approved",
+      "sha256": "3372a973db4cb8e57cfee753684ee9b1ed851636ca5327499c4c7814dfbad3b0"
+    },
+    {
+      "path": "docs/initiatives/MVP-5.8/specs/技术设计.md",
+      "start": 1,
+      "end": 65,
+      "source": "working",
+      "fragment_sha256": "37d93263c7a45c0d96aa2e251a88bc217a11209fae507f98810b7b1ab5f50768"
+    },
+    {
+      "path": "docs/initiatives/MVP-5.8/specs/去留判定账本.md",
+      "start": 1,
+      "end": 21,
+      "source": "working",
+      "fragment_sha256": "016365a3f7545ccd0eb990d8c90a06c154f61add0f816c33599936a6576fb4c0"
+    },
+    {
+      "path": "docs/initiatives/MVP-5.8/specs/四层证据计划.md",
+      "start": 1,
+      "end": 25,
+      "source": "working",
+      "fragment_sha256": "94e8d20b3584801fb1bd4cccfbfbbea02cf66aa7c86a5f5625f7a9a34b279bc3"
+    }
+  ]
+}

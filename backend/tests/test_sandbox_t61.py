@@ -18,10 +18,6 @@ from app.adapters.sandbox.factory import (
 )
 from app.adapters.sandbox.language import is_allowed_language
 from app.adapters.sandbox.mock_sandbox import MockSandboxAdapter
-from app.application.classroom_service import (
-    ClassroomService,
-    reset_classroom_service_for_tests,
-)
 from app.application.practice_service import (
     PracticeService,
     reset_practice_service_for_tests,
@@ -130,7 +126,6 @@ def client() -> Iterator[TestClient]:
     reset_practice_store_for_tests()
     reset_job_store_for_tests()
     reset_sandbox_quota_gate_for_tests()
-    reset_classroom_service_for_tests(ClassroomService())
     reset_practice_service_for_tests(PracticeService())
     reset_login_rate_limiter_for_tests()
     app = create_app()
@@ -148,7 +143,6 @@ def client() -> Iterator[TestClient]:
     reset_practice_store_for_tests()
     reset_job_store_for_tests()
     reset_sandbox_quota_gate_for_tests()
-    reset_classroom_service_for_tests()
     reset_practice_service_for_tests()
     reset_login_rate_limiter_for_tests()
 

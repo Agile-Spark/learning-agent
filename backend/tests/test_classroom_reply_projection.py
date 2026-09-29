@@ -1,6 +1,9 @@
 from __future__ import annotations
 
 import uuid
+from typing import Any
+
+import pytest
 
 from app.modules.classroom.application.reply_projection import (
     active_reply_draft,
@@ -26,7 +29,7 @@ class _ReplyGraph:
         return self.invoke(request)
 
 
-def test_validated_reply_projects_before_terminal(monkeypatch) -> None:
+def test_validated_reply_projects_before_terminal(monkeypatch: pytest.MonkeyPatch) -> None:
     facade = reset_classroom_v2_facade(teach_graph=_ReplyGraph())
     thread = facade.create_thread(
         owner_user_id="user_1",
@@ -42,7 +45,7 @@ def test_validated_reply_projects_before_terminal(monkeypatch) -> None:
 
     append_journal = facade.append_journal
 
-    def inspect_draft(**kwargs):
+    def inspect_draft(**kwargs: Any) -> Any:
         event = append_journal(**kwargs)
         if kwargs["event_type"] == "message.part.delta":
             snapshot = facade.get_snapshot(

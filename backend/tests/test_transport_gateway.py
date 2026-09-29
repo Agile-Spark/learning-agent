@@ -48,6 +48,7 @@ def _settings(**changes: Any) -> Settings:
         "model_api_key": "test-key",
         "model_base_url": "https://provider.invalid/v1",
         "model_name": "deepseek-chat",
+        "model_output_enforcement": "strict",
         "model_json_object": True,
         "model_strict_json_schema": True,
         "model_max_retries": 0,

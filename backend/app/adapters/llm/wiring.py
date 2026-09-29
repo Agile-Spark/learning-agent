@@ -1,6 +1,6 @@
 """DI wiring helpers + cutover contract for 玄武 T-BE-5 (T-AI-1).
 
-ProfileService / ClassroomService are wired to get_model_gateway() via helpers below.
+ProfileService and Agent Worker classroom paths use get_model_gateway() via helpers below.
 """
 
 from __future__ import annotations
@@ -22,7 +22,7 @@ from app.ports.model_gateway import ModelGateway, ModelRequest
 # | Call site                         | Status                                   |
 # |-----------------------------------|------------------------------------------|
 # | get_model_gateway()               | DONE                                     |
-# | ClassroomGraphOrchestrator        | DONE (factory default)                   |
+# | Agent Worker classroom graph       | DONE (shared Gateway/teaching policy)   |
 # | ProfileService.append_chat_turn   | DONE (build_profile_chat_request)        |
 # | teaching_decision / teaching_reply| DONE (teaching_policy_ref)               |
 # | Judge / sandbox / diagnostic bank | OUT OF SCOPE                             |
@@ -80,18 +80,9 @@ def teaching_policy_ref(role: str, settings: Settings | None = None) -> str:
 # Explicit wiring points for code search / 玄武 checklist.
 WIRING_POINTS: dict[str, str] = {
     "factory": "app.adapters.llm.factory.get_model_gateway",
-    "orchestrator_ctor": (
-        "app.adapters.langgraph.orchestrator.ClassroomGraphOrchestrator.__init__"
-    ),
-    "orchestrator_getter": (
-        "app.adapters.langgraph.orchestrator.get_graph_orchestrator"
-    ),
+    "classroom_worker": "app.entrypoints.agent_worker.teach_graph",
     "profile_chat": "app.application.profile_service.ProfileService.append_chat_turn",
-    "classroom_decide_policy": (
-        "app.application.classroom_service (model_policy_ref teaching_decision)"
-    ),
-    "classroom_reply_policy": (
-        "app.application.classroom_service (model_policy_ref teaching_reply)"
-    ),
+    "classroom_decide_policy": "app.entrypoints.agent_worker.teach_graph (teaching_decision)",
+    "classroom_reply_policy": "app.entrypoints.agent_worker.teach_graph (teaching_reply)",
     "out_of_scope_judge": "app.domain.assessment.judge / FakeModelGateway.judge",
 }

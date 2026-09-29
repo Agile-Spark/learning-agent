@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from app.domain.classroom.script_excerpt import ScriptExcerpt
 from app.domain.goal.models import GoalEntity
-from app.ports.graph_orchestrator import ScriptExcerpt
 
 _SKIP_CODES = frozenset({"skip", "skipped", "mastered", "already_known", "known"})
 

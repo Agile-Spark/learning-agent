@@ -1,0 +1,36 @@
+{
+  "stage": "技术设计",
+  "task": "MVP-5.8 已批准需求的技术设计交接",
+  "revision": "review-2026-09-28-0.5",
+  "instructions": "用户已明确评审通过；仅依据获批范围形成技术设计与任务卡，按 IMPACT 裁剪复核角色。Q-02 已关闭，数据库/Redis 重建为用户报告，本轮不执行旧数据删除或自动重建；保护新数据。未获开发准入前不实施，不宣称测试或发布通过。",
+  "files": [
+    {
+      "path": "docs/initiatives/MVP-5.8/product/v2全面替代v1需求草案.md",
+      "start": 1,
+      "end": 55,
+      "source": "approved",
+      "sha256": "3372a973db4cb8e57cfee753684ee9b1ed851636ca5327499c4c7814dfbad3b0"
+    },
+    {
+      "path": "docs/initiatives/MVP-5.8/IMPACT.md",
+      "start": 1,
+      "end": 18,
+      "source": "working",
+      "fragment_sha256": "9f982fb88b96ba234b6cbcf309b04db33ba1eafd82d1a36d89fc16750ad7dc65"
+    },
+    {
+      "path": "docs/initiatives/MVP-5.8/IMPACT.md",
+      "start": 20,
+      "end": 36,
+      "source": "working",
+      "fragment_sha256": "e65b20707eabe9881882b2e05faee56cc5998d6a4d698fdf89377f1dfb3e4065"
+    },
+    {
+      "path": "docs/initiatives/MVP-5.8/IMPACT.md",
+      "start": 38,
+      "end": 53,
+      "source": "working",
+      "fragment_sha256": "4f6fe08a0c364d2988330472a95924f1891db291b345231bdc9138ff382eace7"
+    }
+  ]
+}

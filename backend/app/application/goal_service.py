@@ -173,7 +173,7 @@ class GoalService:
             )
 
         body_hash = hash_request_body({"raw_text": raw_text})
-        existing = self._store.get_idempotency(principal.user_id, key)
+        existing = self._store.get_idempotency(principal.user_id, key, CREATE_ROUTE)
         if existing is not None:
             if existing.route != CREATE_ROUTE:
                 raise AppError(
@@ -223,7 +223,37 @@ class GoalService:
         from app.core.profiles import get_profile_store
 
         attach_opening(goal, text)
-        stored = self._store.put(goal)
+        atomic_put = getattr(self._store, "put_with_idempotency", None)
+        if atomic_put is not None:
+            stored, created = atomic_put(
+                goal,
+                IdempotencyRecord(
+                    owner_user_id=principal.user_id,
+                    key=key,
+                    request_hash=body_hash,
+                    route=CREATE_ROUTE,
+                    goal_id=goal.id,
+                    response_status=201,
+                ),
+            )
+            if not created:
+                existing = self._store.get_idempotency(principal.user_id, key, CREATE_ROUTE)
+                if existing is None or existing.route != CREATE_ROUTE:
+                    raise AppError(
+                        code="IDEMPOTENCY_CONFLICT",
+                        message="Idempotency-Key already used for a different operation",
+                        status_code=409,
+                    )
+                if existing.request_hash != body_hash:
+                    raise AppError(
+                        code="IDEMPOTENCY_CONFLICT",
+                        message="Idempotency-Key reused with a different request body",
+                        status_code=409,
+                        details={"key": key},
+                    )
+                return stored, 200
+        else:
+            stored = self._store.put(goal)
         profile = get_profile_store().get_or_empty(principal.user_id)
         get_goal_profile_store().initialize(
             user_id=principal.user_id,
@@ -242,16 +272,17 @@ class GoalService:
                 },
             },
         )
-        self._store.put_idempotency(
-            IdempotencyRecord(
-                owner_user_id=principal.user_id,
-                key=key,
-                request_hash=body_hash,
-                route=CREATE_ROUTE,
-                goal_id=stored.id,
-                response_status=201,
+        if atomic_put is None:
+            self._store.put_idempotency(
+                IdempotencyRecord(
+                    owner_user_id=principal.user_id,
+                    key=key,
+                    request_hash=body_hash,
+                    route=CREATE_ROUTE,
+                    goal_id=stored.id,
+                    response_status=201,
+                )
             )
-        )
         return stored, 201
 
     def list_goals(self, principal: Principal) -> list[GoalEntity]:
@@ -395,7 +426,7 @@ class GoalService:
                 "message": message,
             }
         )
-        existing = self._store.get_idempotency(principal.user_id, key)
+        existing = self._store.get_idempotency(principal.user_id, key, CLARIFY_ROUTE)
         if existing is not None:
             if existing.route != CLARIFY_ROUTE or existing.goal_id != goal_id:
                 raise AppError(

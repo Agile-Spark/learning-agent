@@ -1,0 +1,43 @@
+{
+  "stage": "实现",
+  "task": "MVP-5.8 T1 穷尽盘点与开发准入输入",
+  "revision": "review-2026-09-28-0.5",
+  "instructions": "技术设计已完成，镇岳最终通过 S-01；仅开展 T1 全仓闭包盘点。逐文件/符号核对调用、注册、配置、队列、CLI、依赖、夹具与构建输入，更新去留账本和盘点证据；新增真实产品缺口交北辰编号并等待用户决议。不得在 T1 删除业务代码、执行数据操作或将待核查记为清零。Q-02 已关闭，本轮不清旧数据；I-01/02/03 属实施核查。",
+  "files": [
+    {
+      "path": "docs/initiatives/MVP-5.8/product/v2全面替代v1需求草案.md",
+      "start": 1,
+      "end": 55,
+      "source": "approved",
+      "sha256": "3372a973db4cb8e57cfee753684ee9b1ed851636ca5327499c4c7814dfbad3b0"
+    },
+    {
+      "path": "docs/initiatives/MVP-5.8/specs/技术设计.md",
+      "start": 1,
+      "end": 42,
+      "source": "working",
+      "fragment_sha256": "4eb9bc8e8c9e21b40a9b6bc9126238f28469dabfa8cd4a7512fe886e54716941"
+    },
+    {
+      "path": "docs/initiatives/MVP-5.8/specs/去留判定账本.md",
+      "start": 1,
+      "end": 21,
+      "source": "working",
+      "fragment_sha256": "016365a3f7545ccd0eb990d8c90a06c154f61add0f816c33599936a6576fb4c0"
+    },
+    {
+      "path": "docs/initiatives/MVP-5.8/specs/四层证据计划.md",
+      "start": 1,
+      "end": 19,
+      "source": "working",
+      "fragment_sha256": "05a86b276c45d005c33eaf29eefb82690cbbdfc5bb6a7893e25b95c71d9f6408"
+    },
+    {
+      "path": "docs/initiatives/MVP-5.8/specs/任务卡.md",
+      "start": 1,
+      "end": 8,
+      "source": "working",
+      "fragment_sha256": "5b94f930848c073b45f560322a90d69da00363cbce833f4af1669a15ae8ef60a"
+    }
+  ]
+}

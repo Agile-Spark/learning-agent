@@ -107,6 +107,34 @@ def test_v2_barrier_pairs_with_fake_fixture() -> None:
     assert create_exc.value.details.get("surface") == "business"
 
 
+def test_tool_dispatch_rejects_before_side_effect_counter() -> None:
+    facade = reset_classroom_v2_facade()
+    uid = "usr_imp8_tool_freeze"
+    thread = facade.create_thread(
+        owner_user_id=uid,
+        command=CreateThreadCommand(goal_id="g_imp8_tool", curriculum_version="cv1"),
+        thread_id="cth_imp8_tool",
+    )
+    accepted = facade.accept_run(
+        owner_user_id=uid,
+        thread_id=thread.thread_id,
+        command=AcceptRunCommand(intent="user_turn", input={}),
+        idempotency_key=str(uuid.uuid4()),
+    )
+    before = facade.tool_action_stats()
+    reset_data_rights_store_for_tests().mark_deletion_frozen(uid)
+
+    with pytest.raises(AppError) as exc:
+        facade.dispatch_tool(
+            run_id=accepted.run_id,
+            tool_name="practice_lookup",
+            semantic_slot="imp8.freeze",
+        )
+
+    assert exc.value.code == "DELETION_IN_PROGRESS"
+    assert facade.tool_action_stats() == before
+
+
 def test_pg_uow_roundtrip_sqlite_skeleton(tmp_path: Path) -> None:
     """PG Repo 骨架：SQLite create_all 下 thread＋run＋journal 同事务可写可读。
 

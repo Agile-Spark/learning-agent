@@ -1,0 +1,29 @@
+{
+  "stage": "评审",
+  "task": "MVP-5.8 需求评审输入",
+  "revision": "review-2026-09-28-0.5",
+  "instructions": "仅进行需求评审：核对范围、边界、UAT、数据清理门槛与角色影响；不得进入技术设计、实现或发布。所有输入均为 working 草案，不冒充 approved。",
+  "files": [
+    {
+      "path": "docs/initiatives/MVP-5.8/product/v2全面替代v1需求草案.md",
+      "start": 1,
+      "end": 55,
+      "source": "working",
+      "fragment_sha256": "3372a973db4cb8e57cfee753684ee9b1ed851636ca5327499c4c7814dfbad3b0"
+    },
+    {
+      "path": "docs/initiatives/MVP-5.8/IMPACT.md",
+      "start": 1,
+      "end": 52,
+      "source": "working",
+      "fragment_sha256": "df26e224c2cb8f3f384110dffb6874f4ba3e867805b396124195dd29d600631b"
+    },
+    {
+      "path": "docs/initiatives/MVP-5.8/OPEN-QUESTIONS.md",
+      "start": 1,
+      "end": 18,
+      "source": "working",
+      "fragment_sha256": "cf52fd3811f59a9d825ed93c7e44fc5fbbc8dcc01b9a30bb20dd5841c22a053e"
+    }
+  ]
+}

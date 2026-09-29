@@ -1,0 +1,11 @@
+{
+  "stage": "实现",
+  "task": "MVP-5.8 T5b 安装产物与隔离环境复测",
+  "revision": "review-2026-09-28-0.5",
+  "instructions": "T6-dev 已提供本地 DB/Redis/schema/API/frontend dev 收据；backend wheel/sdist 已用临时 uv cache 构建并扫描，旧可执行 app 模块无；Agent Worker 教学图以 SERVICE_NAME=agent_worker + fake Gateway 装配成功。前端生产构建未通过（Turbopack 权限失败，Webpack 暴露既有 HeroUI client-only Server Component 错误）。仅对冻结 backend 产物执行安装后旧模块/旧任务负向、v2 回归、ID-S1～S6 及隔离 DB/Redis 零副作用复测；保留失败/跳过/环境依赖收据，不宣称全层通过，不清用户数据。",
+  "files": [
+    {"path":"docs/initiatives/MVP-5.8/product/v2全面替代v1需求草案.md","start":1,"end":55,"source":"approved","sha256":"3372a973db4cb8e57cfee753684ee9b1ed851636ca5327499c4c7814dfbad3b0"},
+    {"path":"docs/initiatives/MVP-5.8/specs/四层证据计划.md","start":1,"end":36,"source":"working","fragment_sha256":"e478ced66cfa14644ba9462d786f09114231c618f1dc1a4218151521bd6d23b9"},
+    {"path":"docs/initiatives/MVP-5.8/specs/任务卡.md","start":1,"end":16,"source":"working","fragment_sha256":"e023bab63a67cc20a1450f234fa2c6876bb96ff2598fb833180b5226bdfc2915"}
+  ]
+}

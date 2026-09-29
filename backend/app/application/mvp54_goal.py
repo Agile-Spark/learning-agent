@@ -88,7 +88,7 @@ def _replay(
     goal_id: str,
     body_hash: str,
 ) -> GoalEntity | None:
-    existing = store.get_idempotency(principal.user_id, key)
+    existing = store.get_idempotency(principal.user_id, key, route)
     if existing is None:
         return None
     if existing.route != route or existing.goal_id != goal_id:
