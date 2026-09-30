@@ -1,9 +1,11 @@
 """Application settings loaded from environment variables."""
 
+import hashlib
+import json
 import os
 from functools import lru_cache
 from pathlib import Path
-from typing import Literal, Self
+from typing import Any, Literal, Self
 
 from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -52,6 +54,9 @@ def is_placeholder_secret(value: str) -> bool:
 
 class Settings(BaseSettings):
     """Runtime configuration for API and worker processes."""
+
+    def __init__(self, **values: Any) -> None:
+        super().__init__(**values)
 
     model_config = SettingsConfigDict(
         env_file=_settings_env_files(),
@@ -196,6 +201,17 @@ class Settings(BaseSettings):
     # MVP-5.4 product caps (opening does not consume the follow-up cap).
     diagnostic_followup_max: int = Field(default=5, ge=1, le=20)
     outline_optimize_max_rounds: int = Field(default=5, ge=1, le=20)
+    goal_clarification_warning_at: int = Field(ge=1)
+    goal_clarification_limit: int = Field(ge=1)
+    goal_outline_adjustment_limit: int = Field(ge=1)
+    goal_topic_completion_limit: int = Field(ge=1)
+    goal_syllabus_json_repair_retries: int = Field(ge=0)
+    goal_snapshot_ttl_seconds: int = Field(default=1800, ge=60, le=86400)
+    goal_snapshot_owner_limit: int = Field(default=2, ge=1)
+    goal_snapshot_row_limit: int = Field(default=200000, ge=1)
+    goal_snapshot_bytes_limit: int = Field(default=33554432, ge=1024)
+    goal_snapshot_global_bytes_limit: int = Field(default=2147483648, ge=1024)
+    goal_read_only: bool = False
     # None → True when APP_ENV=test so unit tests observe generation without a worker.
     plan_generate_inline: bool | None = None
 
@@ -270,6 +286,10 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def _resolve_defaults(self) -> Self:
+        if self.goal_clarification_warning_at > self.goal_clarification_limit:
+            raise ValueError(
+                "GOAL_CLARIFICATION_WARNING_AT must not exceed GOAL_CLARIFICATION_LIMIT"
+            )
         if self.persistence_strict is None:
             self.persistence_strict = self.app_env == "local"
         # Resolve inline worker default: mock → sync drain; e2b → external worker.
@@ -297,9 +317,7 @@ class Settings(BaseSettings):
             )
             raise ValueError(msg)
         if self.model_log_prompt_preview and self.app_env in PRODUCTION_ENVS:
-            msg = (
-                "MODEL_LOG_PROMPT_PREVIEW cannot be true when APP_ENV is production"
-            )
+            msg = "MODEL_LOG_PROMPT_PREVIEW cannot be true when APP_ENV is production"
             raise ValueError(msg)
 
         # LA_DRILL_REDIS_FAULT（IMP-10a）：取值校验；prod 拒启；staging 忽略挂接。
@@ -336,6 +354,21 @@ class Settings(BaseSettings):
             app_env=self.app_env,
         )
         return self
+
+    @property
+    def goal_quota_policy_snapshot(self) -> dict[str, int | str]:
+        values = {
+            "clarification_warning_at": self.goal_clarification_warning_at,
+            "clarification_limit": self.goal_clarification_limit,
+            "outline_adjustment_limit": self.goal_outline_adjustment_limit,
+            "topic_completion_limit": self.goal_topic_completion_limit,
+            "syllabus_json_repair_retries": self.goal_syllabus_json_repair_retries,
+        }
+        payload = json.dumps(values, sort_keys=True, separators=(",", ":"))
+        return {
+            **values,
+            "fingerprint": hashlib.sha256(payload.encode("utf-8")).hexdigest(),
+        }
 
     @property
     def effective_drill_redis_fault(self) -> Literal["off", "notify", "session"]:

@@ -1,0 +1,38 @@
+{
+  "stage": "技术设计",
+  "task": "MVP-5.9 Goal 架构、数据与接口技术设计",
+  "revision": "review-3@3bc9197110e6cc6898d1c06d48cc4ced70a3b65f59fd1f761c471d600e863dc2",
+  "instructions": "穹顶负责 specs/goal技术设计.md。先核对 STATUS/IMPACT/HANDOFF，再仅加载本包中的批准片段；必要代码按 rg 定位后有界读取。设计现行状态到六类状态的映射、课堂首次进入原子幂等、两套 Agent 配额、扩展 SyllabusDraftV1 与业务 version、已确认节点引用、会话恢复、列表游标、详情完成门禁、软删除与旧永久删除接口切换、授权/异步停写、迁移、测试与发布门禁。只做技术设计，不修改代码；不得改变 review-3 获批产品行为。你不是独占工作区，不覆盖他人变更。",
+  "files": [
+    {
+      "path": "docs/initiatives/MVP-5.9/product/goal交互优化需求草案.md",
+      "start": 1,
+      "end": 72,
+      "sha256": "3bc9197110e6cc6898d1c06d48cc4ced70a3b65f59fd1f761c471d600e863dc2"
+    },
+    {
+      "path": "docs/baseline/architecture/02-API事件与数据架构.md",
+      "start": 50,
+      "end": 98,
+      "sha256": "45365637d7d3ef339207b24e1a38900758590652e535a023a4d85eae87695434"
+    },
+    {
+      "path": "docs/baseline/architecture/02-API事件与数据架构.md",
+      "start": 155,
+      "end": 224,
+      "sha256": "45365637d7d3ef339207b24e1a38900758590652e535a023a4d85eae87695434"
+    },
+    {
+      "path": "docs/initiatives/MVP-5.6/specs/目标级数据与删除技术设计.md",
+      "start": 46,
+      "end": 89,
+      "sha256": "b690b21f434403123a1f0672a24ff40c18960f8ced9564b05e5f682c6ae48806"
+    },
+    {
+      "path": "docs/baseline/architecture/01-Agent与学习状态架构.md",
+      "start": 14,
+      "end": 32,
+      "sha256": "d8915b04a1e330570af1b4977924e6d23152501baf00b567f0268599f0f1bcf7"
+    }
+  ]
+}

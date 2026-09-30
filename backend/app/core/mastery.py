@@ -12,7 +12,6 @@ from __future__ import annotations
 import threading
 from collections.abc import Callable
 from dataclasses import replace
-from typing import TypeVar
 
 from app.domain.mastery.models import (
     MasteryEvidence,
@@ -20,8 +19,6 @@ from app.domain.mastery.models import (
     NodeMasteryProjection,
     ReviewItemPlaceholder,
 )
-
-T = TypeVar("T")
 
 
 class MasteryEvidenceStore:
@@ -293,7 +290,7 @@ def reset_mastery_stores_for_tests(
     return _mastery_unit
 
 
-def run_in_mastery_transaction(
+def run_in_mastery_transaction[T](
     unit: MasteryProjectionUnit,
     fn: Callable[[], T],
 ) -> T:

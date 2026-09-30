@@ -1,5 +1,6 @@
 export * from './account-frame';
 export * from './animated-reply';
+export * from './anomaly-box';
 export * from './approval-panel';
 export * from './auth-gate-actions';
 export * from './chain-of-thought';

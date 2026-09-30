@@ -11,9 +11,6 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Coroutine
-from typing import TypeVar
-
-_T = TypeVar("_T")
 
 _worker_loop: asyncio.AbstractEventLoop | None = None
 
@@ -35,7 +32,7 @@ def get_worker_loop() -> asyncio.AbstractEventLoop:
     return _worker_loop
 
 
-def run_on_worker_loop(coro: Coroutine[object, object, _T]) -> _T:
+def run_on_worker_loop[T](coro: Coroutine[object, object, T]) -> T:
     """在粘滞 loop 上 ``run_until_complete``（sync drain → async 图）。"""
     loop = get_worker_loop()
     return loop.run_until_complete(coro)

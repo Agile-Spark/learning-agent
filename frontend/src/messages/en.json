@@ -36,6 +36,38 @@
   "loadingBox": {
     "label": "Loading..."
   },
+  "anomalyBox": {
+    "401": {
+      "title": "Sign in to continue",
+      "description": "Sign in to keep viewing this content.",
+      "action": "Sign in"
+    },
+    "403": {
+      "title": "You don't have access",
+      "description": "This account can't view this content.",
+      "action": "Back to home"
+    },
+    "404": {
+      "title": "Page not found",
+      "description": "This page doesn't exist, or it has moved.",
+      "action": "Back to home"
+    },
+    "500": {
+      "title": "Something went wrong",
+      "description": "The server hit a problem. Try again in a moment.",
+      "action": "Try again"
+    },
+    "502": {
+      "title": "Service unavailable",
+      "description": "The service didn't respond in time. Try again in a moment.",
+      "action": "Try again"
+    },
+    "network": {
+      "title": "Connection lost",
+      "description": "Check your network, then try again.",
+      "action": "Try again"
+    }
+  },
   "nav": {
     "home": "Home",
     "goals": "Goals",
@@ -316,14 +348,63 @@
     "historyLabel": "Past goals",
     "deleteGoal": "Delete",
     "deleteGoalTitle": "Delete this learning goal?",
-    "deleteGoalBody": "This permanently deletes “{text}” and its classroom, practice, work, profile, mastery, and review records.",
+    "deleteGoalBody": "Deleting “{text}” cannot be undone. The goal and learning records remain available to read.",
     "deleteCancel": "Cancel",
     "deleteConfirm": "Delete",
     "deleteWorking": "Deleting…",
     "deleteSuccess": "Goal deleted",
     "deleteProcessing": "Deletion requested and still processing",
     "deleteBlocked": "This goal still has an active task. Stop it in the classroom, then try again.",
-    "deleteUnavailable": "This goal has resources that cannot be safely removed yet. Try again later or contact support.",
+    "deleteUnavailable": "An active task cannot be safely stopped, so the goal was not deleted. Try again later or contact support.",
+    "syllabus": {
+      "timelineLabel": "Learning syllabus, version {version}",
+      "version": "Version {version}",
+      "node": "Lesson {order}: {title}",
+      "minutes": "About {minutes} minutes",
+      "knowledgePoints": "Key concepts",
+      "project": "Completion project",
+      "difficulty": {
+        "easy": "Beginner",
+        "medium": "Intermediate",
+        "hard": "Advanced"
+      }
+    },
+    "creation": {
+      "title": "Create a learning goal",
+      "intro": "Tell us what you want to learn, then shape a clear path together.",
+      "restoring": "Restoring your goal and conversation…",
+      "suggestions": "Goal suggestions",
+      "placeholder": "What would you like to learn?",
+      "clarificationRemaining": "{remaining} follow-up questions left",
+      "adjustmentRemaining": "{remaining} syllabus changes left",
+      "saving": "Saving draft…",
+      "saveError": "Could not save your draft. Please retry.",
+      "sendError": "Could not send. Please retry.",
+      "turnsPending": "The agent is replying…",
+      "messagePlaceholder": "Add more detail to your goal…",
+      "generate": "Generate syllabus",
+      "regenerate": "Regenerate syllabus",
+      "generating": "Generating syllabus…",
+      "generationError": "Could not generate the syllabus. Please retry.",
+      "retryGeneration": "Retry syllabus generation",
+      "agentError": "The agent could not reply. Retry or add more goal details.",
+      "agentRepairExhausted": "The agent could not complete this reply. Update your goal details and send again.",
+      "confirm": "Confirm current syllabus",
+      "confirming": "Confirming…",
+      "confirmError": "Could not confirm the syllabus. Please retry.",
+      "versionChanged": "The syllabus has changed. Review the latest version before confirming.",
+      "topicRequired": "A clear learning topic is still needed. Add the topic first.",
+      "topicInConversation": "A clear learning topic is still needed. Name it in your next reply.",
+      "topicLabel": "Add a learning topic",
+      "topicPlaceholder": "For example, Python data analysis",
+      "topicDescription": "Your follow-up questions are used. You can add one topic separately, then generate the syllabus.",
+      "topicSubmit": "Submit learning topic",
+      "topicSubmitting": "Submitting topic…",
+      "topicInvalid": "Enter a learning topic of 1–200 characters.",
+      "topicUnrecognized": "We could not identify a learning topic. Name what you want to learn.",
+      "topicUnavailable": "Topic recognition is temporarily unavailable. Please retry.",
+      "topicNoLongerAvailable": "This topic entry is already used or the goal has changed. Review the latest conversation."
+    },
     "dismissNotice": "Dismiss notification",
     "creating": "Creating…",
     "createNeedText": "Describe your learning goal first",
@@ -502,7 +583,61 @@
       "meets_rubric": "Meets acceptance points",
       "explainable": "Result is explainable",
       "demo_ready": "Demo-ready"
-    }
+    },
+    "phase": {
+      "pending_confirmation": "Awaiting confirmation",
+      "confirmed": "Confirmed",
+      "studying": "Studying",
+      "completed": "Completed",
+      "archived": "Archived",
+      "deleted": "Deleted"
+    },
+    "list": {
+      "filter": "Filter by status",
+      "sort": "Sort",
+      "all": "All statuses",
+      "filteredEmpty": "No goals match this filter",
+      "clearFilter": "Clear filter",
+      "cursorExpired": "The list changed; it was reloaded.",
+      "loadMore": "Load more",
+      "loadingMore": "Loading…",
+      "sorts": {
+        "updated_at": "Recently updated",
+        "created_at": "Created",
+        "progress": "Learning progress"
+      }
+    },
+    "detailTitle": "Learning details",
+    "detailProgress": "Learning progress",
+    "detailProgressCount": "Completed {done} / {total} ({percent}%)",
+    "detailNextStep": "Next step",
+    "detailSyllabus": "Syllabus (version {version})",
+    "detailLearningRecords": "Learning records",
+    "detailRecordsEmpty": "No learning records yet",
+    "detailFeedback": "Feedback",
+    "detailSelfCheck": "Self-check list",
+    "detailSelfCheckEmpty": "No self-check items yet",
+    "detailDeletedReadonly": "This deleted goal is read-only; its goal and learning records remain available.",
+    "detailArchivedReadonly": "This archived goal is read-only.",
+    "detailCompletedReadonly": "This completed goal is read-only.",
+    "detailContinueCreation": "Continue creating and confirm syllabus",
+    "detailGenerationState": "Syllabus generation: {state}",
+    "detailProgressHint": "All nodes, the project review, and submitted self-checks are required for completion.",
+    "detailProjectPassed": "Project review passed",
+    "detailProjectPending": "Project review is still pending",
+    "detailGenerateSelfCheck": "Generate self-check list",
+    "detailSelfCheckSubmitted": "Self-checks submitted",
+    "detailSelfCheckUnsubmitted": "Submit checked items to count them toward completion.",
+    "detailSubmitSelfCheck": "Submit self-checks",
+    "detailGoalRecord": "Goal learning record",
+    "detailFeedbackPending": "Feedback is being generated",
+    "detailLegacyCompletion": "Legacy completion is pending verification against the current completion requirements.",
+    "detailFeedbackFailed": "Feedback generation failed; retry when ready.",
+    "archiveGoal": "Archive",
+    "archiveTitle": "Archive this goal?",
+    "archiveBody": "Archiving “{text}” cannot be undone. It will remain read-only.",
+    "archiveConfirm": "Archive goal",
+    "archiveSuccess": "Goal archived"
   },
   "classroom": {
     "title": "Classroom",

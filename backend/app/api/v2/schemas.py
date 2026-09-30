@@ -7,9 +7,11 @@ from __future__ import annotations
 
 from datetime import datetime
 from enum import StrEnum
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
+
+from app.domain.goal.status import GoalPhase
 
 
 class GoalStatus(StrEnum):
@@ -309,6 +311,7 @@ class GoalResponse(BaseModel):
     owner_user_id: str
     raw_text: str
     status: GoalStatus
+    goal_phase: GoalPhase = Field(description="Public goal phase for lifecycle actions.")
     course_version_id: str | None = None
     parsed_fields: dict[str, Any] = Field(
         default_factory=dict,
@@ -328,6 +331,7 @@ class GoalResponse(BaseModel):
     )
     created_at: datetime | None = None
     updated_at: datetime | None = None
+    deleted_at: datetime | None = None
 
 
 class GoalListResponse(BaseModel):
@@ -335,6 +339,110 @@ class GoalListResponse(BaseModel):
 
     items: list[GoalResponse]
     next_cursor: str | None = None
+
+
+class GoalConversationTurnResponse(BaseModel):
+    turn_id: str
+    seq: int = Field(ge=1)
+    request_id: str
+    role: str
+    kind: str
+    content: str
+    quota_kind: str | None = None
+    accepted_at: datetime
+    result_status: str
+
+
+class GoalQuotaUsageResponse(BaseModel):
+    limit: int = Field(ge=0)
+    used: int = Field(ge=0)
+    remaining: int = Field(ge=0)
+
+
+class GoalClarificationQuotaResponse(GoalQuotaUsageResponse):
+    warning_at: int = Field(ge=1)
+
+
+class GoalCreationSessionResponse(BaseModel):
+    goal_id: str
+    goal_phase: GoalPhase
+    turns: list[GoalConversationTurnResponse]
+    next_before_seq: int | None = None
+    composer: str
+    composer_revision: int = Field(ge=0)
+    current_question: str | None = None
+    agent_phase: str
+    in_flight_run_id: str | None = None
+    error_code: str | None = None
+    policy_fingerprint: str
+    clarification: GoalClarificationQuotaResponse
+    adjustment: GoalQuotaUsageResponse
+    topic_completion: GoalQuotaUsageResponse
+    topic_completion_available: bool = False
+    topic_name: str | None = None
+    retryable_generation_request_id: str | None = None
+    current_draft_version: int | None = None
+    draft: dict[str, Any] | None = None
+    generation_status: str | None = None
+
+
+class GoalComposerRequest(BaseModel):
+    composer: str = Field(max_length=4000)
+    expected_revision: int = Field(ge=0)
+
+
+class GoalConversationTurnRequest(BaseModel):
+    kind: Literal["clarification", "outline_adjustment"]
+    content: str = Field(min_length=1, max_length=4000)
+
+
+class GoalTopicCompletionRequest(BaseModel):
+    content: str
+
+
+class GoalTopicCompletionResponse(BaseModel):
+    goal_id: str
+    turn_id: str
+    result_status: Literal["accepted"]
+    topic_name: str
+    source_snippet: str
+    extractor_version: str
+    topic_completion_count: int = Field(ge=1)
+
+
+class GoalSyllabusConfirmRequest(BaseModel):
+    expected_version: int = Field(ge=1)
+
+
+class GoalSyllabusGenerateRequest(BaseModel):
+    retry_of_request_id: str | None = Field(default=None, min_length=1)
+
+
+class GoalSyllabusConfirmResponse(BaseModel):
+    goal_id: str
+    goal_phase: Literal["confirmed"]
+    confirmed_version: int = Field(ge=1)
+    course_version_id: str
+
+
+class GoalClassroomEnterResponse(BaseModel):
+    goal_id: str
+    goal_phase: Literal["studying"]
+    thread_id: str
+    curriculum_version: str
+    business_version: int
+    active_run_id: str | None
+    event_head: int
+
+
+class GoalConversationAcceptedResponse(BaseModel):
+    goal_id: str
+    turn_id: str
+    run_id: str
+    result_status: Literal["accepted"]
+    policy_fingerprint: str
+    clarification: GoalClarificationQuotaResponse
+    adjustment: GoalQuotaUsageResponse
 
 
 class GoalDeletionResponse(BaseModel):

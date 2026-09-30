@@ -1,17 +1,5 @@
-'use client';
-
-import Error from 'next/error';
-
-// Render the default Next.js 404 page when a route
-// is requested that doesn't match the middleware and
-// therefore doesn't have a locale associated with it.
+import { Box404 } from '@/components/anomaly-box';
 
 export default function NotFound() {
-  return (
-    <html lang="en">
-      <body>
-        <Error statusCode={404} />
-      </body>
-    </html>
-  );
+  return <Box404 priority className="min-h-[70vh]" />;
 }

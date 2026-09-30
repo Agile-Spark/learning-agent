@@ -190,10 +190,6 @@ def _init_runtime_stores() -> None:
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
-    from app.workers.handlers.plan_generate import (
-        start_plan_job_pump,
-        stop_plan_job_pump,
-    )
     from app.workers.handlers.sandbox_execute import (
         start_sandbox_job_pump,
         stop_sandbox_job_pump,
@@ -205,12 +201,10 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
 
     log_armed_if_active()
     log_map_drill_armed()
-    start_plan_job_pump()
     start_sandbox_job_pump()
     try:
         yield
     finally:
-        stop_plan_job_pump()
         stop_sandbox_job_pump()
 
 
@@ -247,6 +241,9 @@ def create_app() -> FastAPI:
     )
     # Starlette: last added = outermost.
     # Order (outer→inner): RequestId → Observability → CSRF → setup gate → routes.
+    from app.core.goal_read_only import GoalReadOnlyMiddleware
+
+    app.add_middleware(GoalReadOnlyMiddleware)
     app.add_middleware(SetupRequiredMiddleware)
     app.add_middleware(CsrfMiddleware)
     app.add_middleware(

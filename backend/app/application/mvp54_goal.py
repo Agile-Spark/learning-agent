@@ -14,6 +14,7 @@ from app.application.model_call import call_json_role
 from app.contracts.model_outputs import (
     ContractRef,
     DiagnosticFollowupV1,
+    SyllabusDraftV1,
     SyllabusGenerateUnableV1,
     SyllabusGenerateV1,
     SyllabusOptimizeV1,
@@ -25,7 +26,6 @@ from app.core.goals import GoalStore, IdempotencyRecord, hash_request_body
 from app.core.jobs import JOB_TYPE_PLAN_GENERATE, get_job_store
 from app.domain.diagnostic.followup_session import (
     answer_cap,
-    at_answer_cap,
     load_session,
     new_session,
 )
@@ -66,6 +66,15 @@ def _plan_not_confirmable(status: str) -> AppError:
         status_code=422,
         details={"goal_status": status},
     )
+
+
+def _reject_retired_write(
+    *, goal: GoalEntity | None = None, principal: Principal | None = None
+) -> None:
+    """Old helpers cannot bypass conversation admission, quotas or frozen versions."""
+    if goal is not None and principal is not None and goal.owner_user_id != principal.user_id:
+        raise _not_found()
+    raise _denied("Legacy goal writes are disabled; use the goal conversation API")
 
 
 def _require_key(idempotency_key: str) -> str:
@@ -120,6 +129,7 @@ def _remember(
     body_hash: str,
     status: int,
 ) -> None:
+    _reject_retired_write()
     store.put_idempotency(
         IdempotencyRecord(
             owner_user_id=principal.user_id,
@@ -154,6 +164,7 @@ def _session(goal: GoalEntity) -> dict[str, Any]:
 
 
 def _save_session(goal: GoalEntity, session: dict[str, Any], store: GoalStore) -> GoalEntity:
+    _reject_retired_write()
     goal.diagnostic_json = session
     goal.updated_at = utc_now()
     return store.put(goal)
@@ -215,7 +226,7 @@ def _fetch_question(session: dict[str, Any], *, locale: str) -> str:
         )
     except AppError as exc:
         raise _map_model_error(exc) from exc
-    return cast(DiagnosticFollowupV1, question).question
+    return str(cast(DiagnosticFollowupV1, question).question)
 
 
 def ensure_pending_question(
@@ -224,32 +235,9 @@ def ensure_pending_question(
     *,
     locale: str,
 ) -> GoalEntity:
-    session = _session(goal)
-    if goal.status != GoalStatus.diagnosing or session.get("finished") or at_answer_cap(session):
-        return goal
-    if isinstance(session.get("pending_question"), dict):
-        return goal
-    locale_value = locale if locale in {"zh", "en"} else "zh"
-    question = _fetch_question(session, locale=locale_value)
-    raise_if_cancelled()
-    # The model call is slow. Finish may have moved the goal to generating
-    # while this request still held the old diagnosing copy.
-    fresh = store.get(goal.id)
-    if fresh is None or fresh.status != GoalStatus.diagnosing:
-        return fresh or goal
-    fresh_session = _session(fresh)
-    if (
-        fresh_session.get("finished")
-        or at_answer_cap(fresh_session)
-        or isinstance(fresh_session.get("pending_question"), dict)
-    ):
-        return fresh
-    fresh_session["locale"] = locale_value
-    fresh_session["pending_question"] = {
-        "question_id": f"fu_{secrets.token_hex(4)}",
-        "question": question,
-    }
-    return _save_session(fresh, fresh_session, store)
+    # Read callers may still ask for a pending legacy question.  Preserve the
+    # persisted view and never perform a model call or create a new question.
+    return store.get(goal.id) or goal
 
 
 def diagnostic_view(goal: GoalEntity) -> dict[str, Any]:
@@ -274,13 +262,12 @@ def submit_answer(
     idempotency_key: str,
     locale: str,
 ) -> tuple[dict[str, Any], int]:
+    _reject_retired_write(goal=goal, principal=principal)
     key = _require_key(idempotency_key)
     body_hash = hash_request_body({"question_id": question_id, "text": text, "locale": locale})
     replay = _replay(store, principal, key, ANSWER_ROUTE, goal.id, body_hash)
     if replay is not None:
         return diagnostic_view(replay), 200
-    if goal.status != GoalStatus.diagnosing:
-        raise _denied("Diagnostic answers are not allowed", from_status=goal.status.value)
     session = _session(goal)
     pending = session.get("pending_question")
     if not isinstance(pending, dict):
@@ -328,13 +315,12 @@ def finish_diagnostic(
     *,
     idempotency_key: str,
 ) -> tuple[GoalEntity, int]:
+    _reject_retired_write(goal=goal, principal=principal)
     key = _require_key(idempotency_key)
     body_hash = hash_request_body({"finish": True})
     replay = _replay(store, principal, key, FINISH_ROUTE, goal.id, body_hash)
     if replay is not None:
         return replay, 202
-    if goal.status != GoalStatus.diagnosing:
-        raise _denied("Finish is only allowed while diagnosing", from_status=goal.status.value)
     session = _session(goal)
     if int(session["counted_answers"]) < 1:
         raise _denied("Opening answer is required", reason="opening_required")
@@ -354,6 +340,7 @@ def run_finish_syllabus(
     idempotency_key: str,
 ) -> GoalEntity:
     """Finish diagnostic and generate on this request. Disconnect restores the prior goal."""
+    _reject_retired_write(goal=goal, principal=principal)
     import copy
 
     key = _require_key(idempotency_key)
@@ -365,9 +352,7 @@ def run_finish_syllabus(
     snap_plan = copy.deepcopy(goal.plan_json)
     snap_diag = copy.deepcopy(goal.diagnostic_json)
     try:
-        stored, _status = finish_diagnostic(
-            store, principal, goal, idempotency_key=idempotency_key
-        )
+        stored, _status = finish_diagnostic(store, principal, goal, idempotency_key=idempotency_key)
         run_generate_for_goal(stored.id, purpose="initial")
     except GenerationCancelled:
         _restore_goal(store, goal.id, snap_status, snap_plan, snap_diag)
@@ -390,6 +375,7 @@ def run_retry_syllabus(
     *,
     idempotency_key: str,
 ) -> GoalEntity:
+    _reject_retired_write(goal=goal, principal=principal)
     import copy
 
     key = _require_key(idempotency_key)
@@ -424,6 +410,7 @@ def run_abandon_syllabus(
     *,
     idempotency_key: str,
 ) -> GoalEntity:
+    _reject_retired_write(goal=goal, principal=principal)
     key = _require_key(idempotency_key)
     body_hash = hash_request_body({"abandon": True})
     replay = _replay(store, principal, key, ABANDON_ROUTE, goal.id, body_hash)
@@ -460,6 +447,7 @@ def _restore_goal(
     plan_json: dict[str, Any] | None,
     diagnostic_json: dict[str, Any] | None,
 ) -> None:
+    _reject_retired_write()
     goal = store.get(goal_id)
     if goal is None or goal.status == GoalStatus.awaiting_confirmation:
         return
@@ -488,6 +476,15 @@ def _plan_doc(goal: GoalEntity) -> dict[str, Any]:
     return raw
 
 
+def _server_versioned_draft(draft: dict[str, Any], version: int) -> dict[str, Any]:
+    result = {
+        **draft,
+        "version": version,
+        "nodes": [{**node, "node_id": f"node_{secrets.token_hex(8)}"} for node in draft["nodes"]],
+    }
+    return SyllabusDraftV1.model_validate(result).model_dump(mode="json")
+
+
 def _public_draft(goal: GoalEntity) -> dict[str, Any] | None:
     doc = _plan_doc(goal)
     if goal.status not in {GoalStatus.awaiting_confirmation, GoalStatus.active}:
@@ -500,9 +497,6 @@ def _public_draft(goal: GoalEntity) -> dict[str, Any] | None:
 
 def plan_payload(goal: GoalEntity) -> dict[str, Any]:
     status = goal.status
-    if status == GoalStatus.generating:
-        _recover_lost_job(goal)
-        status = goal.status
     if status == GoalStatus.generating:
         return {
             "phase": "generating",
@@ -533,6 +527,7 @@ def plan_payload(goal: GoalEntity) -> dict[str, Any]:
 
 
 def _recover_lost_job(goal: GoalEntity) -> None:
+    _reject_retired_write()
     if goal.status != GoalStatus.generating:
         return
     if goal.id in _IN_FLIGHT:
@@ -556,12 +551,14 @@ def _recover_lost_job(goal: GoalEntity) -> None:
 
 def _kick_generate(goal: GoalEntity, *, purpose: str) -> None:
     """Request-bound generation. Detached workers must not write the draft later."""
+    _reject_retired_write()
     _ = goal
     run_generate_for_goal(goal.id, purpose=purpose)
 
 
 def run_generate_for_goal(goal_id: str, *, purpose: str) -> None:
     """Generate on the current request. Failure does not restore an abandoned draft."""
+    _reject_retired_write()
 
     _IN_FLIGHT.add(goal_id)
     try:
@@ -571,6 +568,7 @@ def run_generate_for_goal(goal_id: str, *, purpose: str) -> None:
 
 
 def _run_generate_for_goal(goal_id: str, *, purpose: str) -> None:
+    _reject_retired_write()
     from app.core.goals import get_goal_store
 
     store = get_goal_store()
@@ -626,7 +624,8 @@ def _run_generate_for_goal(goal_id: str, *, purpose: str) -> None:
         goal.updated_at = utc_now()
         store.put(goal)
         return
-    draft = generated.root.as_draft().model_dump(mode="json")
+    next_version = int(_plan_doc(goal).get("plan_version") or 1) + 1
+    draft = _server_versioned_draft(generated.root.as_draft().model_dump(mode="json"), next_version)
     raise_if_cancelled()
     previous_rounds = int(_plan_doc(goal).get("optimize_rounds") or 0)
     goal.plan_json = {
@@ -635,7 +634,7 @@ def _run_generate_for_goal(goal_id: str, *, purpose: str) -> None:
         "draft": draft,
         "locked": False,
         "optimize_rounds": 0 if purpose == "regenerate" else previous_rounds,
-        "plan_version": int(_plan_doc(goal).get("plan_version") or 1) + 1,
+        "plan_version": next_version,
         "audit_abandoned": list(_plan_doc(goal).get("audit_abandoned") or []),
     }
     goal.status = GoalStatus.awaiting_confirmation
@@ -651,6 +650,7 @@ def retry_plan(
     *,
     idempotency_key: str,
 ) -> tuple[GoalEntity, int]:
+    _reject_retired_write(goal=goal, principal=principal)
     key = _require_key(idempotency_key)
     body_hash = hash_request_body({"retry": True})
     replay = _replay(store, principal, key, RETRY_ROUTE, goal.id, body_hash)
@@ -678,6 +678,7 @@ def put_plan(
     draft: dict[str, Any],
     idempotency_key: str,
 ) -> tuple[dict[str, Any], int]:
+    _reject_retired_write(goal=goal, principal=principal)
     key = _require_key(idempotency_key)
     body_hash = hash_request_body({"draft": draft})
     replay = _replay(store, principal, key, PUT_PLAN_ROUTE, goal.id, body_hash)
@@ -686,10 +687,17 @@ def put_plan(
     if goal.status != GoalStatus.awaiting_confirmation:
         raise _plan_not_confirmable(goal.status.value)
     doc = _plan_doc(goal)
-    doc["draft"] = draft
+    if not syllabus_is_complete(draft):
+        raise AppError(
+            code="INVALID_SYLLABUS",
+            message="Draft does not satisfy SyllabusDraftV1",
+            status_code=422,
+        )
+    next_version = int(doc.get("plan_version") or 1) + 1
+    doc["draft"] = _server_versioned_draft(draft, next_version)
     doc["phase"] = "draft"
     doc["locked"] = False
-    doc["plan_version"] = int(doc.get("plan_version") or 1) + 1
+    doc["plan_version"] = next_version
     goal.plan_json = doc
     stored = store.put(goal)
     _remember(store, principal, key, PUT_PLAN_ROUTE, stored.id, body_hash, 200)
@@ -705,6 +713,7 @@ def refine_plan(
     locale: str,
     idempotency_key: str,
 ) -> tuple[dict[str, Any], int]:
+    _reject_retired_write(goal=goal, principal=principal)
     key = _require_key(idempotency_key)
     body_hash = hash_request_body({"message": message, "locale": locale})
     replay = _replay(store, principal, key, REFINE_ROUTE, goal.id, body_hash)
@@ -743,9 +752,10 @@ def refine_plan(
         raise _map_model_error(exc) from exc
     if parsed.updated and parsed.draft is not None:
         raise_if_cancelled()
-        doc["draft"] = parsed.draft.model_dump(mode="json")
+        next_version = int(doc.get("plan_version") or 1) + 1
+        doc["draft"] = _server_versioned_draft(parsed.draft.model_dump(mode="json"), next_version)
         doc["optimize_rounds"] = rounds + 1
-        doc["plan_version"] = int(doc.get("plan_version") or 1) + 1
+        doc["plan_version"] = next_version
         goal.plan_json = doc
         stored = store.put(goal)
     else:
@@ -764,6 +774,7 @@ def abandon_plan(
     *,
     idempotency_key: str,
 ) -> tuple[GoalEntity, int]:
+    _reject_retired_write(goal=goal, principal=principal)
     key = _require_key(idempotency_key)
     body_hash = hash_request_body({"abandon": True})
     replay = _replay(store, principal, key, ABANDON_ROUTE, goal.id, body_hash)
@@ -801,6 +812,7 @@ def confirm_plan_mvp54(
     idempotency_key: str,
     client_confirm_id: str | None,
 ) -> tuple[GoalEntity, dict[str, Any], int]:
+    _reject_retired_write(goal=goal, principal=principal)
     key = _require_key(idempotency_key)
     body_hash = hash_request_body(
         {"plan_version": plan_version, "client_confirm_id": client_confirm_id}
@@ -832,6 +844,7 @@ def confirm_plan_mvp54(
     doc["current_node_id"] = str(draft["nodes"][0]["node_id"])
     goal.plan_json = doc
     goal.status = GoalStatus.active
+    goal.confirmed_version = int(draft["version"])
     goal.course_version_id = f"personal:{goal.id}:{doc['plan_version']}"
     goal.updated_at = utc_now()
     stored = store.put(goal)

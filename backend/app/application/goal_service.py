@@ -4,9 +4,10 @@ from __future__ import annotations
 
 import secrets
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, NoReturn
 
 from app.core.auth import Principal, ensure_owner
+from app.core.config import get_settings
 from app.core.data_rights import assert_user_writes_allowed
 from app.core.errors import AppError
 from app.core.goals import (
@@ -27,20 +28,21 @@ from app.domain.diagnostic.engine import (
     question_to_public,
 )
 from app.domain.diagnostic.models import DiagnosticSnapshot
-from app.domain.goal.clarify import apply_clarify_answers, initial_parse
+from app.domain.goal.clarify import initial_parse
+from app.domain.goal.conversation import RETRYABLE_GENERATION_ERRORS, policy_limit
 from app.domain.goal.models import GoalEntity, utc_now
 from app.domain.goal.status import (
+    GoalPhase,
     GoalStatus,
-    assert_clarify_allowed,
-    assert_transition,
 )
+from app.domain.goal.topic import extract_topic, normalize_topic_text
 
 CREATE_ROUTE = "POST /goals"
-CLARIFY_ROUTE = "POST /goals/{goal_id}/clarify"
-DIAGNOSTIC_ANSWER_ROUTE = "POST /goals/{goal_id}/diagnostic/answers"
 PLAN_CONFIRM_ROUTE = "goal_plan_confirm"
 PLAN_REVISE_ROUTE = "goal_plan_revise"
 DELETE_ROUTE = "DELETE /goals/{goal_id}"
+CONVERSATION_ROUTE = "POST /goals/{goal_id}/conversation/turns"
+TOPIC_COMPLETION_ROUTE = "POST /goals/{goal_id}/conversation/topic-completion"
 
 DIAGNOSTIC_MODEL_META: dict[str, Any] = {
     "gateway_role": "diagnostic",
@@ -214,6 +216,7 @@ class GoalService:
             owner_user_id=principal.user_id,
             raw_text=text,
             status=GoalStatus.diagnosing,
+            quota_policy=get_settings().goal_quota_policy_snapshot,
             parsed_fields=snap.to_parsed_fields(),
             created_at=now,
             updated_at=now,
@@ -288,6 +291,252 @@ class GoalService:
     def list_goals(self, principal: Principal) -> list[GoalEntity]:
         return self._store.list_for_owner(principal.user_id)
 
+    def enter_classroom(
+        self,
+        principal: Principal,
+        goal_id: str,
+        *,
+        idempotency_key: str,
+        curriculum_version: str | None = None,
+        business_version: int = 0,
+        thread_id: str | None = None,
+    ) -> dict[str, Any]:
+        assert_user_writes_allowed(principal.user_id)
+        key = idempotency_key.strip()
+        if not key:
+            raise AppError(
+                code="VALIDATION_ERROR",
+                message="Idempotency-Key must be a non-empty string",
+                status_code=400,
+            )
+        self.get_goal(principal, goal_id)
+        try:
+            return self._store.enter_classroom(
+                goal_id,
+                principal.user_id,
+                key,
+                curriculum_version=curriculum_version,
+                business_version=business_version,
+                thread_id=thread_id,
+            )
+        except KeyError as exc:
+            raise AppError(
+                code="NOT_FOUND", message="Resource not found", status_code=404
+            ) from exc
+
+    def creation_session(
+        self,
+        principal: Principal,
+        goal_id: str,
+        *,
+        limit: int = 50,
+        before_seq: int | None = None,
+    ) -> dict[str, Any]:
+        goal = self.get_goal(principal, goal_id)
+        if goal.goal_phase != GoalPhase.pending_confirmation:
+            raise AppError(
+                code="STATE_TRANSITION_DENIED",
+                message="Goal creation is no longer pending",
+                status_code=422,
+            )
+        state = self._store.get_creation_session(
+            goal_id, principal.user_id, limit=limit, before_seq=before_seq
+        )
+        return _creation_session_response(goal, state, self._store)
+
+    def save_creation_composer(
+        self,
+        principal: Principal,
+        goal_id: str,
+        *,
+        composer: str,
+        expected_revision: int,
+    ) -> dict[str, Any]:
+        assert_user_writes_allowed(principal.user_id)
+        goal = self.get_goal(principal, goal_id)
+        if goal.goal_phase != GoalPhase.pending_confirmation:
+            raise AppError(
+                code="STATE_TRANSITION_DENIED",
+                message="Goal creation is no longer pending",
+                status_code=422,
+            )
+        state = self._store.save_creation_composer(
+            goal_id, principal.user_id, composer, expected_revision
+        )
+        return _creation_session_response(goal, state, self._store)
+
+    def submit_conversation_turn(
+        self,
+        principal: Principal,
+        goal_id: str,
+        *,
+        kind: str,
+        content: str,
+        idempotency_key: str,
+        retry_of_request_id: str | None = None,
+    ) -> dict[str, Any]:
+        assert_user_writes_allowed(principal.user_id)
+        key = idempotency_key.strip()
+        if not key:
+            raise AppError(
+                code="VALIDATION_ERROR",
+                message="Idempotency-Key must be a non-empty string",
+                status_code=400,
+            )
+        text = content.strip()
+        if not text:
+            raise AppError(
+                code="VALIDATION_ERROR", message="Message must not be blank", status_code=400
+            )
+        goal = self.get_goal(principal, goal_id)
+        if goal.lifecycle_status != "active" or goal.goal_phase != GoalPhase.pending_confirmation:
+            raise AppError(
+                code="STATE_TRANSITION_DENIED",
+                message="Goal conversation is read-only",
+                status_code=422,
+            )
+        if kind in {"outline_adjustment", "regenerate"} and goal.current_draft_version is None:
+            raise AppError(
+                code="STATE_TRANSITION_DENIED",
+                message="An outline must exist before adjustment",
+                status_code=422,
+            )
+        policy = goal.quota_policy
+        if policy is None or not isinstance(policy.get("fingerprint"), str):
+            raise AppError(
+                code="QUOTA_RECONCILIATION_REQUIRED",
+                message="Goal quota policy is incomplete",
+                status_code=409,
+            )
+        clarification_limit = policy_limit(policy, "clarification_limit")
+        adjustment_limit = policy_limit(policy, "outline_adjustment_limit")
+        warning_at = policy_limit(policy, "clarification_warning_at")
+        request_body = {"goal_id": goal_id, "kind": kind, "content": text}
+        if retry_of_request_id is not None:
+            request_body["retry_of_request_id"] = retry_of_request_id
+        request_hash = hash_request_body(request_body)
+        accepted = self._store.accept_conversation_turn(
+            goal_id,
+            principal.user_id,
+            kind,
+            text,
+            CONVERSATION_ROUTE,
+            key,
+            request_hash,
+            retry_of_request_id,
+        )
+        clarification_used = int(accepted["clarification_count"])
+        adjustment_used = int(accepted["adjustment_count"])
+        return {
+            "goal_id": goal_id,
+            "turn_id": accepted["turn_id"],
+            "run_id": accepted["run_id"],
+            "result_status": accepted["result_status"],
+            "policy_fingerprint": policy["fingerprint"],
+            "clarification": {
+                "warning_at": warning_at,
+                "limit": clarification_limit,
+                "used": clarification_used,
+                "remaining": max(0, clarification_limit - clarification_used),
+            },
+            "adjustment": {
+                "limit": adjustment_limit,
+                "used": adjustment_used,
+                "remaining": max(0, adjustment_limit - adjustment_used),
+            },
+        }
+
+    def request_syllabus_generation(
+        self,
+        principal: Principal,
+        goal_id: str,
+        *,
+        regenerate: bool,
+        idempotency_key: str,
+        retry_of_request_id: str | None = None,
+    ) -> dict[str, Any]:
+        return self.submit_conversation_turn(
+            principal,
+            goal_id,
+            kind="regenerate" if regenerate else "generate_initial",
+            content="重新生成大纲" if regenerate else "生成大纲",
+            idempotency_key=idempotency_key,
+            retry_of_request_id=retry_of_request_id,
+        )
+
+    def complete_topic(
+        self,
+        principal: Principal,
+        goal_id: str,
+        *,
+        content: str,
+        idempotency_key: str,
+    ) -> dict[str, Any]:
+        assert_user_writes_allowed(principal.user_id)
+        goal = self.get_goal(principal, goal_id)
+        key = idempotency_key.strip()
+        if not key:
+            raise AppError(
+                code="VALIDATION_ERROR",
+                message="Idempotency-Key must be a non-empty string",
+                status_code=400,
+            )
+        try:
+            text = normalize_topic_text(content)
+            candidate = extract_topic(text)
+        except AppError:
+            raise
+        except Exception as exc:
+            raise AppError(
+                code="TOPIC_EXTRACTOR_UNAVAILABLE",
+                message="Topic extraction is temporarily unavailable",
+                status_code=503,
+            ) from exc
+        if goal.lifecycle_status != "active":
+            raise AppError(
+                code="STATE_TRANSITION_DENIED",
+                message="Goal conversation is read-only",
+                status_code=422,
+            )
+        return self._store.accept_topic_completion(
+            goal_id,
+            principal.user_id,
+            text,
+            candidate,
+            TOPIC_COMPLETION_ROUTE,
+            key,
+            hash_request_body({"goal_id": goal_id, "content": text}),
+        )
+
+    def confirm_syllabus(
+        self,
+        principal: Principal,
+        goal_id: str,
+        *,
+        expected_version: int,
+        idempotency_key: str,
+    ) -> dict[str, Any]:
+        assert_user_writes_allowed(principal.user_id)
+        key = idempotency_key.strip()
+        if not key:
+            raise AppError(
+                code="VALIDATION_ERROR",
+                message="Idempotency-Key must be a non-empty string",
+                status_code=400,
+            )
+        try:
+            return self._store.confirm_syllabus(
+                goal_id,
+                principal.user_id,
+                expected_version,
+                key,
+                hash_request_body({"goal_id": goal_id, "expected_version": expected_version}),
+            )
+        except KeyError as exc:
+            raise AppError(
+                code="NOT_FOUND", message="Resource not found", status_code=404
+            ) from exc
+
     def delete_goal(
         self, principal: Principal, goal_id: str, *, idempotency_key: str
     ) -> tuple[DeletionRequest, int]:
@@ -322,54 +571,53 @@ class GoalService:
             ) from exc
         if not created:
             return request, 200 if request.status == "deleted" else 202
-        committed = False
         try:
             deleted = self._store.delete_goal(goal.id, principal.user_id)
             if not deleted:
                 raise AppError(code="NOT_FOUND", message="Resource not found", status_code=404)
-            committed = True
-            from app.core.classroom import get_thread_store
-            from app.core.evidence import get_evidence_store
-            from app.core.mastery import get_mastery_unit
-            from app.core.practice import get_practice_store
-            from app.core.project import get_project_store
-
-            for store in (get_thread_store(), get_evidence_store(), get_practice_store()):
-                delete_for_goal = getattr(store, "delete_for_goal", None)
-                if delete_for_goal is not None:
-                    delete_for_goal(goal.id)
-            get_project_store().delete_for_goal(goal.id)
-            mastery_unit = get_mastery_unit()
-            for mastery_store in (
-                getattr(mastery_unit, "evidence", None),
-                getattr(mastery_unit, "projections", None),
-                getattr(mastery_unit, "review_items", None),
-            ):
-                delete_for_goal = getattr(mastery_store, "delete_for_goal", None)
-                if delete_for_goal is not None:
-                    delete_for_goal(goal.id)
-            from app.core.goal_profiles import get_goal_profile_store
-
-            get_goal_profile_store().delete_for_goal(goal.id)
-            request = self._store.finish_deletion(request.request_id, status="deleted")
-            return request, 202
+            completed_request = self._store.get_deletion(request.request_id, principal.user_id)
+            if completed_request is None:
+                raise AppError(
+                    code="DELETE_FAILED",
+                    message="Deletion result unavailable",
+                    status_code=409,
+                )
+            return completed_request, 202
         except AppError as exc:
             self._store.finish_deletion(
                 request.request_id,
-                status="purge_pending" if committed else "delete_failed",
+                status="delete_failed",
                 error_code=exc.code,
             )
             raise
         except Exception as exc:
             self._store.finish_deletion(
                 request.request_id,
-                status="purge_pending" if committed else "delete_failed",
+                status="delete_failed",
                 error_code="DELETE_FAILED",
             )
             raise AppError(
                 code="DELETE_FAILED",
                 message="Goal deletion did not complete; check the deletion request status",
                 status_code=409,
+            ) from exc
+
+    def archive_goal(
+        self, principal: Principal, goal_id: str, *, idempotency_key: str
+    ) -> GoalEntity:
+        assert_user_writes_allowed(principal.user_id)
+        key = idempotency_key.strip()
+        if not key:
+            raise AppError(
+                code="VALIDATION_ERROR",
+                message="Idempotency-Key must be a non-empty string",
+                status_code=400,
+            )
+        try:
+            return self._store.archive_goal(goal_id, principal.user_id, key)
+        except KeyError as exc:
+            raise AppError(
+                code="NOT_FOUND", message="Resource not found", status_code=404
             ) from exc
 
     def get_deletion(self, principal: Principal, request_id: str) -> DeletionRequest:
@@ -384,6 +632,7 @@ class GoalService:
         goal_id: str,
         *,
         allow_deleting: bool = False,
+        read_deleted: bool = False,
     ) -> GoalEntity:
         goal = self._store.get(goal_id)
         if goal is None:
@@ -393,6 +642,8 @@ class GoalService:
                 status_code=404,
             )
         ensure_owner(goal.owner_user_id, principal)
+        if goal.lifecycle_status == "soft_deleted" and read_deleted:
+            return goal
         if not allow_deleting and goal.lifecycle_status != "active":
             raise AppError(
                 code="DELETION_IN_PROGRESS",
@@ -410,86 +661,8 @@ class GoalService:
         message: str | None,
         idempotency_key: str,
     ) -> tuple[ClarifyResult, int]:
-        """Submit clarification answers; ``draft ↔ clarifying`` only in T2.1."""
-        key = idempotency_key.strip()
-        if not key:
-            raise AppError(
-                code="VALIDATION_ERROR",
-                message="Idempotency-Key must be a non-empty string",
-                status_code=400,
-                details={"header": "Idempotency-Key"},
-            )
-
-        body_hash = hash_request_body(
-            {
-                "answers": answers,
-                "message": message,
-            }
-        )
-        existing = self._store.get_idempotency(principal.user_id, key, CLARIFY_ROUTE)
-        if existing is not None:
-            if existing.route != CLARIFY_ROUTE or existing.goal_id != goal_id:
-                raise AppError(
-                    code="IDEMPOTENCY_CONFLICT",
-                    message="Idempotency-Key already used for a different operation",
-                    status_code=409,
-                    details={"key": key, "route": existing.route},
-                )
-            if existing.request_hash != body_hash:
-                raise AppError(
-                    code="IDEMPOTENCY_CONFLICT",
-                    message="Idempotency-Key reused with a different request body",
-                    status_code=409,
-                    details={"key": key},
-                )
-            goal = self.get_goal(principal, existing.goal_id)
-            snap = goal.clarify_snapshot()
-            return (
-                ClarifyResult(
-                    goal=goal,
-                    ambiguities=list(snap.ambiguities),
-                    next_question=snap.next_question,
-                    next_field=snap.next_field,
-                    confirmed_fields=sorted(snap.confirmed.keys()),
-                ),
-                200,
-            )
-
-        goal = self.get_goal(principal, goal_id)
-        assert_clarify_allowed(goal.status)
-
-        target = GoalStatus.clarifying
-        assert_transition(goal.status, target)
-        if goal.status != target:
-            goal.status = target
-            goal.updated_at = utc_now()
-
-        snap = goal.clarify_snapshot()
-        apply_clarify_answers(snap, answers=answers, message=message)
-        goal.apply_clarify_snapshot(snap)
-        stored = self._store.put(goal)
-
-        self._store.put_idempotency(
-            IdempotencyRecord(
-                owner_user_id=principal.user_id,
-                key=key,
-                request_hash=body_hash,
-                route=CLARIFY_ROUTE,
-                goal_id=stored.id,
-                response_status=200,
-            )
-        )
-        out_snap = stored.clarify_snapshot()
-        return (
-            ClarifyResult(
-                goal=stored,
-                ambiguities=list(out_snap.ambiguities),
-                next_question=out_snap.next_question,
-                next_field=out_snap.next_field,
-                confirmed_fields=sorted(out_snap.confirmed.keys()),
-            ),
-            200,
-        )
+        _ = (answers, message, idempotency_key)
+        self.reject_legacy_goal_write(principal, goal_id)
 
     def get_or_start_diagnostic(
         self,
@@ -536,100 +709,22 @@ class GoalService:
         idempotency_key: str,
         locale: str = "zh",
     ) -> tuple[DiagnosticAnswerView, int]:
-        """POST diagnostic answer. Blank and model failures do not increment the count."""
-        _ = client_answer_id
-        from app.application.mvp54_goal import submit_answer
-
-        goal = self.get_goal(principal, goal_id)
-        text = str((answer or {}).get("text") or "")
-        payload, status = submit_answer(
-            self._store,
-            principal,
-            goal,
-            question_id=question_id,
-            text=text,
-            idempotency_key=idempotency_key,
-            locale=locale,
-        )
-        stored = payload["goal"]
-        from app.core.goal_profiles import get_goal_profile_store
-
-        profile_store = get_goal_profile_store()
-        try:
-            profile_store.update_from_material(
-                user_id=principal.user_id,
-                goal_id=stored.id,
-                material_cursor=f"diagnostic:{stored.id}:{stored.updated_at.isoformat()}",
-                material={
-                    "type": "diagnostic_answer",
-                    "question_id": question_id,
-                    "answer_hash": hash_request_body(answer),
-                },
-            )
-        except KeyError:
-            profile_store.initialize(
-                user_id=principal.user_id,
-                goal_id=stored.id,
-                profile_version=0,
-                payload={},
-            )
-            profile_store.update_from_material(
-                user_id=principal.user_id,
-                goal_id=stored.id,
-                material_cursor=f"diagnostic:{stored.id}:{stored.updated_at.isoformat()}",
-                material={
-                    "type": "diagnostic_answer",
-                    "question_id": question_id,
-                    "answer_hash": hash_request_body(answer),
-                },
-            )
-        session_status = str(payload["session_status"])
-        snapshot = DiagnosticSnapshot(
-            bank_ref="",
-            bank_version="mvp54",
-            session_status=session_status,  # type: ignore[arg-type]
-            answers=[],
-        )
-        return (
-            DiagnosticAnswerView(
-                goal=stored,
-                snapshot=snapshot,
-                question_id=question_id,
-                result={
-                    "verdict": "partial",
-                    "score": 0.0,
-                    "misconception_ids": [],
-                    "feedback_short": "",
-                },
-                next_item=payload["current_item"],
-                misconceptions_incremental=[],
-            ),
-            status,
-        )
+        _ = (question_id, answer, client_answer_id, idempotency_key, locale)
+        self.reject_legacy_goal_write(principal, goal_id)
 
     def get_or_preview_plan(
         self,
         principal: Principal,
         goal_id: str,
     ) -> PlanPreviewView:
-        """GET plan phase. Never falls back to course_catalog_v0_mock."""
-        from app.application.mvp54_goal import plan_payload
-        from app.core.goals import get_goal_store
-
-        goal = self.get_goal(principal, goal_id)
-        # Persist a lost-job recovery if plan_payload flipped status in memory.
-        payload = plan_payload(goal)
-        if goal.status.value != self.get_goal(principal, goal_id).status.value:
-            get_goal_store().put(goal)
-            goal = self.get_goal(principal, goal_id)
-            payload = plan_payload(goal)
+        goal = self.get_goal(principal, goal_id, read_deleted=True)
+        draft = (goal.plan_json or {}).get("draft")
         return PlanPreviewView(
             goal=goal,
-            plan=payload["plan"],
-            can_confirm=bool(payload["can_confirm"]),
-            phase=payload["phase"],
-            confirmable=bool(payload["confirmable"]),
-            error_code=payload["error_code"],
+            plan=dict(draft) if isinstance(draft, dict) else None,
+            can_confirm=False,
+            phase=goal.status.value,
+            confirmable=False,
         )
 
     def confirm_plan(
@@ -642,35 +737,23 @@ class GoalService:
         idempotency_key: str,
         plan_version: int | None = None,
     ) -> tuple[PlanConfirmView, int]:
-        """Lock the personal draft. Does not call get_published_course."""
-        from app.application.mvp54_goal import confirm_plan_mvp54
-
-        goal = self.get_goal(principal, goal_id)
-        _ = course_version_id
-        stored, draft, status = confirm_plan_mvp54(
-            self._store,
-            principal,
-            goal,
-            plan_version=plan_version,
-            idempotency_key=idempotency_key,
-            client_confirm_id=client_confirm_id,
+        _ = (course_version_id, client_confirm_id, idempotency_key, plan_version)
+        self.get_goal(principal, goal_id)
+        raise AppError(
+            code="STATE_TRANSITION_DENIED",
+            message="Legacy plan confirmation is unavailable; confirm the current syllabus version",
+            status_code=422,
         )
-        from app.core.goal_profiles import get_goal_profile_store
 
-        profile_store = get_goal_profile_store()
-        profile = profile_store.get(principal.user_id, stored.id)
-        if profile is not None:
-            snapshot = dict(profile.payload.get("skill_prior_snapshot") or {})
-            snapshot["match_stage"] = "precise"
-            snapshot["course_version_id"] = stored.course_version_id
-            snapshot["plan_version"] = draft.get("plan_version")
-            profile_store.update_from_material(
-                user_id=principal.user_id,
-                goal_id=stored.id,
-                material_cursor=f"plan:{stored.id}:{draft.get('plan_version', 0)}",
-                material={"type": "plan_skill_match", "snapshot": snapshot},
-            )
-        return PlanConfirmView(goal=stored, plan=draft, classroom_thread_id=None), status
+    def reject_legacy_goal_write(
+        self, principal: Principal, goal_id: str
+    ) -> NoReturn:
+        self.get_goal(principal, goal_id)
+        raise AppError(
+            code="STATE_TRANSITION_DENIED",
+            message="Legacy Goal write is unavailable; use goal conversation",
+            status_code=422,
+        )
 
     def revise_plan(
         self,
@@ -680,30 +763,20 @@ class GoalService:
         reason: str | None,
         idempotency_key: str,
     ) -> tuple[PlanReviseView, int]:
-        """Disabled. Abandon is the regeneration path; revise must not hit the catalog."""
-        _ = (principal, goal_id, reason, idempotency_key)
-        raise AppError(
-            code="STATE_TRANSITION_DENIED",
-            message="plan/revise is disabled; use plan/abandon",
-            status_code=422,
-            details={"route": "plan/revise"},
-        )
+        _ = (reason, idempotency_key)
+        self.reject_legacy_goal_write(principal, goal_id)
 
     def retry_plan(
         self, principal: Principal, goal_id: str, *, idempotency_key: str
     ) -> tuple[GoalEntity, int]:
-        from app.application.mvp54_goal import retry_plan
-
-        goal = self.get_goal(principal, goal_id)
-        return retry_plan(self._store, principal, goal, idempotency_key=idempotency_key)
+        _ = idempotency_key
+        self.reject_legacy_goal_write(principal, goal_id)
 
     def abandon_plan(
         self, principal: Principal, goal_id: str, *, idempotency_key: str
     ) -> tuple[GoalEntity, int]:
-        from app.application.mvp54_goal import abandon_plan
-
-        goal = self.get_goal(principal, goal_id)
-        return abandon_plan(self._store, principal, goal, idempotency_key=idempotency_key)
+        _ = idempotency_key
+        self.reject_legacy_goal_write(principal, goal_id)
 
     def put_plan_draft(
         self,
@@ -713,23 +786,12 @@ class GoalService:
         draft: dict[str, Any],
         idempotency_key: str,
     ) -> tuple[PlanPreviewView, int]:
-        from app.application.mvp54_goal import put_plan
-
-        goal = self.get_goal(principal, goal_id)
-        payload, status = put_plan(
-            self._store, principal, goal, draft=draft, idempotency_key=idempotency_key
-        )
-        stored = self.get_goal(principal, goal_id)
-        return (
-            PlanPreviewView(
-                goal=stored,
-                plan=payload["plan"],
-                can_confirm=bool(payload["can_confirm"]),
-                phase=payload.get("phase"),
-                confirmable=bool(payload["confirmable"]),
-                error_code=payload.get("error_code"),
-            ),
-            status,
+        _ = (draft, idempotency_key)
+        self.get_goal(principal, goal_id)
+        raise AppError(
+            code="STATE_TRANSITION_DENIED",
+            message="Manual syllabus editing is unavailable; use goal conversation",
+            status_code=422,
         )
 
     def refine_plan(
@@ -741,27 +803,8 @@ class GoalService:
         locale: str,
         idempotency_key: str,
     ) -> tuple[PlanPreviewView, int]:
-        from app.application.mvp54_goal import refine_plan
-
-        goal = self.get_goal(principal, goal_id)
-        payload, status = refine_plan(
-            self._store,
-            principal,
-            goal,
-            message=message,
-            locale=locale,
-            idempotency_key=idempotency_key,
-        )
-        stored = self.get_goal(principal, goal_id)
-        view = PlanPreviewView(
-            goal=stored,
-            plan=payload["plan"],
-            can_confirm=bool(payload["can_confirm"]),
-            phase=payload.get("phase"),
-            confirmable=bool(payload["confirmable"]),
-            error_code=payload.get("error_code"),
-        )
-        return _with_message(view, payload.get("assistant_message")), status
+        _ = (message, locale, idempotency_key)
+        self.reject_legacy_goal_write(principal, goal_id)
 
     def finish_diagnostic(
         self,
@@ -770,10 +813,93 @@ class GoalService:
         *,
         idempotency_key: str,
     ) -> tuple[GoalEntity, int]:
-        from app.application.mvp54_goal import finish_diagnostic
+        _ = idempotency_key
+        self.reject_legacy_goal_write(principal, goal_id)
 
-        goal = self.get_goal(principal, goal_id)
-        return finish_diagnostic(self._store, principal, goal, idempotency_key=idempotency_key)
+
+def _creation_session_response(
+    goal: GoalEntity, state: dict[str, Any] | None, store: GoalStore
+) -> dict[str, Any]:
+    policy = goal.quota_policy
+    if state is None or policy is None:
+        raise AppError(
+            code="QUOTA_RECONCILIATION_REQUIRED",
+            message="Historical goal conversation requires reconciliation",
+            status_code=409,
+        )
+    try:
+        warning_at = int(policy["clarification_warning_at"])
+        clarification_limit = int(policy["clarification_limit"])
+        adjustment_limit = int(policy["outline_adjustment_limit"])
+        topic_limit = int(policy["topic_completion_limit"])
+        fingerprint = str(policy["fingerprint"])
+    except (KeyError, TypeError, ValueError) as exc:
+        raise AppError(
+            code="QUOTA_RECONCILIATION_REQUIRED",
+            message="Goal quota policy is incomplete",
+            status_code=409,
+        ) from exc
+    current_version = goal.current_draft_version
+    draft = (
+        store.get_syllabus_version(goal.id, goal.owner_user_id, current_version)
+        if current_version is not None
+        else None
+    )
+    plan_doc = goal.plan_json or {}
+    clarification_used = int(state["clarification_count"])
+    adjustment_used = int(state["adjustment_count"])
+    topic_used = int(state["topic_completion_count"])
+    failed_generation_request_id = state.get("last_failed_generation_request_id")
+    retryable_generation_request_id = (
+        failed_generation_request_id
+        if state.get("last_error_code") in RETRYABLE_GENERATION_ERRORS
+        and current_version is None
+        else None
+    )
+    topic_completion_available = (
+        goal.lifecycle_status == "active"
+        and goal.goal_phase == GoalPhase.pending_confirmation
+        and state["in_flight_run_id"] is None
+        and current_version is None
+        and state.get("topic_assessment") == "absent"
+        and clarification_used >= clarification_limit
+        and topic_used < topic_limit
+    )
+    return {
+        "goal_id": goal.id,
+        "goal_phase": goal.goal_phase.value,
+        "turns": state["turns"],
+        "next_before_seq": state.get("next_before_seq"),
+        "composer": state["composer"],
+        "composer_revision": state["composer_revision"],
+        "current_question": state["current_question"],
+        "agent_phase": state["agent_phase"],
+        "in_flight_run_id": state["in_flight_run_id"],
+        "error_code": state["last_error_code"],
+        "policy_fingerprint": fingerprint,
+        "clarification": {
+            "warning_at": warning_at,
+            "limit": clarification_limit,
+            "used": clarification_used,
+            "remaining": max(0, clarification_limit - clarification_used),
+        },
+        "adjustment": {
+            "limit": adjustment_limit,
+            "used": adjustment_used,
+            "remaining": max(0, adjustment_limit - adjustment_used),
+        },
+        "topic_completion": {
+            "limit": topic_limit,
+            "used": topic_used,
+            "remaining": max(0, topic_limit - topic_used),
+        },
+        "topic_completion_available": topic_completion_available,
+        "topic_name": state.get("topic_name"),
+        "retryable_generation_request_id": retryable_generation_request_id,
+        "current_draft_version": current_version,
+        "draft": draft,
+        "generation_status": plan_doc.get("phase"),
+    }
 
 
 def _with_message(view: PlanPreviewView, message: str | None) -> PlanPreviewView:

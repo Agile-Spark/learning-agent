@@ -8,6 +8,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.core.errors import AppError
+from app.core.goals import get_goal_store
 from app.main import app
 from app.modules.classroom.contracts import AcceptRunCommand, ContextRef, CreateThreadCommand
 from app.modules.classroom.domain.task_semantics import resolve_task_semantics
@@ -161,7 +162,7 @@ def test_api_v2_accept_run() -> None:
     )
     create = client.post(
         "/api/v2/classroom/threads",
-        headers={"X-CSRF-Token": csrf},
+        headers={"X-CSRF-Token": csrf, "Idempotency-Key": str(uuid.uuid4())},
         json={
             "goal_id": "goal_v2",
             "curriculum_version": "personal:goal_v2:1",
@@ -170,6 +171,7 @@ def test_api_v2_accept_run() -> None:
     )
     assert create.status_code == 201, create.text
     thread_id = create.json()["thread_id"]
+
 
     key = str(uuid.uuid4())
     run = client.post(
@@ -199,3 +201,36 @@ def test_api_v2_accept_run() -> None:
     assert replay.status_code == 202
     assert replay.json()["run_id"] == body["run_id"]
     assert replay.json()["replayed"] is True
+
+
+def test_goal_classroom_entry_and_direct_thread_route_share_binding() -> None:
+    client = TestClient(app)
+    csrf = login_as(client, user_id="usr_goal_entry")
+    seed_confirmed_goal(
+        goal_id="goal_entry", owner_user_id="usr_goal_entry", version="personal:goal_entry:1"
+    )
+    stale_goal = get_goal_store().get("goal_entry")
+    assert stale_goal is not None
+    entry = client.post(
+        "/api/v2/goals/goal_entry/classroom/enter",
+        headers={"X-CSRF-Token": csrf, "Idempotency-Key": "entry-key"},
+    )
+    assert entry.status_code == 200, entry.text
+    assert entry.json()["goal_phase"] == "studying"
+    replay = client.post(
+        "/api/v2/goals/goal_entry/classroom/enter",
+        headers={"X-CSRF-Token": csrf, "Idempotency-Key": "entry-key"},
+    )
+    assert replay.json() == entry.json()
+    direct = client.post(
+        "/api/v2/classroom/threads",
+        headers={"X-CSRF-Token": csrf, "Idempotency-Key": "direct-key"},
+        json={
+            "goal_id": "goal_entry",
+            "curriculum_version": "personal:goal_entry:1",
+        },
+    )
+    assert direct.status_code == 201, direct.text
+    assert direct.json()["thread_id"] == entry.json()["thread_id"]
+    get_goal_store().put(stale_goal)
+    assert client.get("/api/v2/goals/goal_entry").json()["goal_phase"] == "studying"

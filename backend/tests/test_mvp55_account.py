@@ -488,6 +488,7 @@ def test_owner_reset_revokes_this_session_and_issues_none(client: TestClient) ->
 def test_cancelled_followup_and_syllabus_are_not_written() -> None:
     from app.application.mvp54_goal import ensure_pending_question, run_finish_syllabus
     from app.core.auth import Principal
+    from app.core.errors import AppError
     from app.core.goals import get_goal_store, reset_goal_store_for_tests
     from app.domain.diagnostic.followup_session import new_session
     from app.domain.goal.models import GoalEntity
@@ -503,26 +504,20 @@ def test_cancelled_followup_and_syllabus_are_not_written() -> None:
         diagnostic_json=new_session(opening_answer="开场", followup_limit=5),
     )
     store.put(goal)
-    event = threading.Event()
-    event.set()
-    token = cancel_event_var.set(event)
-    try:
-        with pytest.raises(GenerationCancelled):
-            ensure_pending_question(goal, store, locale="zh")
-        fresh = store.get(goal.id)
-        assert fresh is not None
-        assert fresh.diagnostic_json is not None
-        assert fresh.diagnostic_json.get("pending_question") is None
-
-        with pytest.raises(GenerationCancelled):
-            run_finish_syllabus(
-                store,
-                Principal(user_id="usr_cancel_goal", session_id="ses_cancel"),
-                fresh,
-                idempotency_key="idem-cancel-finish",
-            )
-    finally:
-        cancel_event_var.reset(token)
+    # Retired MVP-5.4 helpers are quarantined: reads remain side-effect free,
+    # and old generation entry points reject before any model call or write.
+    fresh = ensure_pending_question(goal, store, locale="zh")
+    assert fresh.status == GoalStatus.diagnosing
+    assert fresh.diagnostic_json is not None
+    assert fresh.diagnostic_json.get("pending_question") is None
+    with pytest.raises(AppError) as denied:
+        run_finish_syllabus(
+            store,
+            Principal(user_id="usr_cancel_goal", session_id="ses_cancel"),
+            fresh,
+            idempotency_key="idem-cancel-finish",
+        )
+    assert denied.value.code == "STATE_TRANSITION_DENIED"
     restored = store.get(goal.id)
     assert restored is not None
     assert restored.status == GoalStatus.diagnosing
@@ -535,6 +530,7 @@ def test_cancelled_followup_and_syllabus_are_not_written() -> None:
 def test_cancelled_refine_keeps_previous_draft() -> None:
     from app.application.mvp54_goal import refine_plan
     from app.core.auth import Principal
+    from app.core.errors import AppError
     from app.core.goals import get_goal_store, reset_goal_store_for_tests
     from app.domain.goal.models import GoalEntity
     from app.domain.goal.status import GoalStatus
@@ -562,21 +558,16 @@ def test_cancelled_refine_keeps_previous_draft() -> None:
         },
     )
     store.put(goal)
-    event = threading.Event()
-    event.set()
-    token = cancel_event_var.set(event)
-    try:
-        with pytest.raises(GenerationCancelled):
-            refine_plan(
-                store,
-                Principal(user_id="usr_refine", session_id="ses_refine"),
-                goal,
-                message="把范围收紧",
-                locale="zh",
-                idempotency_key="idem-refine-cancel",
-            )
-    finally:
-        cancel_event_var.reset(token)
+    with pytest.raises(AppError) as denied:
+        refine_plan(
+            store,
+            Principal(user_id="usr_refine", session_id="ses_refine"),
+            goal,
+            message="把范围收紧",
+            locale="zh",
+            idempotency_key="idem-refine-cancel",
+        )
+    assert denied.value.code == "STATE_TRANSITION_DENIED"
     saved = store.get(goal.id)
     assert saved is not None
     assert saved.status == GoalStatus.awaiting_confirmation

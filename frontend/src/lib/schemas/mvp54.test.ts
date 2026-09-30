@@ -47,9 +47,9 @@ describe('课纲确认相位', () => {
     expect(syllabusIsComplete({ ...draft, completion_project: '' })).toBe(
       false
     );
-    expect(
-      syllabusIsComplete({ ...draft, completion_project: '太短' })
-    ).toBe(false);
+    expect(syllabusIsComplete({ ...draft, completion_project: '太短' })).toBe(
+      false
+    );
     expect(syllabusIsComplete({ ...draft, nodes: [] })).toBe(false);
   });
 

@@ -14,6 +14,11 @@ os.environ["MODEL_GATEWAY_MODE"] = "fake"
 # from a developer's shell APP_ENV / Compose secrets.
 os.environ["APP_ENV"] = "test"
 os.environ["PERSISTENCE_STRICT"] = "false"
+os.environ["GOAL_CLARIFICATION_WARNING_AT"] = "10"
+os.environ["GOAL_CLARIFICATION_LIMIT"] = "13"
+os.environ["GOAL_OUTLINE_ADJUSTMENT_LIMIT"] = "5"
+os.environ["GOAL_TOPIC_COMPLETION_LIMIT"] = "1"
+os.environ["GOAL_SYLLABUS_JSON_REPAIR_RETRIES"] = "1"
 # Product default is e2b and fail-closed. These tests assert rule outcomes,
 # not isolated execution. Mock here is a fixture only, not the dogfood default.
 os.environ["SANDBOX_BACKEND"] = "mock"

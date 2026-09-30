@@ -1,0 +1,26 @@
+{
+  "stage": "技术设计",
+  "task": "MVP-5.9 Goal 页面与交互状态专项设计",
+  "revision": "review-3@3bc9197110e6cc6898d1c06d48cc4ced70a3b65f59fd1f761c471d600e863dc2",
+  "instructions": "流光唯一负责 design/goal交互技术规格.md。先核对 STATUS/IMPACT/HANDOFF，再加载本包。按需求设计首次进入创建页、suggestion、服务端会话恢复、13/5 双额度、生成/确认、列表筛选排序分页与按钮矩阵、详情布局/只读、TimeLine 消息插件、删除归档确认、错误/空/加载状态、键盘读屏和移动端验收。只做交互规格，不修改代码或共享账本；不得改变 review-3 获批行为。你不是独占工作区，不覆盖他人变更。",
+  "files": [
+    {
+      "path": "docs/initiatives/MVP-5.9/product/goal交互优化需求草案.md",
+      "start": 1,
+      "end": 72,
+      "sha256": "3bc9197110e6cc6898d1c06d48cc4ced70a3b65f59fd1f761c471d600e863dc2"
+    },
+    {
+      "path": "docs/baseline/interaction/AI Learning Agent 最终交互架构 5.0.md",
+      "start": 1,
+      "end": 25,
+      "sha256": "5c2a38811e90d0e8cf03ef2fd210b5b6658747e7ee61bb426eff3a4b90441367"
+    },
+    {
+      "path": "docs/baseline/architecture/06-前端架构.md",
+      "start": 43,
+      "end": 54,
+      "sha256": "abdf79da9dbc6bbda4af62dba3d01ff3bc79f90e7ec962ea509cb1c2025dd279"
+    }
+  ]
+}

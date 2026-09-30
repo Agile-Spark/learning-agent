@@ -101,13 +101,21 @@ def run(poll_interval_seconds: float | None = None) -> None:
     try:
         while not _shutdown:
             try:
-                from app.workers.handlers.plan_generate import drain_plan_jobs
                 from app.workers.handlers.profile_model import drain_profile_model_jobs
 
-                n = drain_plan_jobs(worker_id=worker_id)
-                n += drain_profile_model_jobs(worker_id=worker_id)
-                n += drain_classroom_v2_runs(worker_id=worker_id, teach_graph=teach_graph)
-                n += drain_dependency_jobs(worker_id=worker_id)
+                n = drain_profile_model_jobs(worker_id=worker_id)
+                if not settings.goal_read_only:
+                    # Goal creation conversations are model-bearing jobs too.
+                    # They must run in this worker process so live mode is
+                    # allowed by the model gray gate (the API process must
+                    # never call the provider directly).
+                    from app.workers.handlers.goal_conversation import (
+                        drain_goal_conversation_runs,
+                    )
+
+                    n += drain_goal_conversation_runs(worker_id=worker_id)
+                    n += drain_classroom_v2_runs(worker_id=worker_id, teach_graph=teach_graph)
+                    n += drain_dependency_jobs(worker_id=worker_id)
                 if n == 0:
                     time.sleep(interval)
             except Exception:  # noqa: BLE001

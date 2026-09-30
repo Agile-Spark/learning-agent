@@ -12,6 +12,8 @@ from .errors import (
     ModelStructuredOutputUnsupported,
     UnknownModelContract,
 )
+from .goal_clarify import GoalClarifyReplyV1
+from .learning import LearningFeedbackV1, SelfCheckGenerateV1
 from .profile import ProfileChatReplyV1, ProfileSummaryV1, SuggestedProfileUpdatesV1
 from .refs import ContractRef, Enforcement, FormatKind, ProviderCapabilities
 from .registry import ContractRegistry
@@ -40,6 +42,9 @@ __all__ = [
     "DiagnosticFollowupV1",
     "Enforcement",
     "FormatKind",
+    "GoalClarifyReplyV1",
+    "LearningFeedbackV1",
+    "SelfCheckGenerateV1",
     "ModelContractMismatch",
     "ModelOutputError",
     "ModelOutputInvalid",

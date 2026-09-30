@@ -20,7 +20,7 @@ MAP-06：``tool_unknown``（F1-b）／``late_tool_result``（SEC-3）；禁与
 from __future__ import annotations
 
 from collections.abc import Callable
-from typing import Literal, TypeVar
+from typing import Literal
 
 from app.core.config import LOCAL_LIKE_ENVS, PRODUCTION_ENVS, Settings, get_settings
 from app.core.errors import AppError
@@ -28,8 +28,6 @@ from app.core.logging import get_logger
 from app.core.metrics import observe_drill_fault
 
 logger = get_logger("learningagent.drill_fault")
-
-_TRun = TypeVar("_TRun")
 
 DrillFaultMode = Literal[
     "off",
@@ -571,12 +569,12 @@ def mark_late_tool_result_archive_if_active(
     return True
 
 
-def refresh_run_after_stop_race_window(
-    get_run: Callable[[str], _TRun | None],
+def refresh_run_after_stop_race_window[TRun](
+    get_run: Callable[[str], TRun | None],
     *,
     run_id: str,
     settings: Settings | None = None,
-) -> _TRun | None:
+) -> TRun | None:
     """DRILL-F12：finalize 首读 status 后插入竞态窗，再读一次做 CAS。
 
     测侧经 ``set_stop_race_mid_hook_for_tests`` 在窗内登记 cancel；

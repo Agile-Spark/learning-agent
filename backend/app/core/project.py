@@ -11,15 +11,13 @@ import threading
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
-from typing import Any, TypeVar
+from typing import Any, cast
 
 from app.domain.project.models import (
     GoalProjectRecord,
     ProjectOutboxEvent,
     ProjectStageRecord,
 )
-
-T = TypeVar("T")
 
 IDEMPOTENCY_TTL_SECONDS = 24 * 60 * 60
 
@@ -99,9 +97,7 @@ class ProjectStore:
     def delete_for_user(self, owner_user_id: str) -> int:
         with self._lock:
             goal_ids = [
-                gid
-                for gid, p in self._projects.items()
-                if p.owner_user_id == owner_user_id
+                gid for gid, p in self._projects.items() if p.owner_user_id == owner_user_id
             ]
             for gid in goal_ids:
                 self._projects.pop(gid, None)
@@ -110,9 +106,7 @@ class ProjectStore:
                     self._stages.pop(sid, None)
             # Stages that might reference owner without project row
             orphan_stages = [
-                sid
-                for sid, s in self._stages.items()
-                if s.owner_user_id == owner_user_id
+                sid for sid, s in self._stages.items() if s.owner_user_id == owner_user_id
             ]
             for sid in orphan_stages:
                 stage = self._stages.pop(sid)
@@ -132,9 +126,7 @@ class ProjectStore:
                 self._stages.pop(stage_id, None)
             return bool(stage_ids)
 
-    def get_idempotency(
-        self, owner_user_id: str, key: str
-    ) -> ProjectIdempotencyRecord | None:
+    def get_idempotency(self, owner_user_id: str, key: str) -> ProjectIdempotencyRecord | None:
         with self._lock:
             self._purge_expired_locked()
             record = self._idempotency.get((owner_user_id, key))
@@ -152,9 +144,7 @@ class ProjectStore:
                 created_at=record.created_at,
             )
 
-    def put_idempotency(
-        self, record: ProjectIdempotencyRecord
-    ) -> ProjectIdempotencyRecord:
+    def put_idempotency(self, record: ProjectIdempotencyRecord) -> ProjectIdempotencyRecord:
         with self._lock:
             self._purge_expired_locked()
             stored = ProjectIdempotencyRecord(
@@ -244,6 +234,16 @@ _project_store = ProjectStore()
 
 
 def get_project_store() -> ProjectStore:
+    # Select the durable adapter after the DB engine has been initialized.  The
+    # import remains lazy so memory-only tests keep the lightweight store.
+    global _project_store
+    from app.adapters.db.engine import get_session_factory
+    from app.adapters.db.pg_project import SqlAlchemyProjectStore
+
+    if get_session_factory() is not None and not isinstance(_project_store, SqlAlchemyProjectStore):
+        _project_store = SqlAlchemyProjectStore()
+    elif get_session_factory() is None and isinstance(_project_store, SqlAlchemyProjectStore):
+        _project_store = ProjectStore()
     return _project_store
 
 
@@ -251,11 +251,18 @@ def reset_project_store_for_tests(store: ProjectStore | None = None) -> ProjectS
     global _project_store
     if store is not None:
         _project_store = store
+    elif getattr(_project_store, "durable_transactions", False):
+        _project_store = ProjectStore()
     else:
         _project_store.clear()
     return _project_store
 
 
-def run_in_project_transaction(store: ProjectStore, fn: Callable[[], T]) -> T:
+def run_in_project_transaction[T](
+    store: ProjectStore, fn: Callable[[], T], *, goal: Any | None = None
+) -> T:
+    durable = getattr(store, "run_transaction", None)
+    if durable is not None and goal is not None:
+        return cast(T, durable(goal, fn))
     with store._tx_lock:
         return fn()

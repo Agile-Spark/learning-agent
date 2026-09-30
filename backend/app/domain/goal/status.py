@@ -23,6 +23,29 @@ class GoalStatus(StrEnum):
     archived = "archived"
 
 
+class GoalPhase(StrEnum):
+    pending_confirmation = "pending_confirmation"
+    confirmed = "confirmed"
+    studying = "studying"
+    completed = "completed"
+    archived = "archived"
+    deleted = "deleted"
+
+
+def phase_from_legacy_status(status: GoalStatus, current: GoalPhase) -> GoalPhase:
+    if current == GoalPhase.deleted:
+        return current
+    if status == GoalStatus.archived:
+        return GoalPhase.archived
+    if status == GoalStatus.completed:
+        return GoalPhase.completed
+    if status == GoalStatus.paused:
+        return GoalPhase.studying
+    if status == GoalStatus.active:
+        return GoalPhase.studying if current == GoalPhase.studying else GoalPhase.confirmed
+    return GoalPhase.pending_confirmation
+
+
 # Directed edges from 02 §5.3 (no self-loops; callers may no-op same status).
 ALLOWED_TRANSITIONS: frozenset[tuple[GoalStatus, GoalStatus]] = frozenset(
     {

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import secrets
 import time
+from collections.abc import AsyncIterator
 from dataclasses import dataclass
 from typing import Literal
 
@@ -170,7 +171,7 @@ async def get_current_principal(
 
 async def require_user(
     principal: Principal | None = Depends(get_current_principal),
-) -> Principal:
+) -> AsyncIterator[Principal]:
     """Require an authenticated session or raise 401 UNAUTHENTICATED."""
     if principal is None:
         raise AppError(
@@ -178,7 +179,12 @@ async def require_user(
             message="Authentication required",
             status_code=401,
         )
-    return principal
+    from app.adapters.db.durable import hydrate_owner_records
+    from app.adapters.db.owner_scope import owner_scope
+
+    with owner_scope(principal.user_id):
+        hydrate_owner_records(principal.user_id)
+        yield principal
 
 
 def ensure_owner(resource_owner_id: str, principal: Principal) -> None:

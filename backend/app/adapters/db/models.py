@@ -9,6 +9,8 @@ from sqlalchemy import (
     Boolean,
     DateTime,
     Float,
+    ForeignKeyConstraint,
+    Index,
     Integer,
     LargeBinary,
     Text,
@@ -67,13 +69,161 @@ class LearningGoal(Base, TimestampMixin):
     owner_user_id: Mapped[str] = mapped_column(Text, nullable=False, index=True)
     raw_text: Mapped[str] = mapped_column(Text, nullable=False)
     status: Mapped[str] = mapped_column(Text, nullable=False)
+    goal_phase: Mapped[str] = mapped_column(Text, nullable=False, default="pending_confirmation")
     course_version_id: Mapped[str | None] = mapped_column(Text, nullable=True)
     parsed_fields: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
     plan_json: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
     diagnostic_json: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
+    quota_policy: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
+    migration_status: Mapped[str] = mapped_column(Text, nullable=False, default="ready")
+    current_draft_version: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    confirmed_version: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    classroom_started_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    classroom_thread_id: Mapped[str | None] = mapped_column(Text, nullable=True)
     lifecycle_status: Mapped[str] = mapped_column(Text, nullable=False, default="active")
     fencing_version: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     deletion_request_id: Mapped[str | None] = mapped_column(Text, nullable=True, index=True)
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class GoalMigrationIssueRow(Base):
+    __tablename__ = "goal_migration_issue"
+    __table_args__ = (Index("ix_goal_migration_issue_owner", "owner_user_id"),)
+
+    goal_id: Mapped[str] = mapped_column(Text, primary_key=True)
+    code: Mapped[str] = mapped_column(Text, primary_key=True)
+    owner_user_id: Mapped[str] = mapped_column(Text, nullable=False)
+    disposition: Mapped[str] = mapped_column(Text, nullable=False, default="open")
+    details: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+
+class GoalMigrationCheckpointRow(Base):
+    __tablename__ = "goal_migration_checkpoint"
+    __table_args__ = (Index("ix_goal_migration_checkpoint_owner", "owner_user_id"),)
+
+    goal_id: Mapped[str] = mapped_column(Text, primary_key=True)
+    owner_user_id: Mapped[str] = mapped_column(Text, nullable=False)
+    source_hash: Mapped[str] = mapped_column(Text, nullable=False)
+    calculation_version: Mapped[str] = mapped_column(Text, nullable=False)
+    checked_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+
+class GoalSyllabusVersionRow(Base):
+    __tablename__ = "goal_syllabus_version"
+
+    goal_id: Mapped[str] = mapped_column(Text, primary_key=True)
+    version: Mapped[int] = mapped_column(Integer, primary_key=True)
+    owner_user_id: Mapped[str] = mapped_column(Text, nullable=False, index=True)
+    payload: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    source_run_id: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+
+class GoalSyllabusNodeRow(Base):
+    __tablename__ = "goal_syllabus_node"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["goal_id", "version"],
+            ["goal_syllabus_version.goal_id", "goal_syllabus_version.version"],
+        ),
+        UniqueConstraint("goal_id", "version", "node_order", name="uq_goal_syllabus_node_order"),
+    )
+
+    goal_id: Mapped[str] = mapped_column(Text, primary_key=True)
+    version: Mapped[int] = mapped_column(Integer, primary_key=True)
+    node_id: Mapped[str] = mapped_column(Text, primary_key=True)
+    owner_user_id: Mapped[str] = mapped_column(Text, nullable=False, index=True)
+    node_order: Mapped[int] = mapped_column(Integer, nullable=False)
+
+
+class GoalConversationStateRow(Base):
+    __tablename__ = "goal_conversation_state"
+
+    goal_id: Mapped[str] = mapped_column(Text, primary_key=True)
+    owner_user_id: Mapped[str] = mapped_column(Text, nullable=False, index=True)
+    composer: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    composer_revision: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    clarification_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    adjustment_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    topic_completion_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    topic_assessment: Mapped[str] = mapped_column(Text, nullable=False, default="unknown")
+    topic_name: Mapped[str | None] = mapped_column(Text, nullable=True)
+    topic_source_snippet: Mapped[str | None] = mapped_column(Text, nullable=True)
+    topic_source_turn_id: Mapped[str | None] = mapped_column(Text, nullable=True)
+    topic_extractor_version: Mapped[str | None] = mapped_column(Text, nullable=True)
+    current_question: Mapped[str | None] = mapped_column(Text, nullable=True)
+    agent_phase: Mapped[str] = mapped_column(Text, nullable=False, default="opening")
+    in_flight_run_id: Mapped[str | None] = mapped_column(Text, nullable=True)
+    last_error_code: Mapped[str | None] = mapped_column(Text, nullable=True)
+    last_failed_generation_request_id: Mapped[str | None] = mapped_column(
+        Text, nullable=True
+    )
+
+
+class GoalConversationTurnRow(Base):
+    __tablename__ = "goal_conversation_turn"
+    __table_args__ = (
+        UniqueConstraint("goal_id", "seq", name="uq_goal_conversation_turn_seq"),
+        UniqueConstraint(
+            "owner_user_id", "route", "idempotency_key", name="uq_goal_conversation_request"
+        ),
+    )
+
+    turn_id: Mapped[str] = mapped_column(Text, primary_key=True)
+    owner_user_id: Mapped[str] = mapped_column(Text, nullable=False, index=True)
+    goal_id: Mapped[str] = mapped_column(Text, nullable=False, index=True)
+    seq: Mapped[int] = mapped_column(Integer, nullable=False)
+    request_id: Mapped[str] = mapped_column(Text, nullable=False)
+    route: Mapped[str | None] = mapped_column(Text, nullable=True)
+    idempotency_key: Mapped[str | None] = mapped_column(Text, nullable=True)
+    request_hash: Mapped[str | None] = mapped_column(Text, nullable=True)
+    retry_of_request_id: Mapped[str | None] = mapped_column(Text, nullable=True)
+    run_id: Mapped[str | None] = mapped_column(Text, nullable=True)
+    role: Mapped[str] = mapped_column(Text, nullable=False)
+    kind: Mapped[str] = mapped_column(Text, nullable=False)
+    content: Mapped[str] = mapped_column(Text, nullable=False)
+    quota_kind: Mapped[str | None] = mapped_column(Text, nullable=True)
+    accepted_clarification_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    accepted_adjustment_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    accepted_topic_completion_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    topic_name: Mapped[str | None] = mapped_column(Text, nullable=True)
+    topic_source_snippet: Mapped[str | None] = mapped_column(Text, nullable=True)
+    topic_extractor_version: Mapped[str | None] = mapped_column(Text, nullable=True)
+    accepted_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    result_status: Mapped[str] = mapped_column(Text, nullable=False)
+
+
+class GoalConversationRunRow(Base):
+    __tablename__ = "goal_conversation_run"
+
+    run_id: Mapped[str] = mapped_column(Text, primary_key=True)
+    goal_id: Mapped[str] = mapped_column(Text, nullable=False, index=True)
+    owner_user_id: Mapped[str] = mapped_column(Text, nullable=False, index=True)
+    turn_id: Mapped[str] = mapped_column(Text, nullable=False, unique=True)
+    kind: Mapped[str] = mapped_column(Text, nullable=False)
+    status: Mapped[str] = mapped_column(Text, nullable=False, default="pending")
+    fencing_version: Mapped[int] = mapped_column(Integer, nullable=False)
+    draft_base_version: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    lease_owner: Mapped[str | None] = mapped_column(Text, nullable=True)
+    lease_token: Mapped[str | None] = mapped_column(Text, nullable=True)
+    lease_expires_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    accepted_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    last_error_code: Mapped[str | None] = mapped_column(Text, nullable=True)
 
 
 class GoalDeletionRequest(Base, TimestampMixin):
@@ -243,6 +393,8 @@ __all__ = [
     "UserAccount",
     "LearnerProfile",
     "LearningGoal",
+    "GoalMigrationIssueRow",
+    "GoalMigrationCheckpointRow",
     "GoalDeletionRequest",
     "GoalProfileRow",
     "GoalProfileMaterialRow",

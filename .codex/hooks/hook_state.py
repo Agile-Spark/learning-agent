@@ -174,9 +174,16 @@ def validation_input(root, scope):
         if base.is_dir():
             entries.extend(base.rglob("*"))
         for path in entries:
+            if relative == "frontend/node_modules" and path != base:
+                if path.relative_to(base).parts[0] in (".vite", ".vite-temp"):
+                    continue
             if path.exists():
-                stat = path.stat()
-                dependencies[path.relative_to(root).as_posix()] = [stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns, os.readlink(path) if path.is_symlink() else None]
+                name = path.relative_to(root).as_posix()
+                if path.is_dir() and not path.is_symlink():
+                    dependencies[name] = ["directory"]
+                else:
+                    stat = path.stat()
+                    dependencies[name] = [stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns, os.readlink(path) if path.is_symlink() else None]
     return {"source": digest(files), "environment": digest([environment, platform.platform(), sys.version, sys.executable, tools, dependencies]), "command": ["bash", ".codex/hooks/quality-gate.sh", scope]}
 
 

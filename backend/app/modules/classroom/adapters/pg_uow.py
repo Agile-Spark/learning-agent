@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.adapters.db.models import ClassroomThreadRow, LearningGoal
 from app.core.errors import AppError
+from app.core.goal_read_only import assert_goal_writes_enabled
 from app.modules.classroom.adapters.orm import (
     AgentActionRow,
     AgentApprovalRow,
@@ -71,6 +72,7 @@ class _PgUoW:
         self._touched_thread_ids: set[str] = set()
         self._touched_run_ids: set[str] = set()
         self._touched_goal_ids: set[str] = set()
+        self._created_goal_ids: set[str] = set()
 
     # --- Thread ---
 
@@ -94,6 +96,30 @@ class _PgUoW:
             .with_for_update()
             .execution_options(populate_existing=True)
         ).first()
+        if row is not None:
+            goal = self._session.scalar(
+                select(LearningGoal)
+                .where(
+                    LearningGoal.id == row.goal_id,
+                    LearningGoal.owner_user_id == row.owner_user_id,
+                )
+                .with_for_update()
+                .execution_options(populate_existing=True)
+            )
+            if goal is None:
+                raise AppError(code="NOT_FOUND", message="Resource not found", status_code=404)
+            if goal.lifecycle_status != "active" or goal.migration_status != "ready":
+                raise AppError(
+                    code="STALE_FENCING",
+                    message="Goal write fence is no longer active",
+                    status_code=409,
+                )
+            if goal.goal_phase != "studying":
+                raise AppError(
+                    code="STATE_TRANSITION_DENIED",
+                    message="Goal is not in the classroom learning phase",
+                    status_code=422,
+                )
         return _thread_from_row(row) if row is not None else None
 
     def save_thread(self, thread: ThreadRecord) -> None:
@@ -101,6 +127,7 @@ class _PgUoW:
         self._touched_thread_ids.add(thread.thread_id)
         row = self._session.get(ClassroomThreadRow, thread.thread_id)
         if row is None:
+            self._created_goal_ids.add(thread.goal_id)
             row = ClassroomThreadRow(
                 id=thread.thread_id,
                 goal_id=thread.goal_id,
@@ -117,14 +144,19 @@ class _PgUoW:
             )
             self._session.add(row)
         else:
-            row.goal_id = thread.goal_id
-            row.owner_user_id = thread.owner_user_id
+            if row.goal_id != thread.goal_id or row.owner_user_id != thread.owner_user_id:
+                raise AppError(
+                    code="STATE_TRANSITION_DENIED",
+                    message="Classroom thread cannot be rebound to another goal",
+                    status_code=422,
+                )
             row.course_version_id = thread.curriculum_version
         row.business_version = thread.business_version
         row.active_run_id = thread.active_run_id
         row.event_head = thread.event_head
 
     def create_thread_if_absent(self, thread: ThreadRecord) -> ThreadRecord | None:
+        assert_goal_writes_enabled()
         try:
             with self._session.begin_nested():
                 self.save_thread(thread)
@@ -132,6 +164,7 @@ class _PgUoW:
         except IntegrityError:
             self._session.expire_all()
             self._touched_thread_ids.discard(thread.thread_id)
+            self._created_goal_ids.discard(thread.goal_id)
         return self.find_thread_by_goal(
             owner_user_id=thread.owner_user_id, goal_id=thread.goal_id
         )
@@ -239,8 +272,7 @@ class _PgUoW:
         return _job_from_row(row) if row is not None else None
 
     def save_job(self, job: RunJobRecord) -> None:
-        if job.status != "done":
-            self._touched_run_ids.add(job.run_id)
+        self._touched_run_ids.add(job.run_id)
         row = self._session.get(ClassroomRunJobRow, job.run_id)
         if row is None:
             row = ClassroomRunJobRow(run_id=job.run_id)
@@ -278,6 +310,7 @@ class _PgUoW:
     def claim_sandbox_dispatch(
         self, *, worker_id: str, lease_seconds: int = 60
     ) -> SandboxDispatchOutboxRecord | None:
+        assert_goal_writes_enabled()
         now = datetime.now(UTC)
         stmt = (
             select(ClassroomOutboxRow)
@@ -480,25 +513,26 @@ class _PgUoW:
 
     def _assert_goal_writes_allowed(self) -> None:
         changed = self._session.new | self._session.dirty | self._session.deleted
+        if changed:
+            assert_goal_writes_enabled()
         thread_ids = set(self._touched_thread_ids)
         run_ids = set(self._touched_run_ids)
-        pending_runs: dict[str, str] = {}
-        pending_threads: dict[str, str] = {}
+        pending_runs: dict[str, tuple[str, str]] = {}
+        pending_threads: dict[str, tuple[str, str]] = {}
 
         for row in changed:
             if isinstance(row, ClassroomThreadRow):
                 thread_ids.add(row.id)
-                pending_threads[row.id] = row.goal_id
+                pending_threads[row.id] = (row.goal_id, row.owner_user_id)
             elif isinstance(row, AgentRunRow):
                 thread_ids.add(row.thread_id)
-                pending_runs[row.id] = row.thread_id
+                pending_runs[row.id] = (row.thread_id, row.owner_user_id)
             elif isinstance(row, ClassroomEventJournalRow):
                 thread_ids.add(row.thread_id)
             elif isinstance(row, AgentAttemptRow):
                 run_ids.add(row.run_id)
             elif isinstance(row, ClassroomRunJobRow):
-                if row.status != "done":
-                    run_ids.add(row.run_id)
+                run_ids.add(row.run_id)
             elif isinstance(row, ClassroomOutboxRow):
                 run_ids.add(row.run_id)
             elif isinstance(row, AgentActionRow):
@@ -506,33 +540,52 @@ class _PgUoW:
             elif isinstance(row, AgentApprovalRow):
                 run_ids.add(row.run_id)
 
+        expected_thread_owners: dict[str, str] = {}
         for run_id in run_ids:
             if not run_id:
                 continue
-            thread_id = pending_runs.get(run_id)
-            if thread_id is None:
+            run_binding = pending_runs.get(run_id)
+            if run_binding is None:
                 run = self._session.get(AgentRunRow, run_id)
-                thread_id = run.thread_id if run is not None else None
-            if thread_id is None:
+                run_binding = (
+                    (run.thread_id, run.owner_user_id) if run is not None else None
+                )
+            if run_binding is None:
+                job = self._session.get(ClassroomRunJobRow, run_id)
+                if job is not None and job.status == "done":
+                    continue
                 raise AppError(
                     code="STALE_FENCING",
                     message="Run no longer belongs to an active goal",
                     status_code=409,
                 )
+            thread_id, run_owner = run_binding
             thread_ids.add(thread_id)
+            existing_owner = expected_thread_owners.setdefault(thread_id, run_owner)
+            if existing_owner != run_owner:
+                raise AppError(code="NOT_FOUND", message="Resource not found", status_code=404)
 
         goal_ids = set(self._touched_goal_ids)
+        expected_goal_owners: dict[str, str] = {}
         for thread_id in thread_ids:
-            goal_id = pending_threads.get(thread_id)
-            if goal_id is None:
+            thread_binding = pending_threads.get(thread_id)
+            if thread_binding is None:
                 thread = self._session.get(ClassroomThreadRow, thread_id)
-                goal_id = thread.goal_id if thread is not None else None
-            if goal_id is None:
+                thread_binding = (
+                    (thread.goal_id, thread.owner_user_id) if thread is not None else None
+                )
+            if thread_binding is None:
                 raise AppError(
                     code="STALE_FENCING",
                     message="Thread no longer belongs to an active goal",
                     status_code=409,
                 )
+            goal_id, thread_owner = thread_binding
+            if expected_thread_owners.get(thread_id, thread_owner) != thread_owner:
+                raise AppError(code="NOT_FOUND", message="Resource not found", status_code=404)
+            existing_owner = expected_goal_owners.setdefault(goal_id, thread_owner)
+            if existing_owner != thread_owner:
+                raise AppError(code="NOT_FOUND", message="Resource not found", status_code=404)
             goal_ids.add(goal_id)
 
         for goal_id in sorted(goal_ids):
@@ -542,11 +595,25 @@ class _PgUoW:
                 .with_for_update()
                 .execution_options(populate_existing=True)
             )
-            if goal is None or goal.lifecycle_status != "active":
+            if (
+                goal is None
+                or goal.lifecycle_status != "active"
+                or goal.migration_status != "ready"
+            ):
                 raise AppError(
                     code="STALE_FENCING",
                     message="Goal write fence is no longer active",
                     status_code=409,
+                )
+            if goal.owner_user_id != expected_goal_owners.get(goal_id, goal.owner_user_id):
+                raise AppError(code="NOT_FOUND", message="Resource not found", status_code=404)
+            if goal.goal_phase == "confirmed" and goal_id in self._created_goal_ids:
+                continue
+            if goal.goal_phase != "studying":
+                raise AppError(
+                    code="STATE_TRANSITION_DENIED",
+                    message="Goal is not in the classroom learning phase",
+                    status_code=422,
                 )
 
     def rollback(self) -> None:

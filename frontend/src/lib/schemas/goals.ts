@@ -14,6 +14,7 @@ export const goalStatusSchema = z.enum([
   'paused',
   'completed',
   'archived',
+  'deleted',
 ]);
 
 export type GoalStatus = z.infer<typeof goalStatusSchema>;
@@ -23,6 +24,16 @@ export const goalResponseSchema = z.object({
   owner_user_id: z.string(),
   raw_text: z.string(),
   status: goalStatusSchema,
+  goal_phase: z
+    .enum([
+      'pending_confirmation',
+      'confirmed',
+      'studying',
+      'completed',
+      'archived',
+      'deleted',
+    ])
+    .optional(),
   course_version_id: z.string().nullable().optional(),
   parsed_fields: z.record(z.string(), z.unknown()).default({}),
   plan_json: z.record(z.string(), z.unknown()).nullable().optional(),
@@ -40,6 +51,48 @@ export const goalListResponseSchema = z.object({
 });
 
 export type GoalListResponse = z.infer<typeof goalListResponseSchema>;
+
+export const goalPhaseSchema = z.enum([
+  'pending_confirmation',
+  'confirmed',
+  'studying',
+  'completed',
+  'archived',
+  'deleted',
+]);
+export type GoalPhase = z.infer<typeof goalPhaseSchema>;
+export const goalListSortSchema = z.enum([
+  'updated_at',
+  'created_at',
+  'progress',
+]);
+export type GoalListSort = z.infer<typeof goalListSortSchema>;
+
+export const learningRecordFeedbackSchema = z.object({
+  summary: z.string().nullable().optional(),
+  next_step: z.string().nullable().optional(),
+  status: z.string().optional(),
+  evidence_refs: z.array(z.string()).optional().default([]),
+});
+export type LearningRecordFeedback = z.infer<
+  typeof learningRecordFeedbackSchema
+>;
+
+export const learningRecordSchema = z.object({
+  record_id: z.string(),
+  event_id: z.string().optional(),
+  occurred_at: z.string(),
+  node_id: z.string().nullable().optional(),
+  node_title: z.string().nullable().optional(),
+  event_type: z.string().optional(),
+  action: z.string().optional(),
+  result: z.string().optional(),
+  summary: z.string().optional(),
+  evidence_refs: z.array(z.string()).optional().default([]),
+  next_step: z.string().nullable().optional(),
+  feedback: learningRecordFeedbackSchema.nullable().optional(),
+});
+export type LearningRecord = z.infer<typeof learningRecordSchema>;
 
 export const goalDeletionResponseSchema = z.object({
   request_id: z.string(),
@@ -279,6 +332,95 @@ export const syllabusDraftSchema = z.object({
 });
 
 export type SyllabusDraft = z.infer<typeof syllabusDraftSchema>;
+
+export const goalDetailSyllabusNodeSchema = z.object({
+  node_id: z.string(),
+  order: z.number(),
+  title: z.string(),
+  description: z.string().optional(),
+  estimated_minutes: z.number().optional(),
+  difficulty: z.string().optional(),
+  suggested_learning_time: z.number().optional(),
+  knowledge_points: z
+    .array(
+      z.union([
+        z.string(),
+        z.object({ name: z.string(), description: z.string() }),
+      ])
+    )
+    .optional(),
+  lesson_script: z.string().optional(),
+});
+export const goalSelfCheckItemSchema = z.object({
+  id: z.string(),
+  text: z.string(),
+  checked: z.boolean(),
+  submitted: z.boolean().optional(),
+});
+export type GoalSelfCheckItem = z.infer<typeof goalSelfCheckItemSchema>;
+export const goalDetailResponseSchema = z.object({
+  goal: goalResponseSchema.partial({ owner_user_id: true, raw_text: true }),
+  syllabus: z
+    .object({
+      schema_version: z.string().optional(),
+      goal: z.string().optional(),
+      version: z.number().int(),
+      title: z.string().optional(),
+      nodes: z.array(goalDetailSyllabusNodeSchema),
+      completion_project: z.string().optional(),
+    })
+    .nullable()
+    .optional(),
+  generation_status: z.string().nullable().optional(),
+  confirmation_summary: z.string().nullable().optional(),
+  progress: z.object({
+    done: z.number().int().nonnegative(),
+    total: z.number().int().nonnegative(),
+    percent: z.number().int().min(0).max(100),
+  }),
+  project: z
+    .object({
+      passed: z.boolean(),
+      status: z.string().optional(),
+      project_id: z.string().nullable().optional(),
+    })
+    .nullable()
+    .optional(),
+  self_check: z.object({
+    items: z.array(goalSelfCheckItemSchema).default([]),
+    version: z.number().int().nullable().optional(),
+    status: z.string().optional(),
+    all_submitted: z.boolean(),
+  }),
+  learning_records: z.object({
+    items: z.array(learningRecordSchema).default([]),
+    next_cursor: z.string().nullable().optional(),
+  }),
+  next_step: z.string().nullable().optional(),
+  readonly_reason: z.string().nullable().optional(),
+  completion_gate: z
+    .object({
+      nodes_complete: z.boolean(),
+      project_passed: z.boolean(),
+      self_check_complete: z.boolean(),
+      eligible: z.boolean(),
+    })
+    .optional(),
+  legacy_completion_unverified: z.boolean().optional(),
+});
+export type GoalDetailResponse = z.infer<typeof goalDetailResponseSchema>;
+export const goalLearningRecordsSchema =
+  goalDetailResponseSchema.shape.learning_records;
+export const goalSelfCheckSchema = goalDetailResponseSchema.shape.self_check;
+export const goalClassroomEnterSchema = z.object({
+  goal_id: z.string(),
+  goal_phase: z.literal('studying'),
+  thread_id: z.string(),
+  curriculum_version: z.string(),
+  business_version: z.number(),
+  active_run_id: z.string().nullable(),
+  event_head: z.number(),
+});
 
 export type PlanDocument = SyllabusDraft;
 export const planDocumentSchema = syllabusDraftSchema;

@@ -48,7 +48,7 @@ def _settings(**kwargs: object) -> Settings:
     }
     defaults.update(kwargs)
     get_settings.cache_clear()
-    return Settings(**defaults)  # type: ignore[arg-type]
+    return Settings(**defaults)
 
 
 def test_drill_fault_defaults_off() -> None:

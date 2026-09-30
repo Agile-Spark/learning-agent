@@ -1,5 +1,5 @@
 import { Suspense } from 'react';
-import { GoalsDashboard } from '@/views';
+import { GoalCreatePage } from '@/views/goal-create-page';
 import { Shell } from '@/views/shell';
 
 export default function Goals() {
@@ -8,7 +8,7 @@ export default function Goals() {
       <Suspense
         fallback={<section className="py-16" aria-busy="true" role="status" />}
       >
-        <GoalsDashboard />
+        <GoalCreatePage />
       </Suspense>
     </Shell>
   );

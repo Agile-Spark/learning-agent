@@ -27,7 +27,7 @@ def _settings(**overrides: object) -> Settings:
         "model_completion_cost_usd_per_1k": 0.002,
     }
     values.update(overrides)
-    return Settings(**values)  # type: ignore[arg-type]
+    return Settings(**values)
 
 
 def test_fingerprint_excludes_secrets_and_raw_endpoint(monkeypatch: Any) -> None:

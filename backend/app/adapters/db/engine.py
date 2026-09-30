@@ -6,15 +6,31 @@ from collections.abc import Generator
 from contextlib import contextmanager
 from typing import Any
 
-from sqlalchemy import Engine, create_engine, text
+from sqlalchemy import Connection, Engine, create_engine, event, text
 from sqlalchemy.orm import Session, sessionmaker
 
+from app.adapters.db.owner_scope import current_owner
 from app.core.logging import get_logger
 
 logger = get_logger("learningagent.db")
 
 _engine: Engine | None = None
 _session_factory: sessionmaker[Session] | None = None
+
+
+class OwnerSession(Session):
+    """Every transaction, including factory.begin(), carries its request owner."""
+
+
+@event.listens_for(OwnerSession, "after_begin")
+def _bind_owner_transaction(
+    session: Session, transaction: Any, connection: Connection
+) -> None:
+    if connection.dialect.name == "postgresql":
+        connection.execute(
+            text("SELECT set_config('app.user_id', :owner, true)"),
+            {"owner": current_owner() or ""},
+        )
 
 
 def init_engine(database_url: str | None, *, echo: bool = False) -> Engine | None:
@@ -36,8 +52,23 @@ def init_engine(database_url: str | None, *, echo: bool = False) -> Engine | Non
         max_overflow=10,
         echo=echo,
     )
+    from app.core.config import get_settings
+
+    settings = get_settings()
+    if engine.dialect.name == "postgresql" and settings.app_env in {
+        "production", "prod", "staging"
+    }:
+        with engine.connect() as connection:
+            privileged = connection.scalar(
+                text("SELECT rolsuper OR rolbypassrls FROM pg_roles WHERE rolname = current_user")
+            )
+            if privileged:
+                engine.dispose()
+                raise RuntimeError("Runtime database role must be non-superuser and NOBYPASSRLS")
     _engine = engine
-    _session_factory = sessionmaker(bind=engine, autoflush=False, autocommit=False)
+    _session_factory = sessionmaker(
+        bind=engine, class_=OwnerSession, autoflush=False, autocommit=False
+    )
     logger.info("db_engine_ready", extra={"dialect": engine.dialect.name})
     return engine
 

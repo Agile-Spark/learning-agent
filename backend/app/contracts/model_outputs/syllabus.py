@@ -7,12 +7,23 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field, RootModel, model_validator
 
 
+class SyllabusKnowledgePointV1(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    name: str = Field(min_length=1)
+    description: str = Field(min_length=1)
+
+
 class SyllabusNodeV1(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
     node_id: str = Field(min_length=1, max_length=32, pattern=r"^[A-Za-z0-9_-]+$")
     order: int = Field(ge=1, le=6)
     title: str = Field(min_length=1, max_length=40)
+    description: str = Field(min_length=1)
+    suggested_learning_time: int = Field(strict=True, ge=1)
+    difficulty: Literal["easy", "medium", "hard"]
+    knowledge_points: list[SyllabusKnowledgePointV1] = Field(min_length=3, max_length=5)
     lesson_script: str = Field(min_length=40, max_length=1200)
 
 
@@ -20,7 +31,9 @@ class SyllabusDraftV1(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
     schema_version: Literal["SyllabusDraftV1"]
+    goal: str = Field(min_length=1)
     title: str = Field(min_length=1, max_length=40)
+    version: int = Field(strict=True, ge=1)
     nodes: list[SyllabusNodeV1] = Field(min_length=1, max_length=6)
     completion_project: str = Field(min_length=20, max_length=800)
 

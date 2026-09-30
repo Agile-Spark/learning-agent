@@ -21,7 +21,7 @@ class ReceiptTests(unittest.TestCase):
         self.addCleanup(self.temporary.cleanup)
         self.root = Path(self.temporary.name)
         subprocess.run(["git", "init", "-q", str(self.root)], check=True, capture_output=True)
-        self.write(".gitignore", ".local/\n")
+        self.write(".gitignore", ".local/\nfrontend/node_modules/\n")
         self.write("backend/app.py", "before")
         self.write("frontend/page.tsx", "before")
         self.runner = patch.object(hook_state, "run_scope", return_value=(0, "command；退出码=0；日志=.local/codex/test.log")).start()
@@ -125,6 +125,17 @@ class ReceiptTests(unittest.TestCase):
             self.write("backend/.venv/lib/installed", "package")
             self.run_quality("backend")
         self.assertEqual(self.runner.call_count, 3)
+
+    def test_frontend_build_cache_does_not_invalidate_dependency_fingerprint(self):
+        with patch.object(hook_state.shutil, "which", return_value=None):
+            self.write("frontend/node_modules/package/index.js", "installed")
+            self.run_quality("frontend")
+            self.write("frontend/node_modules/.vite/vitest/results.json", "{}")
+            self.write("frontend/node_modules/.vite-temp/runtime.js", "generated")
+            self.assertIn("复用", self.run_quality("frontend")[1])
+            self.write("frontend/node_modules/package/index.js", "changed")
+            self.run_quality("frontend")
+        self.assertEqual(self.runner.call_count, 2)
 
     def test_environment_changes_during_check(self):
         original = hook_state.validation_input(self.root, "team")

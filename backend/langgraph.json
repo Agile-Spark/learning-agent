@@ -4,5 +4,5 @@
   "graphs": {
     "agent": "app.agents.classroom.graph:graph"
   },
-  "env": "../.env"
+  "env": "./.env"
 }

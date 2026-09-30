@@ -106,7 +106,7 @@ def test_v2_classroom_snapshot_and_sse_hide_other_owner(client: TestClient) -> N
     thread_id = f"cth_contract_{uuid.uuid4().hex}"
     created = client.post(
         "/api/v2/classroom/threads",
-        headers={"X-CSRF-Token": owner_csrf},
+        headers={"X-CSRF-Token": owner_csrf, "Idempotency-Key": str(uuid.uuid4())},
         json={
             "goal_id": "goal_contract",
             "curriculum_version": version,

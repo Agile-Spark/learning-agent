@@ -20,8 +20,8 @@ from app.core.rate_limit import reset_login_rate_limiter_for_tests
 from app.core.session import MemorySessionStore, reset_session_store_for_tests
 from app.core.users import reset_user_store_for_tests
 from app.main import create_app
+from app.workers.handlers.goal_conversation import drain_goal_conversation_runs
 from tests.helpers.auth import login_as
-from tests.helpers.sse import response_data
 
 
 @pytest.fixture()
@@ -63,7 +63,7 @@ def _create_goal(client: TestClient, csrf: str) -> str:
     return str(body["id"])
 
 
-def test_create_opens_diagnostic_not_bank(client: TestClient) -> None:
+def test_legacy_diagnostic_followup_is_retired(client: TestClient) -> None:
     csrf = login_as(client, user_id="usr_mvp54_diag")
     goal_id = _create_goal(client, csrf)
     got = client.get(f"/api/v2/goals/{goal_id}/diagnostic")
@@ -78,34 +78,40 @@ def test_create_opens_diagnostic_not_bank(client: TestClient) -> None:
         f"/api/v2/goals/{goal_id}/diagnostic/followups",
         headers={CSRF_HEADER: csrf},
     )
-    assert followed.status_code == 200, followed.text
-    streamed = response_data(followed)
-    assert streamed["current_item"]["stem"]
+    assert followed.status_code == 422, followed.text
+    assert followed.json()["error"]["code"] == "STATE_TRANSITION_DENIED"
     again = client.get(f"/api/v2/goals/{goal_id}/diagnostic")
-    assert again.json()["current_item"]["stem"]
+    assert again.json()["current_item"] is None
+    assert drain_goal_conversation_runs() == 1
+    session = client.get(f"/api/v2/goals/{goal_id}/creation-session")
+    assert session.status_code == 200
+    assert session.json()["turns"][-1]["role"] == "assistant"
 
 
-def test_blank_answer_is_not_counted(client: TestClient) -> None:
+def test_blank_conversation_answer_is_not_counted(client: TestClient) -> None:
     csrf = login_as(client, user_id="usr_mvp54_blank")
     goal_id = _create_goal(client, csrf)
-    followed = client.post(
-        f"/api/v2/goals/{goal_id}/diagnostic/followups",
-        headers={CSRF_HEADER: csrf},
-    )
-    assert followed.status_code == 200, followed.text
-    item = response_data(followed)["current_item"]
+    assert drain_goal_conversation_runs() == 1
     answered = client.post(
+        f"/api/v2/goals/{goal_id}/conversation/turns",
+        headers={CSRF_HEADER: csrf, "Idempotency-Key": _key()},
+        json={"kind": "clarification", "content": "   "},
+    )
+    assert answered.status_code == 400
+    session = client.get(f"/api/v2/goals/{goal_id}/creation-session").json()
+    assert session["clarification"]["used"] == 1
+    legacy = client.post(
         f"/api/v2/goals/{goal_id}/diagnostic/answers",
         headers={CSRF_HEADER: csrf, "Idempotency-Key": _key()},
         json={
-            "question_id": item["question_id"],
-            "answer": {"kind": "short_text", "text": "   "},
+            "question_id": "legacy_question",
+            "answer": {"kind": "short_text", "text": "old path"},
         },
     )
-    assert answered.status_code == 400
-    assert answered.json()["error"]["details"]["counted"] is False
-    again = client.get(f"/api/v2/goals/{goal_id}/diagnostic").json()
-    assert again["answered_count"] == 1
+    assert legacy.status_code == 422
+    assert legacy.json()["error"]["code"] == "STATE_TRANSITION_DENIED"
+    resumed = client.get(f"/api/v2/goals/{goal_id}/creation-session").json()
+    assert resumed["clarification"]["used"] == 1
 
 
 def test_courses_do_not_backfill_mock_catalog(client: TestClient) -> None:
@@ -189,13 +195,27 @@ def test_snapshot_bytes_survive_memory_clear(tmp_path: object) -> None:
     reset_durable_binding_for_tests()
 
 
-def test_plan_job_pump_stays_off_under_test_env() -> None:
+def test_retired_plan_jobs_remain_unleased() -> None:
+    from app.core.jobs import (
+        JOB_TYPE_PLAN_GENERATE,
+        get_job_store,
+        reset_job_store_for_tests,
+    )
     from app.workers.handlers import plan_generate
 
-    plan_generate.stop_plan_job_pump()
-    plan_generate.start_plan_job_pump()
-    thread = plan_generate._thread
-    assert thread is None or not thread.is_alive()
+    reset_job_store_for_tests()
+    try:
+        store = get_job_store()
+        queued = store.enqueue_typed(
+            job_type=JOB_TYPE_PLAN_GENERATE,
+            payload={"goal_id": "goal_retired", "purpose": "initial"},
+        )
+        assert plan_generate.drain_plan_jobs() == 0
+        remaining = store.get(queued.job_id)
+        assert remaining is not None
+        assert remaining.status == "pending"
+    finally:
+        reset_job_store_for_tests()
 
 
 def test_followup_fetch_does_not_overwrite_finished_goal(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -234,7 +254,7 @@ def test_followup_fetch_does_not_overwrite_finished_goal(monkeypatch: pytest.Mon
         finish_during_fetch,
     )
     saved = ensure_pending_question(goal, store, locale="zh")
-    assert saved.status == GoalStatus.generating
+    assert saved.status == GoalStatus.diagnosing
     assert saved.diagnostic_json is not None
-    assert saved.diagnostic_json.get("finished") is True
+    assert saved.diagnostic_json.get("finished") is not True
     assert saved.diagnostic_json.get("pending_question") is None

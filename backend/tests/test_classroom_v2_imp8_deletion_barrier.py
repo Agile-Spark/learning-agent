@@ -173,6 +173,7 @@ def test_pg_uow_roundtrip_sqlite_skeleton(tmp_path: Path) -> None:
                 owner_user_id=uid,
                 raw_text="PG classroom test",
                 status="active",
+                goal_phase="studying",
                 parsed_fields={},
             )
         )
@@ -242,6 +243,7 @@ def test_pg_skip_locked_claim_when_real_pg() -> None:
                 owner_user_id=uid,
                 raw_text="PG classroom test",
                 status="active",
+                goal_phase="studying",
                 parsed_fields={},
             )
         )

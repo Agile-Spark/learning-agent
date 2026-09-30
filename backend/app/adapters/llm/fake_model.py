@@ -61,12 +61,18 @@ class FakeModelGateway:
             return validate_response_if_requested(request, self._profile_chat(request))
         if request.role == "diagnostic_followup":
             return validate_response_if_requested(request, self._diagnostic_followup(request))
+        if request.role == "goal_clarify":
+            return validate_response_if_requested(request, self._goal_clarify(request))
         if request.role == "syllabus_generate":
             return validate_response_if_requested(request, self._syllabus_generate(request))
         if request.role == "syllabus_optimize":
             return validate_response_if_requested(request, self._syllabus_optimize(request))
         if request.role == "profile_summary":
             return validate_response_if_requested(request, self._profile_summary(request))
+        if request.role == "self_check_generate":
+            return validate_response_if_requested(request, self._self_check_generate(request))
+        if request.role == "learning_feedback":
+            return validate_response_if_requested(request, self._learning_feedback(request))
         raise ValueError(f"unsupported model role: {request.role}")
 
     def _profile_chat(self, request: ModelRequest) -> ModelResponse:
@@ -75,18 +81,12 @@ class FakeModelGateway:
 
         ctx = request.context
         user_message = str(
-            (ctx.get("untrusted_user") or {}).get("message")
-            or ctx.get("message")
-            or ""
+            (ctx.get("untrusted_user") or {}).get("message") or ctx.get("message") or ""
         )
         summary = ctx.get("learner_summary") or {}
         role_label = "learner"
         if isinstance(summary, dict):
-            role_label = str(
-                summary.get("role_label")
-                or summary.get("preset")
-                or role_label
-            )
+            role_label = str(summary.get("role_label") or summary.get("preset") or role_label)
         preview = user_message[:120] + ("…" if len(user_message) > 120 else "")
         suggested = fake_extract_suggested_updates(user_message)
         structured: dict[str, Any] = {
@@ -95,9 +95,7 @@ class FakeModelGateway:
                 "What tech stack or learning preference should we capture next?"
             ),
             "content_format": "text/plain",
-            "suggested_profile_updates": (
-                suggested.to_dict() if suggested is not None else None
-            ),
+            "suggested_profile_updates": (suggested.to_dict() if suggested is not None else None),
         }
         return ModelResponse(
             structured=structured,
@@ -106,15 +104,39 @@ class FakeModelGateway:
             raw_model_ref="fake://profile_chat",
         )
 
+    def _goal_clarify(self, request: ModelRequest) -> ModelResponse:
+        trusted = request.context.get("trusted") or {}
+        untrusted = request.context.get("untrusted") or {}
+        message = str(untrusted.get("current_message") or "").strip()
+        ready = len(message) > 3 and message not in {"想学习", "I want to learn"}
+        question = None if ready else "你具体想学习什么主题？"
+        assistant_message = (
+            "已记录你的学习目标，可以点击“生成大纲”查看学习路径。" if ready else question
+        )
+        if int(trusted.get("remaining_clarifications") or 0) == 0 and not ready:
+            question = None
+            assistant_message = "当前信息尚不完整；假设你想从基础开始，请点击“生成大纲”。"
+        return ModelResponse(
+            structured={
+                "schema_version": "GoalClarifyReplyV1",
+                "known_facts": {},
+                "missing_fields": [] if ready else ["learning_topic"],
+                "ready_to_generate": ready,
+                "question": question,
+                "assistant_message": assistant_message,
+            },
+            prompt_ref=PromptRef(id="goal_clarify_mvp59", version="1.0.0"),
+            usage=TokenUsage(0, 0, 0),
+            raw_model_ref="fake://goal_clarify",
+        )
+
     def _judge(self, request: ModelRequest) -> ModelResponse:
         """Structured Judge only — never returns chain-of-thought."""
         ctx = request.context
         injected = ctx.get("injected") or ctx.get("judge_injection") or {}
         layer = str(ctx.get("layer") or injected.get("layer") or "can_explain")
         rubric_version = str(
-            injected.get("rubric_version")
-            or ctx.get("rubric_version")
-            or "rubric_t52_provisional"
+            injected.get("rubric_version") or ctx.get("rubric_version") or "rubric_t52_provisional"
         )
         confidence = injected.get("confidence")
         if confidence is None:
@@ -205,15 +227,10 @@ class FakeModelGateway:
         preview = user_message[:160] + ("…" if len(user_message) > 160 else "")
         learner_echo = f"「{preview}」" if preview else ""
         if action == "request_check":
-            message = (
-                f"收到你的回答{learner_echo}。我们先对照本节点目标检查一下。"
-                f"（占位）{l0}"
-            )
+            message = f"收到你的回答{learner_echo}。我们先对照本节点目标检查一下。" f"（占位）{l0}"
         else:
             base = l0 or "暂时无法生成回复，请重试"
-            message = (
-                f"针对你刚说的{learner_echo}：{base}" if learner_echo else base
-            )
+            message = f"针对你刚说的{learner_echo}：{base}" if learner_echo else base
 
         # Reply must not rewrite committed intensity / dial / proposed_transition.
         structured = {
@@ -247,9 +264,7 @@ class FakeModelGateway:
 
     def _syllabus_generate(self, request: ModelRequest) -> ModelResponse:
         turns = ((request.context.get("untrusted") or {}).get("turns")) or []
-        blob = " ".join(
-            str(t.get("answer") or "") for t in turns if isinstance(t, dict)
-        )
+        blob = " ".join(str(t.get("answer") or "") for t in turns if isinstance(t, dict))
         if "NO_TOPIC" in blob:
             structured: dict[str, Any] = {
                 "result_type": "unable",
@@ -266,12 +281,22 @@ class FakeModelGateway:
             structured = {
                 "result_type": "draft",
                 "schema_version": "SyllabusDraftV1",
+                "goal": topic,
                 "title": "个人学习课纲",
+                "version": 1,
                 "nodes": [
                     {
                         "node_id": "n1",
                         "order": 1,
                         "title": "从例子开始",
+                        "description": f"通过例子学习{topic}的核心概念。",
+                        "suggested_learning_time": 30,
+                        "difficulty": "easy",
+                        "knowledge_points": [
+                            {"name": "基本概念", "description": "理解主题的基本术语。"},
+                            {"name": "输入输出", "description": "识别例子的输入和输出。"},
+                            {"name": "验证方法", "description": "检查结果是否符合预期。"},
+                        ],
                         "lesson_script": script,
                     }
                 ],
@@ -290,7 +315,9 @@ class FakeModelGateway:
         if "改标题" in message and isinstance(current, dict) and current.get("nodes"):
             draft = {
                 "schema_version": "SyllabusDraftV1",
+                "goal": current.get("goal"),
                 "title": "改后的课纲",
+                "version": current.get("version"),
                 "nodes": current.get("nodes"),
                 "completion_project": current.get("completion_project"),
             }
@@ -338,6 +365,33 @@ class FakeModelGateway:
             prompt_ref=PromptRef(id="profile_summary", version="0.1.0"),
             usage=TokenUsage(0, 0, 0),
             raw_model_ref="fake://profile_summary",
+        )
+
+    def _self_check_generate(self, request: ModelRequest) -> ModelResponse:
+        nodes = (request.context.get("trusted") or {}).get("nodes") or []
+        return ModelResponse(
+            structured={
+                "items": [
+                    f"我能解释并演示：{str(node.get('title') or node.get('node_id') or '学习节点')}"
+                    for node in nodes[:10]
+                    if isinstance(node, dict)
+                ]
+            },
+            prompt_ref=PromptRef(id="self_check_generate_mvp59", version="1.0.0"),
+            usage=TokenUsage(0, 0, 0),
+            raw_model_ref="fake://self_check_generate",
+        )
+
+    def _learning_feedback(self, request: ModelRequest) -> ModelResponse:
+        event = request.context.get("trusted") or {}
+        return ModelResponse(
+            structured={
+                "summary": f"已记录学习结果：{str(event.get('summary') or '学习事件')[:300]}",
+                "next_step": str(event.get("next_step") or "继续练习并提交可验证结果"),
+            },
+            prompt_ref=PromptRef(id="learning_feedback_mvp59", version="1.0.0"),
+            usage=TokenUsage(0, 0, 0),
+            raw_model_ref="fake://learning_feedback",
         )
 
     def stream(self, request: ModelRequest) -> Iterator[Any]:

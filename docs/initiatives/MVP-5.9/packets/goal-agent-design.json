@@ -1,0 +1,32 @@
+{
+  "stage": "技术设计",
+  "task": "MVP-5.9 Goal Agent 与结构化大纲专项设计",
+  "revision": "review-3@3bc9197110e6cc6898d1c06d48cc4ced70a3b65f59fd1f761c471d600e863dc2",
+  "instructions": "灵枢唯一负责 specs/goal-agent设计.md。先核对 STATUS/IMPACT/HANDOFF，再加载本包；必要源码有界检索。设计 goal 澄清 13 次与大纲调整 5 次的请求分类/原子计数/幂等/失败，画像与 goal 上下文边界，SyllabusDraftV1 扩展生成/修复/验证，业务 version、假设回复持久化、逐学习记录反馈、自检清单、输出安全与评测指标。只做专项设计，不修改代码与共享账本，不改变 review-3 获批行为。你不是独占工作区，不覆盖他人变更。",
+  "files": [
+    {
+      "path": "docs/initiatives/MVP-5.9/product/goal交互优化需求草案.md",
+      "start": 1,
+      "end": 72,
+      "sha256": "3bc9197110e6cc6898d1c06d48cc4ced70a3b65f59fd1f761c471d600e863dc2"
+    },
+    {
+      "path": "docs/baseline/architecture/01-Agent与学习状态架构.md",
+      "start": 60,
+      "end": 107,
+      "sha256": "d8915b04a1e330570af1b4977924e6d23152501baf00b567f0268599f0f1bcf7"
+    },
+    {
+      "path": "docs/baseline/architecture/01-Agent与学习状态架构.md",
+      "start": 187,
+      "end": 276,
+      "sha256": "d8915b04a1e330570af1b4977924e6d23152501baf00b567f0268599f0f1bcf7"
+    },
+    {
+      "path": "docs/baseline/architecture/01-Agent与学习状态架构.md",
+      "start": 443,
+      "end": 485,
+      "sha256": "d8915b04a1e330570af1b4977924e6d23152501baf00b567f0268599f0f1bcf7"
+    }
+  ]
+}

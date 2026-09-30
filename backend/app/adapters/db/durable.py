@@ -6,6 +6,7 @@ in memory (PERSISTENCE_STRICT=false).
 
 from __future__ import annotations
 
+from contextvars import ContextVar
 from datetime import datetime
 from typing import Any
 
@@ -19,6 +20,7 @@ from app.core.logging import get_logger
 logger = get_logger("learningagent.durable")
 
 _bound = False
+_hydrating: ContextVar[bool] = ContextVar("durable_hydrating", default=False)
 
 
 def _referenced_goal_ids(value: Any) -> set[str]:
@@ -142,11 +144,30 @@ def reset_durable_binding_for_tests() -> None:
 def _hydrate() -> None:
     from app.adapters.db.durable_codec import apply_row
 
-    for kind, _doc_id, _owner, payload, content in list_durable():
-        try:
-            apply_row(kind, payload, content)
-        except Exception:
-            logger.exception("durable_hydrate_skip", extra={"kind": kind})
+    token = _hydrating.set(True)
+    try:
+        for kind, _doc_id, _owner, payload, content in list_durable():
+            try:
+                apply_row(kind, payload, content)
+            except Exception:
+                logger.exception("durable_hydrate_skip", extra={"kind": kind})
+    finally:
+        _hydrating.reset(token)
+
+
+def hydrate_owner_records(owner_user_id: str) -> None:
+    """Load only the authenticated owner's legacy documents under their RLS scope."""
+    if not _bound or get_session_factory() is None:
+        return
+    from app.adapters.db.durable_codec import apply_row
+
+    token = _hydrating.set(True)
+    try:
+        for kind, _doc_id, owner, payload, content in list_durable():
+            if owner == owner_user_id:
+                apply_row(kind, payload, content)
+    finally:
+        _hydrating.reset(token)
 
 
 def _install_hooks() -> None:
@@ -166,7 +187,8 @@ def _install_hooks() -> None:
 
         def wrapped(*args: Any, **kwargs: Any) -> Any:
             result = original(*args, **kwargs)
-            remember_result(kind, result, args, kwargs)
+            if not _hydrating.get():
+                remember_result(kind, result, args, kwargs)
             return result
 
         wrapped._durable_wrapped = True  # type: ignore[attr-defined]
@@ -183,8 +205,13 @@ def _install_hooks() -> None:
 
     wrap(get_evidence_store(), "put", "evidence")
     wrap(get_badge_store(), "put_if_absent", "badge")
-    wrap(get_project_store(), "put_project", "project")
-    wrap(get_project_store(), "put_stage", "project_stage")
+    # PostgreSQL project adapter writes project/stage/outbox/idempotency in the
+    # Goal row transaction; wrapping it would create an independent commit and
+    # bypass the write fence.
+    project_store = get_project_store()
+    if not getattr(project_store, "durable_transactions", False):
+        wrap(project_store, "put_project", "project")
+        wrap(project_store, "put_stage", "project_stage")
 
     wrap(get_data_rights_store(), "put", "data_request")
     wrap(get_data_rights_store().objects, "put", "export_object")

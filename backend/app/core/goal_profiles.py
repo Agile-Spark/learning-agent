@@ -11,6 +11,9 @@ from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from typing import Any
 
+from app.core.errors import AppError
+from app.domain.goal.status import GoalPhase
+
 
 def _now() -> datetime:
     return datetime.now(UTC)
@@ -91,8 +94,24 @@ class GoalProfileStore:
         from app.core.goals import get_goal_store
 
         goal = get_goal_store().get(goal_id)
-        if goal is None or goal.owner_user_id != user_id or goal.lifecycle_status != "active":
+        if goal is None or goal.owner_user_id != user_id:
             raise KeyError(goal_id)
+        if goal.lifecycle_status in {"deleting", "delete_failed"}:
+            raise AppError(
+                code="DELETION_IN_PROGRESS",
+                message="Goal is unavailable while deletion is in progress",
+                status_code=409,
+            )
+        if goal.lifecycle_status != "active" or goal.goal_phase not in {
+            GoalPhase.pending_confirmation,
+            GoalPhase.confirmed,
+            GoalPhase.studying,
+        }:
+            raise AppError(
+                code="STATE_TRANSITION_DENIED",
+                message="Goal profile is read-only",
+                status_code=422,
+            )
 
     def delete_for_goal(self, goal_id: str) -> int:
         with self._lock:

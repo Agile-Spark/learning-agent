@@ -141,6 +141,39 @@ class ProjectService:
         idempotency_key: str,
         request_id: str | None = None,
     ) -> tuple[dict[str, Any], int]:
+        def submit() -> tuple[dict[str, Any], int]:
+            return self._submit_stage(
+                principal,
+                goal_id,
+                stage_id,
+                artifact_refs=artifact_refs,
+                checklist=checklist,
+                summary=summary,
+                use_fake_judge=use_fake_judge,
+                idempotency_key=idempotency_key,
+                request_id=request_id,
+            )
+
+        if getattr(self._projects, "durable_transactions", False):
+            goal = self._require_active_goal(principal, goal_id)
+            # Serialize both the acceptance read and every mutation against
+            # deletion and concurrent submissions; replays cannot bypass it.
+            return run_in_project_transaction(self._projects, submit, goal=goal)
+        return submit()
+
+    def _submit_stage(
+        self,
+        principal: Principal,
+        goal_id: str,
+        stage_id: str,
+        *,
+        artifact_refs: list[str],
+        checklist: dict[str, bool],
+        summary: str | None,
+        use_fake_judge: bool,
+        idempotency_key: str,
+        request_id: str | None = None,
+    ) -> tuple[dict[str, Any], int]:
         _ = request_id
         assert_user_writes_allowed(principal.user_id)
         key = idempotency_key.strip()
@@ -195,27 +228,31 @@ class ProjectService:
 
         # Natural idempotency: already passed → return current project snapshot.
         if stage.status == STATUS_PASSED:
-            response = project_view_to_response(view)
-            response["acceptance"] = {
-                "passed": True,
-                "reason_codes": list(stage.last_reason_codes) or ["already_passed"],
-                "fake_judge_used": False,
-                "fake_judge_passed": None,
-            }
-            response["badges_awarded"] = []
-            self._projects.put_idempotency(
-                ProjectIdempotencyRecord(
-                    owner_user_id=principal.user_id,
-                    key=key,
-                    request_hash=body_hash,
-                    route=SUBMIT_ROUTE,
-                    goal_id=goal_id,
-                    stage_id=stage_id,
-                    response_status=200,
-                    response_body=response,
+
+            def _replay() -> tuple[dict[str, Any], int]:
+                response = project_view_to_response(view)
+                response["acceptance"] = {
+                    "passed": True,
+                    "reason_codes": list(stage.last_reason_codes) or ["already_passed"],
+                    "fake_judge_used": False,
+                    "fake_judge_passed": None,
+                }
+                response["badges_awarded"] = []
+                self._projects.put_idempotency(
+                    ProjectIdempotencyRecord(
+                        owner_user_id=principal.user_id,
+                        key=key,
+                        request_hash=body_hash,
+                        route=SUBMIT_ROUTE,
+                        goal_id=goal_id,
+                        stage_id=stage_id,
+                        response_status=200,
+                        response_body=response,
+                    )
                 )
-            )
-            return response, 200
+                return response, 200
+
+            return run_in_project_transaction(self._projects, _replay, goal=goal)
 
         if stage.status != STATUS_AVAILABLE:
             raise AppError(
@@ -343,7 +380,8 @@ class ProjectService:
 
             stage_badge_code = STAGE_CODE_TO_BADGE.get(stage.stage_code)
             if stage_badge_code:
-                award, created = self._badges.put_if_absent(
+                put_badge = getattr(self._projects, "award_badge", self._badges.put_if_absent)
+                award, created = put_badge(
                     BadgeAwardRecord(
                         id=new_badge_award_id(),
                         user_id=principal.user_id,
@@ -378,7 +416,8 @@ class ProjectService:
             if all_passed:
                 course_badge = THEME_TO_COURSE_BADGE.get(project.theme)
                 if course_badge:
-                    award, created = self._badges.put_if_absent(
+                    put_badge = getattr(self._projects, "award_badge", self._badges.put_if_absent)
+                    award, created = put_badge(
                         BadgeAwardRecord(
                             id=new_badge_award_id(),
                             user_id=principal.user_id,
@@ -442,7 +481,7 @@ class ProjectService:
             )
             return response, 200
 
-        return run_in_project_transaction(self._projects, _tx)
+        return run_in_project_transaction(self._projects, _tx, goal=goal)
 
     def _require_active_goal(self, principal: Principal, goal_id: str) -> GoalEntity:
         goal = get_learning_service(goal_store=self._goal_store_override).get_goal(
@@ -451,9 +490,7 @@ class ProjectService:
         from app.domain.classroom.personal_script import locked_personal_draft
 
         personal = locked_personal_draft(goal)
-        if goal.status != GoalStatus.active or (
-            personal is None and not goal.course_version_id
-        ):
+        if goal.status != GoalStatus.active or (personal is None and not goal.course_version_id):
             raise AppError(
                 code="GOAL_NOT_CONFIRMED",
                 message="目标计划尚未确认，无法进入完成项目",
@@ -528,7 +565,8 @@ class ProjectService:
             stored = self._projects.put_project(project)
             return ProjectView(project=stored, stages=tuple(stage_records))
 
-        return run_in_project_transaction(self._projects, _create)
+        # Materialization is also a fenced write when backed by PostgreSQL.
+        return run_in_project_transaction(self._projects, _create, goal=goal)
 
 
 def project_view_to_response(view: ProjectView) -> dict[str, Any]:

@@ -82,9 +82,7 @@ def _split(
             "object_key": result.object_key,
             "checksum_sha256": result.checksum_sha256,
             "download_expires_at": (
-                result.download_expires_at.isoformat()
-                if result.download_expires_at
-                else None
+                result.download_expires_at.isoformat() if result.download_expires_at else None
             ),
             "error_code": result.error_code,
             "proof": result.proof,
@@ -100,9 +98,7 @@ def _split(
         return result.job_id, owner, payload, None
     if hasattr(result, "to_dict") and hasattr(result, "id"):
         owner = str(
-            getattr(result, "user_id", None)
-            or getattr(result, "owner_user_id", None)
-            or ""
+            getattr(result, "user_id", None) or getattr(result, "owner_user_id", None) or ""
         )
         return str(result.id), owner, result.to_dict(), None
     if kind == "mastery_projection":
@@ -257,9 +253,7 @@ def apply_row(kind: str, payload: dict[str, Any], content: bytes | None) -> None
                 rubric_criterion_id=payload.get("rubric_criterion_id") or "can_do",
                 reason_codes=tuple(payload.get("reason_codes") or ()),
                 created_at=(
-                    _dt(payload["created_at"])
-                    if payload.get("created_at")
-                    else datetime.now()
+                    _dt(payload["created_at"]) if payload.get("created_at") else datetime.now()
                 ),
             )
         )
@@ -286,6 +280,11 @@ def apply_row(kind: str, payload: dict[str, Any], content: bytes | None) -> None
         from app.core.project import get_project_store
         from app.domain.project.models import GoalProjectRecord
 
+        # The PostgreSQL project adapter reads these rows directly and only
+        # permits writes inside a fenced Goal transaction.
+        if getattr(get_project_store(), "durable_transactions", False):
+            return
+
         get_project_store().put_project(
             GoalProjectRecord(
                 id=payload["id"],
@@ -306,6 +305,9 @@ def apply_row(kind: str, payload: dict[str, Any], content: bytes | None) -> None
     if kind == "project_stage":
         from app.core.project import get_project_store
         from app.domain.project.models import ProjectStageRecord
+
+        if getattr(get_project_store(), "durable_transactions", False):
+            return
 
         get_project_store().put_stage(
             ProjectStageRecord(

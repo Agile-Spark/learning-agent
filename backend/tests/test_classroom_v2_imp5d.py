@@ -162,7 +162,7 @@ def test_api_snapshot_journal_cancel_sse() -> None:
     seed_confirmed_goal(goal_id="g", owner_user_id="usr_imp5d", version="personal:g:1")
     create = client.post(
         "/api/v2/classroom/threads",
-        headers={"X-CSRF-Token": csrf},
+        headers={"X-CSRF-Token": csrf, "Idempotency-Key": str(uuid.uuid4())},
         json={
             "goal_id": "g",
             "curriculum_version": "personal:g:1",

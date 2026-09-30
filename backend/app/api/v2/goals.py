@@ -4,21 +4,30 @@ from __future__ import annotations
 
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, Header, Request, Response
+from fastapi import APIRouter, Depends, Header, Query, Request, Response
 from fastapi.responses import StreamingResponse
 
-from app.api.stream_turn import SSE_HEADERS, iter_generation_sse
 from app.api.v2.schemas import (
     DiagnosticAnswerRequest,
     DiagnosticAnswerResponse,
     DiagnosticSessionResponse,
     GoalClarifyRequest,
     GoalClarifyResponse,
+    GoalClassroomEnterResponse,
+    GoalComposerRequest,
+    GoalConversationAcceptedResponse,
+    GoalConversationTurnRequest,
     GoalCreateRequest,
+    GoalCreationSessionResponse,
     GoalDeletionResponse,
     GoalListResponse,
     GoalProfileResponse,
     GoalResponse,
+    GoalSyllabusConfirmRequest,
+    GoalSyllabusConfirmResponse,
+    GoalSyllabusGenerateRequest,
+    GoalTopicCompletionRequest,
+    GoalTopicCompletionResponse,
     PlanConfirmRequest,
     PlanConfirmResponse,
     PlanPreviewResponse,
@@ -27,6 +36,7 @@ from app.api.v2.schemas import (
     PlanReviseRequest,
     PlanReviseResponse,
 )
+from app.application.goal_listing import page as page_goals
 from app.application.goal_service import (
     GoalService,
     diagnostic_answer_to_response,
@@ -37,15 +47,8 @@ from app.application.goal_service import (
     plan_preview_to_response,
     plan_revise_to_response,
 )
-from app.application.mvp54_goal import (
-    ensure_pending_question,
-    run_abandon_syllabus,
-    run_finish_syllabus,
-    run_retry_syllabus,
-)
 from app.core.auth import Principal, require_user
 from app.core.errors import OPENAPI_ERROR_RESPONSES, AppError, ErrorResponse, get_request_id
-from app.core.goals import get_goal_store
 from app.modules.learning.public import LearningService
 
 router = APIRouter(tags=["goals"])
@@ -97,13 +100,20 @@ def _to_goal_response(goal: Any) -> GoalResponse:
     description="Returns goals owned by the authenticated subject only.",
 )
 def list_goals(
+    status: Annotated[str | None, Query(max_length=32)] = None,
+    sort: Annotated[str, Query(pattern="^(updated_at|created_at|progress)$")] = "updated_at",
+    limit: Annotated[int, Query(ge=1, le=50)] = 20,
+    cursor: Annotated[str | None, Query()] = None,
     principal: Principal = Depends(require_user),
     service: GoalService = Depends(get_goal_service),
 ) -> GoalListResponse:
-    items = service.list_goals(principal)
+    items, next_cursor = page_goals(
+        service.list_goals(principal), owner=principal.user_id, status=status,
+        sort=sort, limit=limit, cursor=cursor,
+    )
     return GoalListResponse(
         items=[_to_goal_response(g) for g in items],
-        next_cursor=None,
+        next_cursor=next_cursor,
     )
 
 
@@ -148,8 +158,178 @@ def get_goal(
     principal: Principal = Depends(require_user),
     service: GoalService = Depends(get_goal_service),
 ) -> GoalResponse:
-    goal = service.get_goal(principal, goal_id)
+    goal = service.get_goal(principal, goal_id, read_deleted=True)
     return _to_goal_response(goal)
+
+
+@router.get(
+    "/goals/{goal_id}/creation-session",
+    response_model=GoalCreationSessionResponse,
+    responses=GOAL_ERROR_RESPONSES,
+    summary="Resume a pending goal creation session",
+)
+def get_creation_session(
+    goal_id: str,
+    limit: Annotated[int, Query(ge=1, le=50)] = 20,
+    before_seq: Annotated[int | None, Query(ge=1)] = None,
+    principal: Principal = Depends(require_user),
+    service: GoalService = Depends(get_goal_service),
+) -> GoalCreationSessionResponse:
+    payload = service.creation_session(
+        principal, goal_id, limit=limit, before_seq=before_seq
+    )
+    return GoalCreationSessionResponse.model_validate(payload)
+
+
+@router.put(
+    "/goals/{goal_id}/creation-session/composer",
+    response_model=GoalCreationSessionResponse,
+    responses=GOAL_ERROR_RESPONSES,
+    summary="Save an unsent goal composer draft",
+)
+def put_creation_composer(
+    goal_id: str,
+    body: GoalComposerRequest,
+    principal: Principal = Depends(require_user),
+    service: GoalService = Depends(get_goal_service),
+) -> GoalCreationSessionResponse:
+    payload = service.save_creation_composer(
+        principal,
+        goal_id,
+        composer=body.composer,
+        expected_revision=body.expected_revision,
+    )
+    return GoalCreationSessionResponse.model_validate(payload)
+
+
+@router.post(
+    "/goals/{goal_id}/conversation/turns",
+    response_model=GoalConversationAcceptedResponse,
+    status_code=202,
+    responses=GOAL_ERROR_RESPONSES,
+    summary="Submit a goal conversation turn",
+)
+def submit_conversation_turn(
+    goal_id: str,
+    body: GoalConversationTurnRequest,
+    idempotency_key: IdempotencyKeyHeader,
+    principal: Principal = Depends(require_user),
+    service: GoalService = Depends(get_goal_service),
+) -> GoalConversationAcceptedResponse:
+    payload = service.submit_conversation_turn(
+        principal,
+        goal_id,
+        kind=body.kind,
+        content=body.content,
+        idempotency_key=idempotency_key,
+    )
+    return GoalConversationAcceptedResponse.model_validate(payload)
+
+
+@router.post(
+    "/goals/{goal_id}/conversation/topic-completion",
+    response_model=GoalTopicCompletionResponse,
+    status_code=202,
+    responses=GOAL_ERROR_RESPONSES,
+    summary="Complete a missing learning topic after clarification quota is exhausted",
+)
+def complete_goal_topic(
+    goal_id: str,
+    body: GoalTopicCompletionRequest,
+    idempotency_key: IdempotencyKeyHeader,
+    principal: Principal = Depends(require_user),
+    service: GoalService = Depends(get_goal_service),
+) -> GoalTopicCompletionResponse:
+    payload = service.complete_topic(
+        principal,
+        goal_id,
+        content=body.content,
+        idempotency_key=idempotency_key,
+    )
+    return GoalTopicCompletionResponse.model_validate(payload)
+
+
+@router.post(
+    "/goals/{goal_id}/syllabus/generate",
+    response_model=GoalConversationAcceptedResponse,
+    status_code=202,
+    responses=GOAL_ERROR_RESPONSES,
+    summary="Generate the first goal syllabus",
+)
+def generate_goal_syllabus(
+    goal_id: str,
+    idempotency_key: IdempotencyKeyHeader,
+    body: GoalSyllabusGenerateRequest | None = None,
+    principal: Principal = Depends(require_user),
+    service: GoalService = Depends(get_goal_service),
+) -> GoalConversationAcceptedResponse:
+    payload = service.request_syllabus_generation(
+        principal,
+        goal_id,
+        regenerate=False,
+        idempotency_key=idempotency_key,
+        retry_of_request_id=body.retry_of_request_id if body is not None else None,
+    )
+    return GoalConversationAcceptedResponse.model_validate(payload)
+
+
+@router.post(
+    "/goals/{goal_id}/syllabus/regenerate",
+    response_model=GoalConversationAcceptedResponse,
+    status_code=202,
+    responses=GOAL_ERROR_RESPONSES,
+    summary="Regenerate the goal syllabus",
+)
+def regenerate_goal_syllabus(
+    goal_id: str,
+    idempotency_key: IdempotencyKeyHeader,
+    principal: Principal = Depends(require_user),
+    service: GoalService = Depends(get_goal_service),
+) -> GoalConversationAcceptedResponse:
+    payload = service.request_syllabus_generation(
+        principal, goal_id, regenerate=True, idempotency_key=idempotency_key
+    )
+    return GoalConversationAcceptedResponse.model_validate(payload)
+
+
+@router.post(
+    "/goals/{goal_id}/syllabus/confirm",
+    response_model=GoalSyllabusConfirmResponse,
+    responses=GOAL_ERROR_RESPONSES,
+    summary="Confirm the current goal syllabus version",
+)
+def confirm_goal_syllabus(
+    goal_id: str,
+    body: GoalSyllabusConfirmRequest,
+    idempotency_key: IdempotencyKeyHeader,
+    principal: Principal = Depends(require_user),
+    service: GoalService = Depends(get_goal_service),
+) -> GoalSyllabusConfirmResponse:
+    payload = service.confirm_syllabus(
+        principal,
+        goal_id,
+        expected_version=body.expected_version,
+        idempotency_key=idempotency_key,
+    )
+    return GoalSyllabusConfirmResponse.model_validate(payload)
+
+
+@router.post(
+    "/goals/{goal_id}/classroom/enter",
+    response_model=GoalClassroomEnterResponse,
+    responses=GOAL_ERROR_RESPONSES,
+    summary="Enter the goal classroom atomically",
+)
+def enter_goal_classroom(
+    goal_id: str,
+    idempotency_key: IdempotencyKeyHeader,
+    principal: Principal = Depends(require_user),
+    service: GoalService = Depends(get_goal_service),
+) -> GoalClassroomEnterResponse:
+    payload = service.enter_classroom(
+        principal, goal_id, idempotency_key=idempotency_key
+    )
+    return GoalClassroomEnterResponse.model_validate(payload)
 
 
 @router.get(
@@ -181,12 +361,29 @@ def get_goal_profile(
     )
 
 
+@router.post(
+    "/goals/{goal_id}/archive",
+    response_model=GoalResponse,
+    responses=GOAL_ERROR_RESPONSES,
+    summary="Archive a completed goal",
+    description="Only completed goals can be archived; archived goals remain read-only.",
+)
+def archive_goal(
+    goal_id: str,
+    idempotency_key: IdempotencyKeyHeader,
+    principal: Principal = Depends(require_user),
+    service: GoalService = Depends(get_goal_service),
+) -> GoalResponse:
+    goal = service.archive_goal(principal, goal_id, idempotency_key=idempotency_key)
+    return _to_goal_response(goal)
+
+
 @router.delete(
     "/goals/{goal_id}",
     response_model=GoalDeletionResponse,
     responses=GOAL_ERROR_RESPONSES,
-    summary="Permanently delete a learning goal",
-    description="Deletes a goal after active work has stopped and keeps an idempotent tombstone.",
+    summary="Soft-delete a learning goal",
+    description="Marks an eligible goal deleted while retaining its learning data read-only.",
 )
 def delete_goal(
     goal_id: str,
@@ -231,13 +428,8 @@ def get_deletion_request(
     "/goals/{goal_id}/clarify",
     response_model=GoalClarifyResponse,
     responses=GOAL_ERROR_RESPONSES,
-    summary="Submit clarification answers",
-    description=(
-        "Applies user answers for open goal fields. Allowed while status is "
-        "`draft` or `clarifying` (draft→clarifying on first clarify). "
-        "Ambiguous fields stay open — never silently invented. "
-        "Requires Idempotency-Key and CSRF."
-    ),
+    summary="Retired legacy clarification route",
+    description="Use POST /goals/{goal_id}/conversation/turns.",
 )
 def clarify_goal(
     goal_id: str,
@@ -293,11 +485,8 @@ def get_diagnostic(
 @router.post(
     "/goals/{goal_id}/diagnostic/followups",
     responses=GOAL_ERROR_RESPONSES,
-    summary="Stream the next diagnostic question",
-    description=(
-        "Reads no model on GET. This POST streams the question stem and "
-        "saves it only if the client stays connected."
-    ),
+    summary="Retired legacy diagnostic follow-up route",
+    description="Use POST /goals/{goal_id}/conversation/turns.",
 )
 def post_diagnostic_followup(
     goal_id: str,
@@ -305,32 +494,16 @@ def post_diagnostic_followup(
     principal: Principal = Depends(require_user),
     service: GoalService = Depends(get_goal_service),
 ) -> StreamingResponse:
-    goal = service.get_goal(principal, goal_id)
-
-    def work() -> dict[str, Any]:
-        stored = ensure_pending_question(goal, get_goal_store(), locale="zh")
-        view = service.get_or_start_diagnostic(principal, stored.id)
-        payload = diagnostic_session_to_response(view, request_id=get_request_id(request))
-        return DiagnosticSessionResponse.model_validate(payload).model_dump(mode="json")
-
-    return StreamingResponse(
-        iter_generation_sse(work, lambda payload: payload),
-        media_type="text/event-stream",
-        headers=SSE_HEADERS,
-    )
+    _ = request
+    service.reject_legacy_goal_write(principal, goal_id)
 
 
 @router.post(
     "/goals/{goal_id}/diagnostic/answers",
     response_model=DiagnosticAnswerResponse,
     responses=GOAL_ERROR_RESPONSES,
-    summary="Submit diagnostic answer",
-    description=(
-        "Grades one answer via the deterministic rule engine. Strict order. "
-        "After all required questions, migrates `diagnosing`→`plan_ready` and "
-        "returns capability_summary (advisory; no mastery write). "
-        "Requires Idempotency-Key and CSRF."
-    ),
+    summary="Retired legacy diagnostic answer route",
+    description="Use POST /goals/{goal_id}/conversation/turns.",
 )
 def submit_diagnostic_answer(
     goal_id: str,
@@ -364,7 +537,8 @@ def submit_diagnostic_answer(
 @router.post(
     "/goals/{goal_id}/diagnostic/finish",
     responses=GOAL_ERROR_RESPONSES,
-    summary="Finish diagnostic and stream a syllabus",
+    summary="Retired diagnostic syllabus generation route",
+    description="Use POST /goals/{goal_id}/syllabus/generate.",
 )
 def finish_diagnostic(
     goal_id: str,
@@ -372,35 +546,18 @@ def finish_diagnostic(
     principal: Principal = Depends(require_user),
     service: GoalService = Depends(get_goal_service),
 ) -> StreamingResponse:
-    goal = service.get_goal(principal, goal_id)
-
-    def work() -> dict[str, Any]:
-        entity = run_finish_syllabus(
-            get_goal_store(),
-            principal,
-            goal,
-            idempotency_key=idempotency_key,
-        )
-        return _to_goal_response(entity).model_dump(mode="json")
-
-    return StreamingResponse(
-        iter_generation_sse(work, lambda payload: payload),
-        media_type="text/event-stream",
-        headers=SSE_HEADERS,
-    )
+    _ = idempotency_key
+    service.reject_legacy_goal_write(principal, goal_id)
 
 
 @router.get(
     "/goals/{goal_id}/plan",
     response_model=PlanPreviewResponse,
     responses=GOAL_ERROR_RESPONSES,
-    summary="Preview learning plan",
+    summary="Read legacy learning plan",
     description=(
-        "Reads store `diagnostic_json` (not GET /diagnostic) and generates a "
-        "full-path plan from `course_catalog_v0_mock`. First call from "
-        "`plan_ready` sidecars to `awaiting_confirmation`. "
-        "`awaiting_confirmation` / `active` are read-only. "
-        "Never skips nodes from diagnostic scores. Cross-user → 404."
+        "Returns a stored draft without changing goal state. "
+        "Confirm through /syllabus/confirm."
     ),
 )
 def get_plan(
@@ -418,7 +575,8 @@ def get_plan(
     "/goals/{goal_id}/plan",
     response_model=PlanPreviewResponse,
     responses=GOAL_ERROR_RESPONSES,
-    summary="Hand-edit the same syllabus draft",
+    summary="Retired manual syllabus edit route",
+    description="Manual edits are unavailable; request outline changes through goal conversation.",
 )
 def put_plan(
     goal_id: str,
@@ -438,7 +596,8 @@ def put_plan(
 @router.post(
     "/goals/{goal_id}/plan/refine",
     responses=GOAL_ERROR_RESPONSES,
-    summary="Stream a natural-language syllabus optimization",
+    summary="Retired legacy syllabus refinement route",
+    description="Use POST /goals/{goal_id}/conversation/turns for outline adjustment.",
 )
 def refine_plan(
     goal_id: str,
@@ -448,28 +607,15 @@ def refine_plan(
     principal: Principal = Depends(require_user),
     service: GoalService = Depends(get_goal_service),
 ) -> StreamingResponse:
-    def work() -> dict[str, Any]:
-        view, _status = service.refine_plan(
-            principal,
-            goal_id,
-            message=body.message,
-            locale=body.locale,
-            idempotency_key=idempotency_key,
-        )
-        payload = plan_preview_to_response(view, request_id=get_request_id(request))
-        return PlanPreviewResponse.model_validate(payload).model_dump(mode="json")
-
-    return StreamingResponse(
-        iter_generation_sse(work, lambda payload: payload),
-        media_type="text/event-stream",
-        headers=SSE_HEADERS,
-    )
+    _ = (body, request, idempotency_key)
+    service.reject_legacy_goal_write(principal, goal_id)
 
 
 @router.post(
     "/goals/{goal_id}/plan/abandon",
     responses=GOAL_ERROR_RESPONSES,
-    summary="Abandon the draft and stream a new syllabus",
+    summary="Retired legacy syllabus abandonment route",
+    description="Use POST /goals/{goal_id}/syllabus/regenerate.",
 )
 def abandon_plan(
     goal_id: str,
@@ -477,28 +623,15 @@ def abandon_plan(
     principal: Principal = Depends(require_user),
     service: GoalService = Depends(get_goal_service),
 ) -> StreamingResponse:
-    goal = service.get_goal(principal, goal_id)
-
-    def work() -> dict[str, Any]:
-        entity = run_abandon_syllabus(
-            get_goal_store(),
-            principal,
-            goal,
-            idempotency_key=idempotency_key,
-        )
-        return _to_goal_response(entity).model_dump(mode="json")
-
-    return StreamingResponse(
-        iter_generation_sse(work, lambda payload: payload),
-        media_type="text/event-stream",
-        headers=SSE_HEADERS,
-    )
+    _ = idempotency_key
+    service.reject_legacy_goal_write(principal, goal_id)
 
 
 @router.post(
     "/goals/{goal_id}/plan/retry",
     responses=GOAL_ERROR_RESPONSES,
-    summary="Retry syllabus generation as a stream",
+    summary="Retired legacy syllabus retry route",
+    description="Retry POST /goals/{goal_id}/syllabus/generate with retry_of_request_id.",
 )
 def retry_plan(
     goal_id: str,
@@ -506,35 +639,16 @@ def retry_plan(
     principal: Principal = Depends(require_user),
     service: GoalService = Depends(get_goal_service),
 ) -> StreamingResponse:
-    goal = service.get_goal(principal, goal_id)
-
-    def work() -> dict[str, Any]:
-        entity = run_retry_syllabus(
-            get_goal_store(),
-            principal,
-            goal,
-            idempotency_key=idempotency_key,
-        )
-        return _to_goal_response(entity).model_dump(mode="json")
-
-    return StreamingResponse(
-        iter_generation_sse(work, lambda payload: payload),
-        media_type="text/event-stream",
-        headers=SSE_HEADERS,
-    )
+    _ = idempotency_key
+    service.reject_legacy_goal_write(principal, goal_id)
 
 
 @router.post(
     "/goals/{goal_id}/plan/confirm",
     response_model=PlanConfirmResponse,
     responses=GOAL_ERROR_RESPONSES,
-    summary="Confirm plan and lock course version",
-    description=(
-        "Only from `awaiting_confirmation`: pins the personal curriculum "
-        "version and current node, marks `plan_json.locked=true`, and "
-        "activates the Goal. Does not create a classroom thread. "
-        "Requires Idempotency-Key and CSRF; plan_version mismatch returns 409."
-    ),
+    summary="Retired legacy plan confirmation route",
+    description="Use POST /goals/{goal_id}/syllabus/confirm with the current outline version.",
 )
 def confirm_plan(
     goal_id: str,
@@ -562,12 +676,8 @@ def confirm_plan(
     "/goals/{goal_id}/plan/revise",
     response_model=PlanReviseResponse,
     responses=GOAL_ERROR_RESPONSES,
-    summary="Request plan revision",
-    description=(
-        "User asks to modify the plan: `awaiting_confirmation`→`plan_ready`, "
-        "marks `plan_json.revision_status=stale`. Next GET /plan regenerates. "
-        "Does not re-run diagnostic. Requires Idempotency-Key and CSRF."
-    ),
+    summary="Retired legacy plan revision route",
+    description="Use POST /goals/{goal_id}/conversation/turns for outline adjustment.",
 )
 def revise_plan(
     goal_id: str,

@@ -13,6 +13,8 @@ import {
   confirmPlan,
   createGoal,
   finishDiagnostic,
+  getGoalDetail,
+  listGoals,
   postDiagnosticFollowup,
   refinePlan,
   retryPlan,
@@ -60,6 +62,8 @@ import type {
   DiagnosticAnswerRequest,
   GoalClarifyRequest,
   GoalCreateRequest,
+  GoalListSort,
+  GoalPhase,
   PlanConfirmRequest,
   PlanRefineRequest,
   PlanUpdateRequest,
@@ -81,7 +85,12 @@ import type {
   ProfileRolePut,
 } from '@/lib/schemas/profile';
 import type { ProjectStageSubmitRequest } from '@/lib/schemas/project';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query';
 
 function emitRuntimeAction(
   action: LearningAgentEventMap['runtime-action']['action']
@@ -140,6 +149,31 @@ export function useGoalsListQuery(enabled: boolean) {
   return useQuery({
     ...goalsListQueryOptions(),
     enabled,
+  });
+}
+
+export function useGoalsListPagesQuery(
+  enabled: boolean,
+  status?: GoalPhase,
+  sort: GoalListSort = 'updated_at'
+) {
+  return useInfiniteQuery({
+    queryKey: [...queryKeys.goals, 'list', status ?? 'all', sort],
+    initialPageParam: null as string | null,
+    queryFn: ({ signal, pageParam }) =>
+      listGoals({ signal, status, sort, limit: 20, cursor: pageParam }),
+    getNextPageParam: (page) => page.next_cursor ?? undefined,
+    enabled,
+    retry: false,
+  });
+}
+
+export function useGoalDetailQuery(goalId: string, enabled = true) {
+  return useQuery({
+    queryKey: [...queryKeys.goal(goalId), 'detail'],
+    queryFn: ({ signal }) => getGoalDetail(goalId, { signal }),
+    enabled: enabled && Boolean(goalId),
+    retry: false,
   });
 }
 

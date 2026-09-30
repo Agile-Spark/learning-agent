@@ -67,6 +67,7 @@ def _seed_goal(engine: Engine, *, goal_id: str, owner_user_id: str) -> None:
                 owner_user_id=owner_user_id,
                 raw_text="Classroom test",
                 status="active",
+                goal_phase="studying",
                 parsed_fields={},
             )
         )

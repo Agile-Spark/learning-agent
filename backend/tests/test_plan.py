@@ -9,7 +9,6 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
-from httpx import Response
 
 from app.core.auth import CSRF_HEADER
 from app.core.config import get_settings
@@ -92,7 +91,7 @@ def _answer(
     *,
     question_id: str,
     answer: Mapping[str, Any],
-) -> Response:
+) -> Any:
     return client.post(
         f"/api/v2/goals/{goal_id}/diagnostic/answers",
         headers={CSRF_HEADER: csrf, "Idempotency-Key": _idem_key()},

@@ -36,6 +36,38 @@
   "loadingBox": {
     "label": "加载中…"
   },
+  "anomalyBox": {
+    "401": {
+      "title": "请先登录",
+      "description": "登录后即可继续查看这部分内容。",
+      "action": "去登录"
+    },
+    "403": {
+      "title": "没有访问权限",
+      "description": "当前账号还不能查看这部分内容。",
+      "action": "返回首页"
+    },
+    "404": {
+      "title": "页面不存在",
+      "description": "你访问的页面不存在，或已经挪到别处。",
+      "action": "返回首页"
+    },
+    "500": {
+      "title": "服务开小差了",
+      "description": "服务器暂时遇到问题，请稍后再试一次。",
+      "action": "重试"
+    },
+    "502": {
+      "title": "服务暂时不可用",
+      "description": "上游服务没有及时响应，请稍后再试。",
+      "action": "重试"
+    },
+    "network": {
+      "title": "网络连接中断",
+      "description": "请检查网络连接后重试。",
+      "action": "重试"
+    }
+  },
   "nav": {
     "home": "个人中心",
     "goals": "目标",
@@ -316,14 +348,63 @@
     "historyLabel": "历史学习目标",
     "deleteGoal": "删除",
     "deleteGoalTitle": "删除学习目标？",
-    "deleteGoalBody": "将永久删除“{text}”及其课堂、练习、作品、画像、掌握度和复习记录，且无法恢复。",
+    "deleteGoalBody": "删除“{text}”后无法恢复，但会保留目标及学习记录供只读查看。",
     "deleteCancel": "取消",
     "deleteConfirm": "确认删除",
     "deleteWorking": "删除中…",
     "deleteSuccess": "目标已删除",
     "deleteProcessing": "删除请求已提交，正在处理",
     "deleteBlocked": "目标还有运行中的任务，暂未删除。请先在课堂停止任务后重试。",
-    "deleteUnavailable": "目标包含暂无法安全清理的资源，未执行删除。请稍后重试或联系支持。",
+    "deleteUnavailable": "目标当前无法安全停止运行任务，未执行删除。请稍后重试或联系支持。",
+    "syllabus": {
+      "timelineLabel": "学习大纲，第 {version} 版",
+      "version": "第 {version} 版",
+      "node": "第 {order} 节：{title}",
+      "minutes": "建议 {minutes} 分钟",
+      "knowledgePoints": "知识点",
+      "project": "完成项目",
+      "difficulty": {
+        "easy": "入门",
+        "medium": "进阶",
+        "hard": "挑战"
+      }
+    },
+    "creation": {
+      "title": "创建学习目标",
+      "intro": "先说说你想学什么，再一起整理学习方向。",
+      "restoring": "正在恢复目标与对话…",
+      "suggestions": "目标建议",
+      "placeholder": "描述你想学的内容…",
+      "clarificationRemaining": "还可追问 {remaining} 次",
+      "adjustmentRemaining": "还可调整大纲 {remaining} 次",
+      "saving": "正在保存草稿…",
+      "saveError": "草稿保存失败，请重试",
+      "sendError": "发送失败，请重试",
+      "turnsPending": "Agent 正在回复，请稍候…",
+      "messagePlaceholder": "继续补充你的学习目标…",
+      "generate": "生成大纲",
+      "regenerate": "重新生成大纲",
+      "generating": "正在生成大纲…",
+      "generationError": "生成大纲失败，请重试",
+      "retryGeneration": "重试生成大纲",
+      "agentError": "Agent 回复失败，请重试或补充目标信息。",
+      "agentRepairExhausted": "Agent 未能完成本次回复，请补充目标信息后重新发送。",
+      "confirm": "确认当前大纲",
+      "confirming": "正在确认…",
+      "confirmError": "确认大纲失败，请重试",
+      "versionChanged": "大纲已有更新，请查看最新版本后再次确认。",
+      "topicRequired": "还缺少明确的学习主题，请先补填主题。",
+      "topicInConversation": "还缺少明确的学习主题，请在追问中说明想学的内容。",
+      "topicLabel": "补填学习主题",
+      "topicPlaceholder": "例如：Python 数据分析",
+      "topicDescription": "普通追问次数已用尽，可单独补填一次主题；补填后再生成大纲。",
+      "topicSubmit": "提交学习主题",
+      "topicSubmitting": "正在提交主题…",
+      "topicInvalid": "请输入 1～200 字的学习主题。",
+      "topicUnrecognized": "无法识别学习主题，请写明具体想学的内容。",
+      "topicUnavailable": "暂时无法识别主题，请稍后重试。",
+      "topicNoLongerAvailable": "补填机会已用或目标状态已变化，请查看最新会话。"
+    },
     "dismissNotice": "关闭提示",
     "creating": "正在创建…",
     "createNeedText": "请先描述你的学习目标",
@@ -502,7 +583,61 @@
       "meets_rubric": "符合验收要点",
       "explainable": "结果可解释",
       "demo_ready": "可演示"
-    }
+    },
+    "phase": {
+      "pending_confirmation": "待确认",
+      "confirmed": "已确认",
+      "studying": "学习中",
+      "completed": "已完成",
+      "archived": "已归档",
+      "deleted": "已删除"
+    },
+    "list": {
+      "filter": "状态筛选",
+      "sort": "排序",
+      "all": "全部状态",
+      "filteredEmpty": "当前筛选没有目标",
+      "clearFilter": "清除筛选",
+      "cursorExpired": "列表已更新，已重新加载",
+      "loadMore": "加载更多",
+      "loadingMore": "加载中…",
+      "sorts": {
+        "updated_at": "最近更新",
+        "created_at": "创建时间",
+        "progress": "学习进度"
+      }
+    },
+    "detailTitle": "学习详情",
+    "detailProgress": "学习进度",
+    "detailProgressCount": "已完成 {done} / {total}（{percent}%）",
+    "detailNextStep": "下一步",
+    "detailSyllabus": "学习大纲（第 {version} 版）",
+    "detailLearningRecords": "学习记录",
+    "detailRecordsEmpty": "还没有学习记录",
+    "detailFeedback": "反馈总结",
+    "detailSelfCheck": "自检清单",
+    "detailSelfCheckEmpty": "暂无自检清单",
+    "detailDeletedReadonly": "已删除目标仅可查看，目标及学习记录已保留。",
+    "detailArchivedReadonly": "已归档目标仅可查看。",
+    "detailCompletedReadonly": "已完成目标仅可查看。",
+    "detailContinueCreation": "继续创建并确认大纲",
+    "detailGenerationState": "大纲生成状态：{state}",
+    "detailProgressHint": "节点全部完成后，还需要项目通过与自检提交，目标才会完成。",
+    "detailProjectPassed": "项目检查已通过",
+    "detailProjectPending": "项目尚未通过检查",
+    "detailGenerateSelfCheck": "生成自检清单",
+    "detailSelfCheckSubmitted": "自检已提交",
+    "detailSelfCheckUnsubmitted": "勾选后需提交，才会计入完成条件。",
+    "detailSubmitSelfCheck": "提交自检",
+    "detailGoalRecord": "目标学习记录",
+    "detailFeedbackPending": "反馈生成中",
+    "detailLegacyCompletion": "历史完成记录尚未完成新版条件核验。",
+    "detailFeedbackFailed": "反馈生成失败，可重试。",
+    "archiveGoal": "归档",
+    "archiveTitle": "归档学习目标？",
+    "archiveBody": "归档“{text}”后无法恢复，之后只能只读查看。",
+    "archiveConfirm": "确认归档",
+    "archiveSuccess": "目标已归档"
   },
   "classroom": {
     "title": "课堂",

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass
-from typing import Any, Generic, TypeVar
+from typing import Any
 
 from pydantic import BaseModel, ValidationError
 
@@ -17,11 +17,9 @@ from .errors import (
 )
 from .refs import ContractRef, ProviderCapabilities
 
-T = TypeVar("T", bound=BaseModel)
-
 
 @dataclass(frozen=True, slots=True)
-class ValidatedOutput(Generic[T]):
+class ValidatedOutput[T: BaseModel]:
     contract: ContractDefinition
     value: T
     usage: dict[str, int] | None = None

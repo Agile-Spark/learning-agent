@@ -17,9 +17,9 @@ from app.api.v2.classroom_sse import (
     iter_classroom_v2_sse,
     resolve_after_seq,
 )
+from app.application.goal_service import GoalService, get_goal_service
 from app.core.auth import Principal, require_user
 from app.core.errors import OPENAPI_ERROR_RESPONSES, AppError, ErrorResponse
-from app.domain.goal.status import GoalStatus
 from app.modules.classroom.contracts import (
     AcceptRunCommand,
     ActiveRunSnapshot,
@@ -27,7 +27,6 @@ from app.modules.classroom.contracts import (
     ApprovalView,
     CancelRunResult,
     ContextRef,
-    CreateThreadCommand,
     JournalEventView,
     JournalPage,
     MessagesPage,
@@ -35,7 +34,6 @@ from app.modules.classroom.contracts import (
 )
 from app.modules.classroom.public import ClassroomV2Facade, get_classroom_v2_facade
 from app.modules.identity.public import IdentityService
-from app.modules.learning.public import LearningService
 
 router = APIRouter(prefix="/classroom", tags=["classroom-v2"])
 
@@ -109,37 +107,25 @@ class RunResponse(BaseModel):
 )
 def post_thread(
     body: CreateThreadRequest,
+    idempotency_key: IdempotencyKeyHeader,
     principal: Principal = Depends(require_user),
-    facade: ClassroomV2Facade = Depends(get_classroom_v2_facade),
+    goal_service: GoalService = Depends(get_goal_service),
 ) -> ThreadResponse:
-    learning = LearningService()
-    goal = learning.get_goal(principal, body.goal_id)
-    if (
-        goal.status != GoalStatus.active
-        or goal.course_version_id != body.curriculum_version
-        or learning.classroom_progress(goal) is None
-    ):
-        raise AppError(
-            code="GOAL_NOT_CONFIRMED",
-            message="Goal has no matching confirmed curriculum",
-            status_code=422,
-        )
-    view = facade.create_thread(
-        owner_user_id=principal.user_id,
-        command=CreateThreadCommand(
-            goal_id=body.goal_id,
-            curriculum_version=body.curriculum_version,
-            business_version=body.business_version,
-        ),
+    payload = goal_service.enter_classroom(
+        principal,
+        body.goal_id,
+        idempotency_key=idempotency_key,
+        curriculum_version=body.curriculum_version,
+        business_version=body.business_version,
         thread_id=body.thread_id,
     )
     return ThreadResponse(
-        thread_id=view.thread_id,
-        goal_id=view.goal_id,
-        curriculum_version=view.curriculum_version,
-        business_version=view.business_version,
-        active_run_id=view.active_run_id,
-        event_head=view.event_head,
+        thread_id=payload["thread_id"],
+        goal_id=payload["goal_id"],
+        curriculum_version=payload["curriculum_version"],
+        business_version=payload["business_version"],
+        active_run_id=payload["active_run_id"],
+        event_head=payload["event_head"],
     )
 
 

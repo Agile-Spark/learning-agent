@@ -19,7 +19,7 @@ def _settings(**kwargs: object) -> Settings:
         "sandbox_backend": "mock",
     }
     base.update(kwargs)
-    return Settings(**base)  # type: ignore[arg-type]
+    return Settings(**base)
 
 
 def test_api_rejects_real_model_key() -> None:

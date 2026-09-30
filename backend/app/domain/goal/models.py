@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
 from app.domain.goal.clarify import ClarifySnapshot
-from app.domain.goal.status import GoalStatus
+from app.domain.goal.status import GoalPhase, GoalStatus
 
 if TYPE_CHECKING:
     from app.domain.diagnostic.models import DiagnosticSnapshot
@@ -25,13 +25,20 @@ class GoalEntity:
     owner_user_id: str
     raw_text: str
     status: GoalStatus
+    goal_phase: GoalPhase = GoalPhase.pending_confirmation
     course_version_id: str | None = None
     parsed_fields: dict[str, Any] = field(default_factory=dict)
     plan_json: dict[str, Any] | None = None
     diagnostic_json: dict[str, Any] | None = None
+    quota_policy: dict[str, int | str] | None = None
+    current_draft_version: int | None = None
+    confirmed_version: int | None = None
+    classroom_started_at: datetime | None = None
+    classroom_thread_id: str | None = None
     lifecycle_status: str = "active"
     fencing_version: int = 0
     deletion_request_id: str | None = None
+    deleted_at: datetime | None = None
     created_at: datetime = field(default_factory=utc_now)
     updated_at: datetime = field(default_factory=utc_now)
 
