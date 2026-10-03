@@ -1,1 +1,4 @@
-export { GoalChatMessagePlugin } from './GoalChatMessagePlugin';
+export {
+  type GoalChatMessage,
+  goalSyllabusMessagePlugin,
+} from './GoalChatMessagePlugin';

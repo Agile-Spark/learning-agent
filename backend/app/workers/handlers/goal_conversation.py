@@ -208,7 +208,14 @@ def drain_goal_conversation_runs(
                     )
                 except (AppError, KeyError):
                     pass
-                logger.warning("goal_conversation_run_failed error_code=%s", error_code)
+                logger.warning(
+                    "goal_conversation_run_failed error_code=%s details=%s "
+                    "error_type=%s error=%s",
+                    error_code,
+                    exc.details if isinstance(exc, AppError) else None,
+                    type(exc).__name__,
+                    str(exc),
+                )
         processed += 1
     return processed
 

@@ -52,7 +52,10 @@ def _syllabus(goal: GoalEntity) -> dict[str, Any] | None:
     version = doc.get("plan_version") or draft.get("version")
     if not isinstance(version, int):
         return None
-    return {"version": version, "nodes": list(draft.get("nodes") or [])}
+    syllabus = deepcopy(draft)
+    syllabus["version"] = version
+    syllabus["nodes"] = list(draft.get("nodes") or [])
+    return syllabus
 
 
 def _doc(goal_id: str) -> dict[str, Any]:

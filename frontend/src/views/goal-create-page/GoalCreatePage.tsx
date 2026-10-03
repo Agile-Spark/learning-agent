@@ -4,10 +4,11 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { AuthGateActions } from '@/components/auth-gate-actions';
-import { ChatConversation } from '@/components/chat-conversation';
-import { GoalChatMessagePlugin } from '@/components/goal-chat-message-plugin';
-import { GoalSyllabusTimeline } from '@/components/goal-syllabus';
-import { PromptInput } from '@/components/prompt-input';
+import {
+  type GoalChatMessage,
+  goalSyllabusMessagePlugin,
+} from '@/components/goal-chat-message-plugin';
+import type { ChatStatus } from '@/components/prompt-input';
 import { Link, usePathname, useRouter } from '@/i18n/navigation';
 import { ApiError } from '@/lib/api/errors';
 import {
@@ -23,6 +24,8 @@ import { useApiErrorMessage } from '@/lib/api/use-api-error-message';
 import { useMeQuery } from '@/lib/query/hooks';
 import { isUnauthenticated } from '@/lib/query/retry';
 import type { GoalCreationSession } from '@/lib/schemas/goal-creation';
+import { LearningChat } from '@/views/learning-chat/LearningChat';
+import type { LearningChatLabels } from '@/views/learning-chat/message/types';
 import {
   Alert,
   Button,
@@ -56,6 +59,10 @@ export function GoalCreatePage() {
   const [sessionRefreshError, setSessionRefreshError] = useState<string | null>(
     null
   );
+  const [revealedAssistant, setRevealedAssistant] = useState({
+    id: '',
+    length: 0,
+  });
   const idempotencyRef = useRef<string | null>(null);
   const followupKeyRef = useRef<string | null>(null);
   const lastSubmittedFollowupRef = useRef<string | null>(null);
@@ -67,12 +74,14 @@ export function GoalCreatePage() {
   const confirmKeyRef = useRef<string | null>(null);
   const revisionRef = useRef(0);
   const composerRef = useRef(composer);
-  const loadSessionRef = useRef<(id: string) => Promise<void>>(async () => {});
+  const loadSessionRef = useRef<
+    (id: string, showLoading?: boolean) => Promise<void>
+  >(async () => {});
   composerRef.current = composer;
 
   const loadSession = useCallback(
-    async (id: string) => {
-      setLoadPending(true);
+    async (id: string, showLoading = true) => {
+      if (showLoading) setLoadPending(true);
       setError(null);
       try {
         const restored = await getGoalCreationSession(id);
@@ -104,7 +113,7 @@ export function GoalCreatePage() {
         setSessionRefreshError(message);
         setError(message);
       } finally {
-        setLoadPending(false);
+        if (showLoading) setLoadPending(false);
       }
     },
     [apiErrorMessage, router, t]
@@ -145,67 +154,65 @@ export function GoalCreatePage() {
     return () => window.clearTimeout(timer);
   }, [apiErrorMessage, composer, goalId, loadPending, session, tc]);
 
-  const sendFirstMessage = useCallback(async () => {
-    const text = composer.trim();
-    if (!text || submitPending || goalId) {
-      return;
-    }
-    setSubmitPending(true);
-    setError(null);
-    idempotencyRef.current ??= crypto.randomUUID();
-    try {
-      const goal = await createGoal(
-        { raw_text: text },
-        { headers: { 'Idempotency-Key': idempotencyRef.current } }
-      );
-      setLoadPending(true);
-      router.replace(`/goals/create?goal=${encodeURIComponent(goal.id)}`);
-    } catch (cause) {
-      setError(apiErrorMessage(cause) || tc('sendError'));
-    } finally {
-      setSubmitPending(false);
-    }
-  }, [apiErrorMessage, composer, goalId, router, submitPending, tc]);
+  const sendFirstMessage = useCallback(
+    async (value = composer) => {
+      const text = value.trim();
+      if (!text || submitPending || goalId) {
+        return;
+      }
+      setSubmitPending(true);
+      setError(null);
+      idempotencyRef.current ??= crypto.randomUUID();
+      try {
+        const goal = await createGoal(
+          { raw_text: text },
+          { headers: { 'Idempotency-Key': idempotencyRef.current } }
+        );
+        setLoadPending(true);
+        router.replace(`/goals/create?goal=${encodeURIComponent(goal.id)}`);
+      } catch (cause) {
+        setError(apiErrorMessage(cause) || tc('sendError'));
+      } finally {
+        setSubmitPending(false);
+      }
+    },
+    [apiErrorMessage, composer, goalId, router, submitPending, tc]
+  );
 
-  const sendFollowupMessage = useCallback(async () => {
-    const text = composer.trim();
-    if (
-      !text ||
-      !goalId ||
-      !session ||
-      submitPending ||
-      session.in_flight_run_id
-    ) {
-      return;
-    }
-    setSubmitPending(true);
-    setError(null);
-    lastSubmittedFollowupRef.current = text;
-    followupKeyRef.current ??= crypto.randomUUID();
-    try {
-      const kind = session.current_draft_version
-        ? 'outline_adjustment'
-        : 'clarification';
-      await submitGoalConversationTurn(goalId, kind, text, {
-        headers: { 'Idempotency-Key': followupKeyRef.current },
-      });
-      followupKeyRef.current = null;
-      setComposer('');
-      await loadSession(goalId);
-    } catch (cause) {
-      setError(apiErrorMessage(cause) || tc('sendError'));
-    } finally {
-      setSubmitPending(false);
-    }
-  }, [
-    apiErrorMessage,
-    composer,
-    goalId,
-    loadSession,
-    session,
-    submitPending,
-    tc,
-  ]);
+  const sendFollowupMessage = useCallback(
+    async (value = composer) => {
+      const text = value.trim();
+      if (
+        !text ||
+        !goalId ||
+        !session ||
+        submitPending ||
+        session.in_flight_run_id
+      ) {
+        return;
+      }
+      setSubmitPending(true);
+      setError(null);
+      lastSubmittedFollowupRef.current = text;
+      followupKeyRef.current ??= crypto.randomUUID();
+      try {
+        const kind = session.current_draft_version
+          ? 'outline_adjustment'
+          : 'clarification';
+        await submitGoalConversationTurn(goalId, kind, text, {
+          headers: { 'Idempotency-Key': followupKeyRef.current },
+        });
+        followupKeyRef.current = null;
+        setComposer('');
+        await loadSession(goalId, false);
+      } catch (cause) {
+        setError(apiErrorMessage(cause) || tc('sendError'));
+      } finally {
+        setSubmitPending(false);
+      }
+    },
+    [apiErrorMessage, composer, goalId, loadSession, session, submitPending, tc]
+  );
 
   const submitTopic = useCallback(async () => {
     if (!goalId || !session?.topic_completion_available || topicPending) {
@@ -220,7 +227,7 @@ export function GoalCreatePage() {
       });
       topicKeyRef.current = null;
       setTopicText('');
-      await loadSession(goalId);
+      await loadSession(goalId, false);
     } catch (cause) {
       if (cause instanceof ApiError) {
         if (cause.code === 'INVALID_TOPIC_TEXT') {
@@ -233,7 +240,7 @@ export function GoalCreatePage() {
           cause.code === 'TOPIC_COMPLETION_USED' ||
           cause.code === 'STATE_TRANSITION_DENIED'
         ) {
-          await loadSession(goalId);
+          await loadSession(goalId, false);
           setError(tc('topicNoLongerAvailable'));
         } else {
           setTopicError(apiErrorMessage(cause));
@@ -278,7 +285,7 @@ export function GoalCreatePage() {
           : session.retryable_generation_request_id,
       });
       generationKeyRef.current = null;
-      await loadSession(goalId);
+      await loadSession(goalId, false);
     } catch (cause) {
       if (cause instanceof ApiError && cause.code === 'TOPIC_REQUIRED') {
         setError(
@@ -346,11 +353,37 @@ export function GoalCreatePage() {
     // Keep polling after a transient refresh failure. A one-shot timeout can
     // leave the page stuck on “replying” forever when the API restarts.
     const timer = window.setInterval(
-      () => void loadSessionRef.current(goalId),
+      () => void loadSessionRef.current(goalId, false),
       1500
     );
     return () => window.clearInterval(timer);
   }, [goalId, session?.in_flight_run_id]);
+
+  const turns = [...(session?.turns ?? [])].sort(
+    (left, right) => left.seq - right.seq
+  );
+  const latestAssistant = [...turns]
+    .reverse()
+    .find((turn) => turn.role === 'assistant');
+  const lastAssistantId = latestAssistant?.turn_id;
+  const latestAssistantId = latestAssistant?.turn_id ?? '';
+  const latestAssistantContent = latestAssistant?.content ?? '';
+  useEffect(() => {
+    if (!latestAssistantId || revealedAssistant.id !== latestAssistantId) {
+      const timer = window.setTimeout(() => {
+        setRevealedAssistant({ id: latestAssistantId, length: 0 });
+      }, 0);
+      return () => window.clearTimeout(timer);
+    }
+    if (revealedAssistant.length >= latestAssistantContent.length) return;
+    const timer = window.setTimeout(() => {
+      setRevealedAssistant((current) => ({
+        id: current.id,
+        length: Math.min(current.length + 1, latestAssistantContent.length),
+      }));
+    }, 16);
+    return () => window.clearTimeout(timer);
+  }, [latestAssistantContent, latestAssistantId, revealedAssistant]);
 
   if (meQuery.isPending) {
     return (
@@ -375,13 +408,64 @@ export function GoalCreatePage() {
     );
   }
 
-  const turns = [...(session?.turns ?? [])].sort(
-    (left, right) => left.seq - right.seq
-  );
-  const lastAssistantId = [...turns]
-    .reverse()
-    .find((turn) => turn.role === 'assistant')?.turn_id;
   const draft = session?.draft ?? null;
+  const chatLabels: LearningChatLabels = {
+    approve: t('dashboard.chatLabels.approve'),
+    approvalNeeded: t('dashboard.chatLabels.approvalNeeded'),
+    assistantAvatar: t('dashboard.assistantAlt'),
+    assistantAvatarFallback: 'AI',
+    attach: t('dashboard.chatLabels.attach'),
+    copy: t('dashboard.chatLabels.copy'),
+    loading: tc('turnsPending'),
+    menu: t('dashboard.chatLabels.menu'),
+    model: t('dashboard.chatLabels.model'),
+    placeholder: goalId ? tc('messagePlaceholder') : tc('placeholder'),
+    regenerate: t('dashboard.chatLabels.regenerate'),
+    reject: t('dashboard.chatLabels.reject'),
+    removeAttachment: t('dashboard.chatLabels.removeAttachment'),
+    scrollToBottom: t('dashboard.scrollToBottom'),
+    selectModel: t('dashboard.chatLabels.selectModel'),
+    send: t('chatSend'),
+    stop: t('dashboard.chatLabels.stop'),
+    thumbsDown: t('dashboard.chatLabels.thumbsDown'),
+    thumbsUp: t('dashboard.chatLabels.thumbsUp'),
+    toolUsed: t('dashboard.chatLabels.toolUsed'),
+  };
+  const assistantIsStreaming = Boolean(
+    latestAssistant &&
+    revealedAssistant.id === latestAssistant.turn_id &&
+    revealedAssistant.length < latestAssistant.content.length
+  );
+  const chatMessages: GoalChatMessage[] = [
+    ...turns.map((turn) => {
+      const isLatestAssistant = turn.turn_id === lastAssistantId;
+      const text =
+        isLatestAssistant && turn.role === 'assistant'
+          ? turn.content.slice(0, revealedAssistant.length)
+          : turn.content;
+      return {
+        id: turn.turn_id,
+        role: turn.role === 'user' ? ('user' as const) : ('assistant' as const),
+        status: (isLatestAssistant && assistantIsStreaming
+          ? 'streaming'
+          : 'complete') as GoalChatMessage['status'],
+        text,
+        syllabus:
+          isLatestAssistant && !assistantIsStreaming ? draft : undefined,
+      };
+    }),
+    ...(session?.in_flight_run_id
+      ? [
+          {
+            id: 'goal-agent-pending',
+            role: 'assistant' as const,
+            status: 'skeleton' as const,
+            loaderLabel: tc('turnsPending'),
+          },
+        ]
+      : []),
+  ];
+  const chatStatus: ChatStatus = submitPending ? 'submitted' : 'ready';
   const canRequestSyllabus =
     session &&
     !draft &&
@@ -391,7 +475,7 @@ export function GoalCreatePage() {
           session.clarification.used >= session.clarification.warning_at)));
 
   return (
-    <section className="mx-auto max-w-4xl py-8">
+    <section className="mx-auto flex h-full min-h-0 w-full max-w-4xl flex-col py-8">
       <Link href="/goals" className="text-sm font-medium text-accent">
         ← {t('backToList')}
       </Link>
@@ -442,36 +526,84 @@ export function GoalCreatePage() {
       {session && !loadPending ? (
         <>
           <div className="mt-6" aria-live="polite">
-            <p>
-              {tc('clarificationRemaining', {
-                remaining: session.clarification.remaining,
-              })}
-            </p>
-            <p>
-              {tc('adjustmentRemaining', {
-                remaining: session.adjustment.remaining,
-              })}
-            </p>
+            {session.clarification.remaining < 5 ? (
+              <p>
+                {tc('clarificationRemaining', {
+                  remaining: session.clarification.remaining,
+                })}
+              </p>
+            ) : null}
+            {session.adjustment.remaining < 5 ? (
+              <p>
+                {tc('adjustmentRemaining', {
+                  remaining: session.adjustment.remaining,
+                })}
+              </p>
+            ) : null}
           </div>
-          <ChatConversation className="mt-6 max-h-[min(60vh,42rem)]">
-            <ChatConversation.Content>
-              {turns.map((turn) => (
-                <GoalChatMessagePlugin
-                  key={turn.turn_id}
-                  turn={turn}
-                  syllabus={turn.turn_id === lastAssistantId ? draft : null}
-                />
-              ))}
-              <ChatConversation.ScrollAnchor />
-            </ChatConversation.Content>
-            <ChatConversation.ScrollButton />
-          </ChatConversation>
-          {!lastAssistantId && draft ? (
-            <GoalSyllabusTimeline syllabus={draft} />
-          ) : null}
-          {session.current_question ? (
-            <p className="mt-4 text-sm">{session.current_question}</p>
-          ) : null}
+          <div className="mt-6 min-h-0 flex-1">
+            <LearningChat
+              className="h-full rounded-2xl border border-border bg-surface"
+              emptyState={null}
+              isDisabled={
+                submitPending ||
+                topicPending ||
+                generationPending ||
+                confirmPending ||
+                Boolean(session.in_flight_run_id) ||
+                (session.current_draft_version
+                  ? session.adjustment.remaining === 0
+                  : session.clarification.remaining === 0)
+              }
+              labels={chatLabels}
+              messages={chatMessages}
+              onSubmit={(value) => void sendFollowupMessage(value)}
+              onValueChange={setComposer}
+              plugins={[goalSyllabusMessagePlugin]}
+              status={chatStatus}
+              stickToBottomKey={`${chatMessages.length}:${draft?.version ?? 0}`}
+              toolbarStart={
+                <>
+                  {canRequestSyllabus ||
+                  (draft && session.adjustment.remaining > 0) ? (
+                    <Button
+                      size="sm"
+                      variant={canRequestSyllabus ? 'primary' : 'secondary'}
+                      isDisabled={
+                        generationPending ||
+                        topicPending ||
+                        Boolean(session.in_flight_run_id)
+                      }
+                      onPress={() => void requestSyllabus()}
+                    >
+                      {generationPending
+                        ? tc('generating')
+                        : draft
+                          ? tc('regenerate')
+                          : session.retryable_generation_request_id
+                            ? tc('retryGeneration')
+                            : tc('generate')}
+                    </Button>
+                  ) : null}
+                  {draft ? (
+                    <Button
+                      size="sm"
+                      variant="primary"
+                      isDisabled={
+                        confirmPending ||
+                        generationPending ||
+                        Boolean(session.in_flight_run_id)
+                      }
+                      onPress={() => void confirmSyllabus()}
+                    >
+                      {confirmPending ? tc('confirming') : tc('confirm')}
+                    </Button>
+                  ) : null}
+                </>
+              }
+              value={composer}
+            />
+          </div>
           {session.agent_phase === 'error' ? (
             <p className="mt-4 text-sm text-danger" role="alert">
               {session.error_code === 'TOPIC_REQUIRED'
@@ -485,40 +617,6 @@ export function GoalCreatePage() {
             <p className="mt-2 text-sm text-danger" role="alert">
               {sessionRefreshError}
             </p>
-          ) : null}
-          {canRequestSyllabus || (draft && session.adjustment.remaining > 0) ? (
-            <Button
-              className="mt-5"
-              variant={canRequestSyllabus ? 'primary' : 'secondary'}
-              isDisabled={
-                generationPending ||
-                topicPending ||
-                Boolean(session.in_flight_run_id)
-              }
-              onPress={() => void requestSyllabus()}
-            >
-              {generationPending
-                ? tc('generating')
-                : draft
-                  ? tc('regenerate')
-                  : session.retryable_generation_request_id
-                    ? tc('retryGeneration')
-                    : tc('generate')}
-            </Button>
-          ) : null}
-          {draft ? (
-            <Button
-              className="mt-5 ml-3"
-              variant="primary"
-              isDisabled={
-                confirmPending ||
-                generationPending ||
-                Boolean(session.in_flight_run_id)
-              }
-              onPress={() => void confirmSyllabus()}
-            >
-              {confirmPending ? tc('confirming') : tc('confirm')}
-            </Button>
           ) : null}
           {session.topic_completion_available ? (
             <div className="mt-6 space-y-3">
@@ -558,46 +656,19 @@ export function GoalCreatePage() {
           ) : null}
         </>
       ) : null}
-      {!loadPending && (!goalId || session) ? (
-        <div className="mt-8">
-          <PromptInput
-            value={composer}
+      {!loadPending && !session ? (
+        <div className="mt-8 min-h-0 flex-1">
+          <LearningChat
+            className="h-full rounded-2xl border border-border bg-surface"
+            emptyState={null}
+            isDisabled={submitPending}
+            labels={chatLabels}
+            messages={[]}
+            onSubmit={(value) => void sendFirstMessage(value)}
             onValueChange={setComposer}
-            onSubmit={() =>
-              void (goalId ? sendFollowupMessage() : sendFirstMessage())
-            }
-            status={submitPending ? 'submitted' : 'ready'}
-            isDisabled={
-              submitPending ||
-              topicPending ||
-              generationPending ||
-              confirmPending ||
-              (Boolean(goalId) &&
-                (!session ||
-                  Boolean(session.in_flight_run_id) ||
-                  (session.current_draft_version
-                    ? session.adjustment.remaining === 0
-                    : session.clarification.remaining === 0)))
-            }
-          >
-            <PromptInput.Shell>
-              <PromptInput.Content>
-                <PromptInput.TextArea
-                  placeholder={
-                    goalId ? tc('messagePlaceholder') : tc('placeholder')
-                  }
-                />
-              </PromptInput.Content>
-              <PromptInput.Toolbar>
-                <PromptInput.ToolbarEnd>
-                  <PromptInput.Send />
-                </PromptInput.ToolbarEnd>
-              </PromptInput.Toolbar>
-            </PromptInput.Shell>
-          </PromptInput>
-          {goalId && (submitPending || session?.in_flight_run_id) ? (
-            <p className="mt-2 text-sm text-muted">{tc('turnsPending')}</p>
-          ) : null}
+            status={chatStatus}
+            value={composer}
+          />
         </div>
       ) : null}
     </section>

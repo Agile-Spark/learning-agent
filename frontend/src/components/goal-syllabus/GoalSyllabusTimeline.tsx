@@ -3,6 +3,7 @@
 import { useTranslations } from 'next-intl';
 import { Timeline } from '@/components/time-line';
 import type { GoalSyllabus } from '@/lib/schemas/goal-creation';
+import { CirclePlus } from '@gravity-ui/icons';
 
 type Props = {
   syllabus: GoalSyllabus;
@@ -24,12 +25,14 @@ export function GoalSyllabusTimeline({
         {t('version', { version: syllabus.version })}
       </p>
       <h3 className="mt-2 text-lg font-semibold">{syllabus.title}</h3>
-      <p className="mt-2 text-sm whitespace-pre-wrap">{syllabus.goal}</p>
-      <Timeline className="mt-6">
+      <p className="mt-2 mb-6 text-sm whitespace-pre-wrap">{syllabus.goal}</p>
+      <Timeline>
         {nodes.map((node) => (
-          <Timeline.Item key={node.node_id}>
+          <Timeline.Item key={node.node_id} status={'success'}>
             <Timeline.Rail>
-              <Timeline.Marker />
+              <Timeline.Marker>
+                <CirclePlus />
+              </Timeline.Marker>
               <Timeline.Connector />
             </Timeline.Rail>
             <Timeline.Content>

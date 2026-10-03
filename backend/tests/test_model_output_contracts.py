@@ -11,6 +11,7 @@ from app.contracts.model_outputs import (
     ContractDefinition,
     ContractRef,
     DiagnosticFollowupV1,
+    GoalClarifyReplyV1,
     ModelContractMismatch,
     ModelOutputInvalid,
     ModelOutputRuntime,
@@ -100,6 +101,29 @@ def test_diagnostic_contract_rejects_extra_and_multiple_questions() -> None:
             schema_version="DiagnosticFollowupV1",
             question="第一个问题？第二个问题？",
         )
+
+
+def test_goal_clarify_normalizes_scalar_fact_values() -> None:
+    result = GoalClarifyReplyV1.model_validate(
+        {
+            "schema_version": "GoalClarifyReplyV1",
+            "known_facts": {
+                "clarification_count": 1,
+                "remaining_clarifications": 11,
+                "preferences": ["REST", "JSON"],
+            },
+            "missing_fields": [],
+            "ready_to_generate": False,
+            "question": "你打算把它用在哪里？",
+            "assistant_message": "我先了解一下你的使用场景。",
+        }
+    )
+
+    assert result.known_facts == {
+        "clarification_count": "1",
+        "remaining_clarifications": "11",
+        "preferences": '["REST","JSON"]',
+    }
     with pytest.raises(ValidationError):
         DiagnosticFollowupV1.model_validate(
             {

@@ -1,36 +1,24 @@
 'use client';
 
-import { ChatMessage } from '@/components/chat-message';
 import { GoalSyllabusTimeline } from '@/components/goal-syllabus';
 import type { GoalCreationSession } from '@/lib/schemas/goal-creation';
+import type {
+  LearningChatMessage,
+  LearningChatMessagePlugin,
+} from '@/views/learning-chat/message/types';
 
-type Props = {
-  turn: GoalCreationSession['turns'][number];
+export interface GoalChatMessage extends LearningChatMessage {
   syllabus?: GoalCreationSession['draft'];
-};
-
-export function GoalChatMessagePlugin({ turn, syllabus }: Props) {
-  if (turn.role === 'user') {
-    return (
-      <ChatMessage.User>
-        <ChatMessage.Bubble>
-          <ChatMessage.Body>
-            <ChatMessage.Content>{turn.content}</ChatMessage.Content>
-          </ChatMessage.Body>
-        </ChatMessage.Bubble>
-      </ChatMessage.User>
-    );
-  }
-
-  return (
-    <ChatMessage.Assistant>
-      <ChatMessage.Avatar alt="AI" />
-      <ChatMessage.Bubble>
-        <ChatMessage.Body>
-          <ChatMessage.Content>{turn.content}</ChatMessage.Content>
-          {syllabus ? <GoalSyllabusTimeline syllabus={syllabus} /> : null}
-        </ChatMessage.Body>
-      </ChatMessage.Bubble>
-    </ChatMessage.Assistant>
-  );
 }
+
+export const goalSyllabusMessagePlugin: LearningChatMessagePlugin<GoalChatMessage> =
+  {
+    id: 'goal-syllabus',
+    matches: (message) => Boolean(message.syllabus),
+    order: 80,
+    render: (message) =>
+      message.syllabus ? (
+        <GoalSyllabusTimeline syllabus={message.syllabus} />
+      ) : null,
+    role: 'assistant',
+  };

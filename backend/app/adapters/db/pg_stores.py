@@ -2055,6 +2055,7 @@ def _persist_syllabus_version(session: Session, goal: GoalEntity, row: LearningG
                 payload=payload,
             )
         )
+        session.flush()
         for node in draft.nodes:
             session.add(
                 GoalSyllabusNodeRow(
