@@ -14,7 +14,7 @@
   <img src="https://img.shields.io/badge/Python-≥3.12-blue" alt="Python" />
   <img src="https://img.shields.io/badge/Node.js-22+-green" alt="Node.js" />
   <img src="https://img.shields.io/badge/API-/api/v2-orange" alt="API v2" />
-  <img src="https://img.shields.io/badge/license-TBD-lightgrey" alt="License TBD" />
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="MIT License" /></a>
 </p>
 
 面向开发者的 **AI Learning Tutor**：澄清目标 → 能力诊断 → 个性化课堂 → 代码练习与项目验收。  
@@ -362,5 +362,6 @@ CI 强制 `MODEL_GATEWAY_MODE=fake` + `PERSISTENCE_STRICT=false`。
 
 ## 许可证
 
-本仓库暂未附带开源许可证文件（GitHub License = TBD）。  
-使用、分发或二次开发前请先与 [Agile-Spark](https://github.com/Agile-Spark) 维护者确认授权；确认后将补充 `LICENSE`。
+本项目采用 [MIT License](./LICENSE) 开源。
+
+Copyright (c) 2026 [Agile-Spark](https://github.com/Agile-Spark)
