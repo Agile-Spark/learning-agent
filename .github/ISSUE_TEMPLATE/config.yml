@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: 产品与架构文档
+    url: https://github.com/Agile-Spark/learning-agent/tree/main/docs
+    about: 提 Issue 前可先查阅 baseline / releases / OPEN-ITEMS
+  - name: Agile-Spark 组织
+    url: https://github.com/Agile-Spark
+    about: 组织主页与其他开源组件
