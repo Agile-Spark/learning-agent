@@ -26,5 +26,8 @@
   },
   "[typescript]": {
     "editor.defaultFormatter": "dbaeumer.vscode-eslint"
-  }
+  },
+  "cursorpyright.analysis.extraPaths": [
+    "${workspaceFolder}/backend"
+  ]
 }

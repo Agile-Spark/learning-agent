@@ -1,100 +1,141 @@
 # LearningAgent
 
-AI Learning Agent（个人中心 + 二级课堂）。研发角色与门禁见 [AGENTS.md](./AGENTS.md)、[docs/README.md](./docs/README.md)。
+面向 AI 工程师与软件开发者的**项目型 AI 学习导师**：澄清目标 → 能力诊断 → 个性化课堂 → 代码练习与验收。
 
-## 本地完整运行（MVP-5.2 / H3-a 主路径）
+> 帮助开发者从「想学」走到「能交付」——以可运行、可解释的真实项目作为学习结果，而不是聊天轮数。
 
-**一句话**：本机（或 `.env` 已指向的）**真实 Postgres + Redis** → 宿主 `uv` 起 API、`yarn` 起前端 → `health/ready` 诚实反映 DB/Redis。
+| 项 | 说明 |
+| --- | --- |
+| 状态 | 本地可运行的研发中产品（非生产公开发布） |
+| 仓库结构 | Monorepo：`backend/`（FastAPI）+ `frontend/`（Next.js） |
+| 现行文档 | [docs/README.md](./docs/README.md) · 研发约定 [AGENTS.md](./AGENTS.md) |
 
-> **H3-a**：禁止用 Compose 再起 `postgres`/`redis` 镜像当作签字依赖。见 [H3-a 口径](./docs/releases/MVP-5.2/reviews/北辰-MVP-5.2-H3a本地依赖狗粮口径.md)。  
-> 可选起库（开发便利，≠ 签字）：[`docker-compose.deps.yml`](./docker-compose.deps.yml)。  
-> 正式生产部署 **不在本轮**；类生产参考见 [`docker-compose.staging.example.yml`](./docker-compose.staging.example.yml)。
+---
 
-CI / 单测使用显式 Fake（见 `.github/workflows/ci.yml`），**不是**本地完整运行路径。
+## 目录
 
-### 前置
+- [功能概览](#功能概览)
+- [技术栈](#技术栈)
+- [仓库结构](#仓库结构)
+- [环境要求](#环境要求)
+- [快速开始](#快速开始)
+- [配置说明](#配置说明)
+- [开发指南](#开发指南)
+- [测试与质量](#测试与质量)
+- [可观测性](#可观测性)
+- [文档与贡献](#文档与贡献)
+- [许可证](#许可证)
 
-- 本机可连的 Postgres（建议含 pgvector）与 Redis，或自行安装
-- Docker / Docker Compose（仅在需要容器化 API 或可选 deps 时）
-- Node.js 22+ 与 **Yarn 4**（`corepack enable`）
-- **uv**（后端）
+---
 
-### 1. 环境变量
+## 功能概览
 
-```bash
-cp .env.example .env
-# 填写 DATABASE_URL / REDIS_URL 指向本机实例；保留 PERSISTENCE_STRICT=true
-# 完整画像/课堂路径需本地填写 MODEL_*（勿提交真实密钥）
+- **学习目标**：创建与澄清目标、能力诊断、课纲生成与确认
+- **个人中心**：学习者画像、账号设置、中英文界面
+- **二级课堂**：线程 / 事件流、教学回合、审批与沙箱执行（默认 E2B 强隔离）
+- **练习与项目**：代码练习、项目阶段提交与验收路径
+- **数据权利**：导出 / 删除等属主数据操作（按产品范围）
+
+产品基线见 [docs/baseline/product](./docs/baseline/product/)。
+
+---
+
+## 技术栈
+
+| 层 | 选型 |
+| --- | --- |
+| 前端 | Next.js（App Router）、TypeScript、Tailwind CSS v4、HeroUI、TanStack Query、Jotai、Yarn 4 |
+| 后端 | Python ≥ 3.12、FastAPI、SQLAlchemy、Alembic、**uv** |
+| 数据 | PostgreSQL（建议含 pgvector）、Redis |
+| Agent / 模型 | LangGraph、LiteLLM（经 ModelGateway；本地默认 `live`，CI 用 `fake`） |
+| 沙箱 | E2B（产品默认；无密钥时 fail-closed，不降级为未隔离执行） |
+
+---
+
+## 仓库结构
+
+```text
+learning-agent/
+├── backend/           # FastAPI API + Worker
+├── frontend/          # Next.js Web
+├── docs/              # 产品 / 架构 / 发布文档（三轨：baseline · initiatives · releases）
+├── docker-compose.yml # 可选容器化 API（默认不含库）
+├── docker-compose.deps.yml  # 可选 Postgres/Redis（开发便利）
+├── .env.example       # 本地环境变量模板
+└── AGENTS.md          # 研发角色与门禁入口
 ```
 
-`.env` 仅本地使用。产品默认 `SANDBOX_BACKEND=e2b`。没有 `E2B_API_KEY` 时练习返回 `503 SANDBOX_UNAVAILABLE`，不会降级成未隔离执行，也不会把结果记成通过。
+---
 
-### 2. 真实依赖（Postgres + Redis）
+## 环境要求
 
-确认本机服务已按 `.env` 可连（**不要**默认执行 `docker compose up postgres redis`）。
+- **Node.js** 22+，并通过 Corepack 启用 **Yarn 4**（`packageManager` 锁定在 `frontend/package.json`）
+- **[uv](https://docs.astral.sh/uv/)**（后端唯一包管理器）
+- 本机可连的 **PostgreSQL** 与 **Redis**（推荐直接装在宿主；见下方可选 Compose deps）
+- Docker / Compose（仅在需要容器化 API 或可选依赖容器时）
 
-若本机尚无库、仅作开发便利（**≠ H3-a**）：
+---
+
+## 快速开始
+
+本地完整路径：**真实 Postgres + Redis** → 宿主 `uv` 起 API → `yarn` 起前端。  
+`health/ready` 应诚实反映依赖（`database` / `redis` 为 `ok`，不得长期 `skipped` / Memory 假绿）。
+
+### 1. 克隆并配置环境变量
+
+```bash
+git clone <repo-url> learning-agent
+cd learning-agent
+cp .env.example .env
+```
+
+至少确认：
+
+- `DATABASE_URL` / `REDIS_URL` 指向本机实例
+- `PERSISTENCE_STRICT=true`（本地主路径）
+- 完整画像 / 课堂路径需填写 `MODEL_*`；沙箱需 `E2B_API_KEY`（**勿提交真实密钥**）
+
+### 2. 准备 Postgres 与 Redis
+
+确认本机服务已按 `.env` 可连。
+
+若本机尚无库，可用可选 deps（开发便利，≠ 验收签字路径）：
 
 ```bash
 docker compose -f docker-compose.yml -f docker-compose.deps.yml up -d postgres redis
 docker compose -f docker-compose.yml -f docker-compose.deps.yml ps
-# 然后将 .env 的 DATABASE_URL / REDIS_URL 指到映射端口（默认 5432/6379）
 ```
 
-> 警告：`docker compose ... down -v` 会删除 deps 的 PG 数据卷。
+> 警告：`docker compose ... down -v` 会删除 deps 的 Postgres 数据卷。
 
-### 3. 后端（uv · 推荐）
+### 3. 启动后端
 
 ```bash
 cd backend
 uv sync
-# uv run alembic upgrade head
-uv run uvicorn app.main:app --host 127.0.0.1 --port 3001
+uv run alembic upgrade head
+# 推荐：一键 API + worker（含迁移）
+./start.sh
+# 或仅 API：
+# uv run uvicorn app.main:app --host 127.0.0.1 --port 3001
 ```
 
-健康检查：
+健康检查（当前 API 前缀为 **`/api/v2`**）：
 
 ```bash
-curl -sS http://127.0.0.1:3001/api/v1/health/live
-curl -sS http://127.0.0.1:3001/api/v1/health/ready
-# 主路径期望：HTTP 200；checks.database=ok、redis=ok（不得 skipped / Memory 假绿）
+curl -sS http://127.0.0.1:3001/api/v2/health/live
+curl -sS http://127.0.0.1:3001/api/v2/health/ready
+# 期望：HTTP 200；checks.database=ok、redis=ok
 ```
 
-### 可选：容器化 API（仍连宿主库）
-
-默认 [`docker-compose.yml`](./docker-compose.yml) **不含**库服务。容器内访问宿主须用 `host.docker.internal`（已配置 `extra_hosts: host-gateway`，Linux/Desktop 均可）：
+首次使用 LangGraph checkpoint 时可执行：
 
 ```bash
-# .env 中 DATABASE_URL / REDIS_URL 主机改为 host.docker.internal（勿用 127.0.0.1）
-DOCKER_BUILDKIT=0 docker compose up -d --build api
-curl -sS http://127.0.0.1:3001/api/v1/health/ready
+cd backend
+uv run python scripts/setup_langgraph_checkpointer.py
 ```
 
-可选 Worker：`docker compose --profile worker up -d --build worker`。
-
-### 可选 deps / Path B（≠ H3-a）
-
-本机端口冲突或需要「库 + api 同 Compose 网」时：
-
-```bash
-cp .env.compose-path-b.example /tmp/compose-path-b.env
-# 默认 remap：PG 15432 / Redis 16379 / API 13001
-DOCKER_BUILDKIT=0 docker compose -f docker-compose.yml -f docker-compose.deps.yml \
-  --env-file /tmp/compose-path-b.env up -d --build postgres redis api
-curl -sS http://127.0.0.1:13001/api/v1/health/ready
-```
-
-历史冒烟记录（口径已过时，仅作命令参考）：[releases W3 runbook](./docs/releases/MVP-5.1/specs/云舟-MVP-5.1-W3-Compose冒烟runbook.md) · [ERRATA](./docs/releases/MVP-5.1/ERRATA.md)。
-
-> 仓库 **无 Compose `web` 服务**；前端仍宿主 `yarn dev`。
-
-### 可观测性（T0.3）
-
-- API stdout：**JSON** 日志，含 `request_id` / `route` / `latency_ms` 等。
-- 指标：`GET http://127.0.0.1:3001/metrics`。
-- OTel：默认关闭（`OTEL_ENABLED=false`）；详见 [T0.3](./docs/baseline/ops/T0.3-可观测性骨架.md) 与 `.env.example`。
-
-### 4. 前端（Yarn）
+### 4. 启动前端
 
 ```bash
 cd frontend
@@ -103,43 +144,138 @@ yarn install --immutable
 API_INTERNAL_URL=http://127.0.0.1:3001 yarn dev
 ```
 
-浏览器 `http://127.0.0.1:3000` → 注册/登录主路径。
+浏览器打开 [http://127.0.0.1:3000](http://127.0.0.1:3000)，走邮箱验证码注册 / 登录主路径。  
+前端经同源 `/api/backend/*` rewrite 到后端 `/api/v2/*`。
 
 ### 端口约定
 
-| 服务 | 默认宿主端口 | deps/Path B remap 示例 |
+| 服务 | 默认宿主端口 | deps / Path B 示例 |
 | --- | --- | --- |
-| Web (dev，非 Compose) | 3000 | — |
+| Web（`yarn dev`） | 3000 | — |
 | API | 3001（`API_PORT`） | 13001 |
-| Postgres（宿主或可选 deps） | 5432（`POSTGRES_PORT`） | 15432 |
-| Redis（宿主或可选 deps） | 6379（`REDIS_PORT`） | 16379 |
+| Postgres | 5432（`POSTGRES_PORT`） | 15432 |
+| Redis | 6379（`REDIS_PORT`） | 16379 |
 
-### 仅跑单测（非完整运行）
+---
+
+## 配置说明
+
+| 变量 | 作用 |
+| --- | --- |
+| `DATABASE_URL` | Postgres（本地主路径必填） |
+| `REDIS_URL` | Redis 会话 / 协调（本地主路径必填） |
+| `PERSISTENCE_STRICT` | `true`：禁止静默 Memory 回退与 ready 假绿 |
+| `MODEL_GATEWAY_MODE` | `live` / `fake` / `recorded`（本地默认 live；CI fake） |
+| `MODEL_*` | live 模式下的供应商配置 |
+| `SANDBOX_BACKEND` | 产品默认 `e2b` |
+| `E2B_API_KEY` | 缺失时练习 fail-closed（`503 SANDBOX_UNAVAILABLE`） |
+| `API_INTERNAL_URL` | 前端 SSR / rewrite 目标，默认 `http://127.0.0.1:3001` |
+
+完整注释模板见 [`.env.example`](./.env.example)；后端细节见 [backend/README.md](./backend/README.md)。
+
+**沙箱**：没有 `E2B_API_KEY` 时不会降级成未隔离执行，也不会把结果记成通过。  
+事故止损可设 `SANDBOX_NEW_JOBS_ENABLED=false`；LLM 调试可临时 `MODEL_GATEWAY_MODE=fake`（不要改 `.env.example` 默认值）。
+
+---
+
+## 开发指南
+
+### 后端
+
+详见 [backend/README.md](./backend/README.md) 与 [backend/AGENTS.md](./backend/AGENTS.md)。
 
 ```bash
-cd backend && uv sync && uv run pytest
-# 允许 Memory / Fake；不要把该路径写成「系统已接通」
+cd backend
+uv sync
+./start.sh                          # API + workers
+# DEBUGPY_LISTEN=5678 ./start.sh    # IDE attach :5678
+uv run python scripts/export_openapi.py   # 变更路由后导出契约
 ```
 
-### 质量检查
+### 前端
 
-从仓库根目录：
+详见 [frontend/AGENTS.md](./frontend/AGENTS.md)。
 
 ```bash
-python3 .codex/scripts/run_quality.py backend    # uv + uv.lock
-python3 .codex/scripts/run_quality.py frontend   # Yarn 4 + yarn.lock
+cd frontend
+yarn install --immutable
+yarn dev
+yarn lint && yarn typecheck && yarn test
 ```
 
-合并/发布检查加 `--force`，强制实际执行。本地 Hook **不能替代** CI。CI backend job 强制 `MODEL_GATEWAY_MODE=fake` + `PERSISTENCE_STRICT=false`。
+### 可选：容器化 API（仍连宿主库）
 
-## 回滚（本地）
+默认 [`docker-compose.yml`](./docker-compose.yml) **不含**库服务。容器访问宿主请用 `host.docker.internal`：
+
+```bash
+# .env 中 DATABASE_URL / REDIS_URL 主机改为 host.docker.internal
+DOCKER_BUILDKIT=0 docker compose up -d --build api
+curl -sS http://127.0.0.1:3001/api/v2/health/ready
+```
+
+可选 Worker：`docker compose --profile worker up -d --build worker`。  
+仓库 **无** Compose `web` 服务；前端始终用宿主 `yarn dev`。
+
+端口冲突时可用 Path B（[`backend/.env.compose-path-b.example`](./backend/.env.compose-path-b.example) + deps merge）。口径说明见 [docs/releases/MVP-5.2](./docs/releases/MVP-5.2/)。
+
+### 本地回滚
 
 ```bash
 docker compose stop api
-# 若曾用可选 deps：
+# 若用过可选 deps：
 docker compose -f docker-compose.yml -f docker-compose.deps.yml down
-# 清空 deps PG 卷（破坏性）：
-# docker compose -f docker-compose.yml -f docker-compose.deps.yml down -v
+# 破坏性清库：加 -v
 ```
 
-事故止损：`SANDBOX_NEW_JOBS_ENABLED=false`；LLM 调试可临时 `MODEL_GATEWAY_MODE=fake`（不得改 `.env.example` 默认）。
+---
+
+## 测试与质量
+
+```bash
+# 后端单测（允许 Memory / Fake；≠「系统已接通」）
+cd backend && uv sync && uv run pytest
+
+# 统一质量门禁（仓库根）
+python3 .codex/scripts/run_quality.py backend
+python3 .codex/scripts/run_quality.py frontend
+```
+
+合并 / 发布检查加 `--force`。本地 Hook **不能替代** CI。  
+CI backend job 强制 `MODEL_GATEWAY_MODE=fake` + `PERSISTENCE_STRICT=false`（见 [`.github/workflows/ci.yml`](./.github/workflows/ci.yml)）。
+
+---
+
+## 可观测性
+
+- API stdout：**JSON** 日志（`request_id` / `route` / `latency_ms` 等）
+- 指标：`GET http://127.0.0.1:3001/metrics`
+- OTel：默认关闭（`OTEL_ENABLED=false`）
+
+说明：[docs/baseline/ops/T0.3-可观测性骨架.md](./docs/baseline/ops/T0.3-可观测性骨架.md)
+
+---
+
+## 文档与贡献
+
+| 资源 | 链接 |
+| --- | --- |
+| 文档总览 | [docs/README.md](./docs/README.md) |
+| 现行基线 | [docs/baseline/](./docs/baseline/) |
+| 开放项 | [docs/baseline/architecture/OPEN-ITEMS.md](./docs/baseline/architecture/OPEN-ITEMS.md) |
+| 研发角色 / 门禁 | [AGENTS.md](./AGENTS.md) · [.codex/TEAM.md](./.codex/TEAM.md) |
+| OpenAPI | `backend/openapi/openapi.yaml` · 运行时 `/openapi.json` |
+
+欢迎通过 Issue / PR 参与。提交前请：
+
+1. 变更限制在明确范围内，不提交 `.env` 或密钥
+2. 后端仅用 **uv**，前端仅用 **Yarn 4**（禁止 npm / pnpm / poetry 主流程）
+3. 按影响运行对应 `run_quality.py`；涉及 API 时更新并导出 OpenAPI
+4. 新增产品行为须按团队文档流程确认（见 `docs/` 与 `.codex/rules/`）
+
+类生产 Compose 参考：[`docker-compose.staging.example.yml`](./docker-compose.staging.example.yml)（正式生产部署不在当前范围）。
+
+---
+
+## 许可证
+
+本仓库暂未附带开源许可证文件。使用、分发或二次开发前请先与维护者确认授权条款；确认后将补充 `LICENSE`。
